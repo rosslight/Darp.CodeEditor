@@ -41,16 +41,27 @@ internal sealed class ScriptCompletions
     private readonly Task<Answer?> _answer;
     private readonly CancellationToken _cancellationToken;
 
-    /// <summary>Starts asking for the list that <paramref name="parameters"/> ask for.</summary>
+    /// <summary>
+    /// Whether the client takes an <c>InsertReplaceEdit</c>: inside a word, an item then goes in before the rest of the
+    /// word or over it, as the user chooses. Without, it goes in before it.
+    /// </summary>
+    private readonly bool _insertReplace;
+
+    /// <summary>
+    /// Starts asking for the list that <paramref name="parameters"/> ask for, with an <c>InsertReplaceEdit</c> where an
+    /// item goes over more than it inserts over, if <paramref name="insertReplace"/>.
+    /// </summary>
     public ScriptCompletions(
         int id,
         ScriptSnapshot script,
         CompletionParams parameters,
+        bool insertReplace,
         CancellationToken cancellationToken
     )
     {
         Id = id;
         _script = script;
+        _insertReplace = insertReplace;
         _cancellationToken = cancellationToken;
         int offset = script.Lines.ToOffset(parameters.Position);
         _answer = Task.Run(
@@ -146,8 +157,8 @@ internal sealed class ScriptCompletions
         var items = new List<LspCompletionItem>(list.ItemsList.Count);
         var imports = new List<int>();
         bool? inDocumentation = null;
-        // Nearly every item replaces the same word: one range, written as often, is built once.
-        (TextSpan Span, LspRange? Range) last = default;
+        // Nearly every item goes over the same word: its ranges, written as often, are built once.
+        (TextSpan Insert, TextSpan Replace, LspCompletionEdit? Edit) last = default;
         for (int index = 0; index < list.ItemsList.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -171,6 +182,7 @@ internal sealed class ScriptCompletions
             if (change.TextChanges.Length > 1)
                 continue;
             TextSpan span = change.TextChange.Span;
+            TextSpan insert = UpToCaret(span);
             string label = Label(item);
             string filterText = FilterText(item, span);
             // The client matches what was typed from the edit's start: so too over a tag's "<".
@@ -184,7 +196,8 @@ internal sealed class ScriptCompletions
             // Roslyn puts in a named argument's name alone, for the colon to be typed. The item puts in the colon too,
             // and goes over one that follows past white space on the line, so that one stays, also when it is typed:
             // the typed colon commits the item and goes in once. A colon after a line break or a comment stays where
-            // it is, after the name alone, and typing another commits nothing.
+            // it is, after the name alone, and typing another commits nothing. Inserting goes over the colon too unless
+            // the rest of the word stays between.
             bool colonCommits = true;
             if (item.DisplayTextSuffix == ":" && newText == item.DisplayText)
             {
@@ -194,13 +207,17 @@ internal sealed class ScriptCompletions
                 {
                     newText = label;
                     if (colon is { End: var end })
+                    {
+                        if (insert == span)
+                            insert = TextSpan.FromBounds(span.Start, end);
                         span = TextSpan.FromBounds(span.Start, end);
+                    }
                 }
             }
             char group = Group(item, symbols);
             // Variables and members show their type; named arguments don't.
             string? type = group is VariableGroup or MemberGroup or ObjectGroup ? symbols?.TypeOf(item) : null;
-            LspCompletionItem lsp = ToLsp(item, index, span, newText, filterText, isSnippet, group, type);
+            LspCompletionItem lsp = ToLsp(item, index, insert, span, newText, filterText, isSnippet, group, type);
             items.Add(
                 colonCommits
                     ? lsp
@@ -242,6 +259,7 @@ internal sealed class ScriptCompletions
                         ToLsp(
                             item,
                             index,
+                            UpToCaret(list.Span),
                             list.Span,
                             item.DisplayText,
                             FilterText(item, list.Span),
@@ -256,10 +274,15 @@ internal sealed class ScriptCompletions
         }
         return new Answer(service, list, new LspCompletionList(asksAgain, items), sent.ToFrozenDictionary());
 
+        // Inside a word, Roslyn's edit goes over the rest of it. Inserting, as VS Code does by default, goes up to the
+        // caret, and the rest stays after the item.
+        TextSpan UpToCaret(TextSpan span) => TextSpan.FromBounds(span.Start, Math.Min(span.End, offset));
+
         LspCompletionItem ToLsp(
             CompletionItem item,
             int index,
-            TextSpan span,
+            TextSpan insert,
+            TextSpan replace,
             string newText,
             string filterText,
             bool isSnippet,
@@ -267,13 +290,14 @@ internal sealed class ScriptCompletions
             string? type
         )
         {
-            if (last.Range is null || last.Span != span)
-                last = (span, Range(span));
+            if (last.Edit is null || last.Insert != insert || last.Replace != replace)
+                last = (insert, replace, Edit(insert, replace));
+            LspCompletionEdit edit = last.Edit with { NewText = newText };
             string label = Label(item);
             return new LspCompletionItem(
                 label,
                 Kind(item),
-                new LspTextEdit(last.Range, newText),
+                edit,
                 new JsonArray(Id, index),
                 group + item.SortText,
                 filterText == label ? null : filterText,
@@ -325,6 +349,16 @@ internal sealed class ScriptCompletions
 
     private LspRange Range(TextSpan span) =>
         new(_script.Lines.ToPosition(span.Start), _script.Lines.ToPosition(span.End));
+
+    /// <summary>
+    /// The edit, still without its text, of an item that goes over <paramref name="insert"/> inserting and over
+    /// <paramref name="replace"/> replacing. Where the two are one, or the client takes no <c>InsertReplaceEdit</c>, it
+    /// is a <c>TextEdit</c> that inserts.
+    /// </summary>
+    private LspCompletionEdit Edit(TextSpan insert, TextSpan replace) =>
+        _insertReplace && insert != replace
+            ? new LspCompletionEdit("", Insert: Range(insert), Replace: Range(replace))
+            : new LspCompletionEdit("", Range: Range(insert));
 
     /// <summary>Whether <paramref name="offset"/> is in a documentation comment.</summary>
     private async Task<bool> IsInDocumentationAsync(int offset, CancellationToken cancellationToken)

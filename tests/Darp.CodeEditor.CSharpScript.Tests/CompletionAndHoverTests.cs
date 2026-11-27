@@ -285,6 +285,22 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
     }
 
     [Fact]
+    public async Task Inside_a_word_an_item_inserts_before_the_rest_of_it_or_replaces_it()
+    {
+        using var script = await _fixture.OpenAsync("awa|totals");
+        CompletionList list = await script.CompleteAsync();
+        CompletionItem keyword = list.Items.Single(item => item.Label == "await");
+        // Enter inserts, and "totals" stays after it; Tab replaces the whole word.
+        keyword.Edit.ShouldBe(new CompletionEdit(TextRange.FromBounds(0, script.Caret), "await"));
+        keyword.ReplaceRange.ShouldBe(TextRange.FromBounds(0, "awatotals".Length));
+        // The server reads the item back with its two ranges.
+        CompletionItem resolved = (
+            await list.ResolveAsync(keyword, TestContext.Current.CancellationToken)
+        ).ShouldNotBeNull();
+        resolved.Detail.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task A_named_argument_puts_in_its_colon_and_over_one_that_follows()
     {
         using var script = await _fixture.OpenAsync("var sum = Add(le|");

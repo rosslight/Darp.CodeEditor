@@ -52,6 +52,9 @@ internal sealed class ScriptServer
 
     private int _lastCompletionList;
 
+    /// <summary>Whether the client takes an <c>InsertReplaceEdit</c> as a completion item's edit.</summary>
+    private bool _insertReplace;
+
     /// <summary>A server for the client on <paramref name="input"/> and <paramref name="output"/>, with .NET's XML docs from the folder <paramref name="frameworkDocs"/>.</summary>
     public ScriptServer(Stream input, Stream output, string frameworkDocs)
     {
@@ -70,7 +73,7 @@ internal sealed class ScriptServer
     private Task<JsonNode?> HandleRequest(string method, JsonElement parameters, CancellationToken cancellationToken) =>
         method switch
         {
-            "initialize" => Task.FromResult(JsonNode.Parse(s_capabilities)),
+            "initialize" => Initialize(parameters),
             "shutdown" => Task.FromResult<JsonNode?>(null),
             "textDocument/hover" => Answer(
                 parameters,
@@ -110,6 +113,32 @@ internal sealed class ScriptServer
             _ => throw new JsonRpcException(JsonRpcErrorCodes.MethodNotFound, $"Unknown method '{method}'."),
         };
 
+    /// <summary>Takes what the client can do, and answers what the server does.</summary>
+    private Task<JsonNode?> Initialize(JsonElement parameters)
+    {
+        _insertReplace = IsTrue(
+            parameters,
+            "capabilities",
+            "textDocument",
+            "completion",
+            "completionItem",
+            "insertReplaceSupport"
+        );
+        return Task.FromResult(JsonNode.Parse(s_capabilities));
+    }
+
+    /// <summary>Whether the value at <paramref name="path"/> in <paramref name="json"/> is true; false without one.</summary>
+    private static bool IsTrue(JsonElement json, params ReadOnlySpan<string> path)
+    {
+        JsonElement value = json;
+        foreach (string name in path)
+        {
+            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(name, out value))
+                return false;
+        }
+        return value.ValueKind == JsonValueKind.True;
+    }
+
     /// <summary>
     /// Takes the version of the script now, in the order of the messages, and answers on the thread pool. A script
     /// closed before the request has no answer.
@@ -139,7 +168,12 @@ internal sealed class ScriptServer
         CompletionParams parameters = Read(json, LspJsonContext.Default.CompletionParams);
         if (!_scripts.TryGetValue(parameters.TextDocument.Uri, out OpenScript? script))
             return Task.FromResult<JsonNode?>(null);
-        ScriptCompletions completions = script.Complete(parameters, ++_lastCompletionList, cancellationToken);
+        ScriptCompletions completions = script.Complete(
+            parameters,
+            ++_lastCompletionList,
+            _insertReplace,
+            cancellationToken
+        );
         return Serialized(completions.Items, LspJsonContext.Default.LspCompletionList);
     }
 

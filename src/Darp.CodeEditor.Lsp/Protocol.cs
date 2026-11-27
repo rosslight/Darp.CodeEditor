@@ -148,6 +148,18 @@ internal sealed record LspHover(LspMarkupContent Contents, LspRange? Range = nul
 /// <summary>An edit of a document's text.</summary>
 internal sealed record LspTextEdit(LspRange Range, string NewText);
 
+/// <summary>
+/// A completion item's edit: a <c>TextEdit</c>, with a <see cref="Range"/>, or an <c>InsertReplaceEdit</c>, with the
+/// <see cref="Insert"/> range that the item goes over inserting and the <see cref="Replace"/> range that it goes over
+/// replacing, as the user chooses.
+/// </summary>
+internal sealed record LspCompletionEdit(
+    string NewText,
+    LspRange? Range = null,
+    LspRange? Insert = null,
+    LspRange? Replace = null
+);
+
 /// <summary>A completion item, as a server answers it and as <c>completionItem/resolve</c> gets it back.</summary>
 /// <param name="Label">What the list shows.</param>
 /// <param name="Kind">A <c>CompletionItemKind</c> number.</param>
@@ -166,7 +178,7 @@ internal sealed record LspTextEdit(LspRange Range, string NewText);
 internal sealed record LspCompletionItem(
     string Label,
     int Kind,
-    LspTextEdit TextEdit,
+    LspCompletionEdit TextEdit,
     JsonNode? Data = null,
     string? SortText = null,
     string? FilterText = null,

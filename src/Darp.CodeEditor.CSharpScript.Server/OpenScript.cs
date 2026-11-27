@@ -36,9 +36,18 @@ internal sealed class OpenScript(string uri, ScriptContext context, ScriptSnapsh
     /// list takes room among those kept only once it is answered, so that one that is cancelled or fails pushes none
     /// out.
     /// </summary>
-    public ScriptCompletions Complete(CompletionParams parameters, int id, CancellationToken cancellationToken)
+    /// <param name="parameters">The request.</param>
+    /// <param name="id">The list's <see cref="ScriptCompletions.Id"/>.</param>
+    /// <param name="insertReplace">Whether the client takes an <c>InsertReplaceEdit</c> as an item's edit.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    public ScriptCompletions Complete(
+        CompletionParams parameters,
+        int id,
+        bool insertReplace,
+        CancellationToken cancellationToken
+    )
     {
-        var list = new ScriptCompletions(id, Snapshot, parameters, cancellationToken);
+        var list = new ScriptCompletions(id, Snapshot, parameters, insertReplace, cancellationToken);
         _completions.RemoveAll(kept => kept.IsDropped);
         List<ScriptCompletions> answered = [.. _completions.Where(kept => kept.IsAnswered)];
         foreach (ScriptCompletions oldest in answered.Take(answered.Count - MaxCompletions))

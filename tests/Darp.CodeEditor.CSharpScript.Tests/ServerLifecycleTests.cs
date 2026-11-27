@@ -118,6 +118,25 @@ public sealed class ServerLifecycleTests
     }
 
     [Fact]
+    public async Task A_client_without_insert_and_replace_edits_gets_an_edit_up_to_the_caret_inside_a_word()
+    {
+        await using var server = RawServer.Start();
+        await server.InitializeAsync();
+        await server.WriteAsync([
+            RawServer.Open("untitled:a", "awatotals"),
+            RawServer.Request(2, "textDocument/completion", RawServer.Position("untitled:a", 0, 3)),
+        ]);
+        JsonElement edit = (await server.ReadUntilAsync(m => IsAnswerTo(m, 2)))[^1]
+            .GetProperty("result")
+            .GetProperty("items")
+            .EnumerateArray()
+            .Single(i => i.GetProperty("label").ValueEquals("await"))
+            .GetProperty("textEdit");
+        edit.TryGetProperty("insert", out _).ShouldBeFalse();
+        edit.GetProperty("range").GetProperty("end").GetProperty("character").GetInt32().ShouldBe(3);
+    }
+
+    [Fact]
     public async Task Without_the_folder_of_dotnet_docs_hover_answers_without_them()
     {
         string missing = Path.Combine(AppContext.BaseDirectory, "missing-dotnet-docs");
