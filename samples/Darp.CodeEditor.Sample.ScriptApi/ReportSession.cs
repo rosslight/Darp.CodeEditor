@@ -2,13 +2,25 @@ using Darp.CodeEditor.CSharpScript.Runner;
 using PolyType;
 using StreamJsonRpc;
 
+// NativeAOT apps cannot generate proxies at run time, so StreamJsonRpc generates them at build time.
 [assembly: ExportRpcContractProxies]
 
 namespace Sample.ScriptApi;
 
-/// <summary>What report scripts may ask of the app: nothing yet, as they only print.</summary>
+/// <summary>
+/// The app's half of the bridge: what report scripts may ask of the app. The app implements it; scripts call it
+/// through <see cref="ReportGlobals"/>, which pass the run's stop token.
+/// </summary>
 [JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
-public partial interface IReportApp;
+public partial interface IReportApp
+{
+    /// <summary>Script to app, a call: asks the user, and waits for the answer, as long as the user needs.</summary>
+    /// <returns>The answer; null when the user declines, which is an answer too, not a failure.</returns>
+    Task<string?> AskAsync(string question, CancellationToken cancellationToken);
+
+    /// <summary>Script to app, a notification: news for the app to show, such as progress. It has no answer.</summary>
+    Task NotifyAsync(string message, CancellationToken cancellationToken);
+}
 
 /// <summary>What the app may ask of a report session: nothing yet, as it only runs scripts.</summary>
 [JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
@@ -20,11 +32,13 @@ public sealed class ReportSession
         IScriptSessionObject<ReportSession, IReportApp>,
         IScriptGlobalsFactory<ReportGlobals>
 {
-    private ReportSession() { }
+    private readonly IReportApp _app;
+
+    private ReportSession(IReportApp app) => _app = app;
 
     /// <inheritdoc />
-    static ReportSession IScriptSessionObject<ReportSession, IReportApp>.Create(IReportApp app) => new();
+    static ReportSession IScriptSessionObject<ReportSession, IReportApp>.Create(IReportApp app) => new(app);
 
     /// <inheritdoc />
-    ReportGlobals IScriptGlobalsFactory<ReportGlobals>.CreateGlobals(CancellationToken stop) => new(stop);
+    ReportGlobals IScriptGlobalsFactory<ReportGlobals>.CreateGlobals(CancellationToken stop) => new(_app, stop);
 }

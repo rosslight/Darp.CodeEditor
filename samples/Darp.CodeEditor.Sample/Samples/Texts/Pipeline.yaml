@@ -10,4 +10,4 @@ steps:
     when: success
   - name: upload
     run: upload report.zip --target archive
-    retries: 3
+    retries: 7

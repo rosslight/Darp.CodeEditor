@@ -46,11 +46,12 @@
   <ItemGroup>
     <!-- The app's text: a generated Strings class, public for the app's XAML. -->
     <EmbeddedResource Update="Localization\Strings.resx" EmitFormatMethods="true" Public="true" />
-    <!-- The app's own language, Python, from VS Code's files. -->
+    <!-- The app's own languages: Python, from VS Code's files, and INI. -->
     <AvaloniaResource Include="Languages\*.json" />
-    <!-- The documents the app starts with, in memory. -->
-    <AvaloniaResource Include="Documents\Examples\*" />
-    <!-- The YAML example's JSON schema, as a file next to the app: language servers read schemas by their URIs. -->
+    <!-- The samples' texts, and the code of each sample's class, which its last tab shows. -->
+    <AvaloniaResource Include="Samples\Texts\*" />
+    <AvaloniaResource Include="Samples\*.cs" />
+    <!-- The Schemas sample's JSON schema, as a file next to the app: language servers read schemas by their URIs. -->
     <None Include="Schemas\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

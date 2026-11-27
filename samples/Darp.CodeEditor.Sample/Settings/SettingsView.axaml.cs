@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Sample.Shell;
 
 namespace Sample.Settings;
 
@@ -47,6 +49,15 @@ public sealed partial class SettingsView : UserControl
     }
 
     private void OnResetAllKeys(object? sender, RoutedEventArgs e) => Hotkeys?.ResetAll();
+
+    private async void OnCopyInstallCommand(object? sender, RoutedEventArgs e)
+    {
+        if (
+            (sender as Control)?.DataContext is AppServer { InstallCommand: { } command }
+            && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
+        )
+            await clipboard.SetTextAsync(command);
+    }
 
     private static CommandHotkey? CommandOf(object? sender) => (sender as Control)?.DataContext as CommandHotkey;
 }

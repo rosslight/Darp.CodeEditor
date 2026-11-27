@@ -1,26 +1,25 @@
-using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Darp.CodeEditor;
 using FluentAvalonia.UI.Controls;
 using FluentAvalonia.UI.Windowing;
-using Sample.Documents;
 using Sample.Localization;
+using Sample.Samples;
 using Sample.Settings;
+using Sample.Shell;
 
 namespace Sample;
 
 /// <summary>
-/// The title bar with the commands, the open documents in the pane, the page, and the status bar. The page is the
-/// document page, which shows every document in one editor, or the settings. The window does what involves files and
-/// dialogs; the document page does what involves the editor.
+/// The shell: the title bar with the commands and the run button, the samples in the pane, the page, and the status
+/// bar. The page shows a sample, with one editor for all its tabs, or the settings. The window does what involves
+/// dialogs and menus; the page does what involves the editor.
 /// </summary>
 public sealed partial class MainWindow : FAAppWindow
 {
@@ -34,17 +33,10 @@ public sealed partial class MainWindow : FAAppWindow
     private MainViewModel? _viewModel;
 
     /// <summary>
-    /// Whether an open, a save or a close runs. They ask the user, read and write files, and give documents their
-    /// files' paths, which only one document may have at a time, so the window runs one at a time and ignores the
-    /// commands meanwhile.
-    /// </summary>
-    private bool _isWorkingWithFiles;
-
-    /// <summary>
     /// Keeps the pane's selected item from being invoked: by a tap, or by Enter or Space. FluentAvalonia 3.1.0 keeps
-    /// such an invoke for the next selection, which then looks for that item's control, and a document just opened or
-    /// created has none yet: it throws. The selected item has nothing to invoke, so it only closes the pane, as
-    /// FluentAvalonia would. Class handlers run before FluentAvalonia's own, for every item: documents and settings.
+    /// such an invoke for the next selection, which then looks for that item's control, and the item of a sample in a
+    /// closed group has none: it throws. The selected item has nothing to invoke, so it only closes the pane, as
+    /// FluentAvalonia would. Class handlers run before FluentAvalonia's own, for every item: samples and settings.
     /// </summary>
     static MainWindow()
     {
@@ -75,80 +67,59 @@ public sealed partial class MainWindow : FAAppWindow
         // The number box handles Enter itself, to commit its value.
         LineNumber.AddHandler(KeyUpEvent, OnLineNumberKeyUp, handledEventsToo: true);
         // The app's shortcuts. The editor handles its own keys, such as Ctrl+F, and leaves these to the app.
-        AddShortcut("Ctrl+N", () => New(FileType.Text));
-        AddShortcut("Ctrl+O", OpenAsync);
-        AddShortcut("Ctrl+S", () => SaveShownAsync(saveAs: false));
-        AddShortcut("Ctrl+Shift+S", () => SaveShownAsync(saveAs: true));
-        AddShortcut("Ctrl+W", () => ShownDocument is { } document ? CloseAsync(document) : Task.CompletedTask);
+        AddShortcut("Ctrl+S", SaveAsync);
         AddShortcut("Ctrl+G", OpenGoToLine);
         AddShortcut("Alt+Z", ToggleWordWrap);
-        AddShortcut("Ctrl+OemComma", () => Navigation.SelectedItem = SettingsItem);
+        AddShortcut("Ctrl+OemComma", ShowSettings);
+        AddShortcut("Shift+F10", Run);
+        AddShortcut("Ctrl+F2", StopAsync);
     }
 
     /// <summary>
-    /// The status bar's text for a document's indentation. Its values are the texts for spaces and for tabs, which
-    /// change with the language, and the indentation.
-    /// </summary>
-    public static FuncMultiValueConverter<object?, string?> IndentationText { get; } =
-        new(values => values.ToList() is [_, _, Indentation indentation] ? Describe(indentation) : null);
-
-    /// <summary>
-    /// The title bar's text after a document's name for its state. Its values are the state and the texts for no file
-    /// and for unsaved changes, which change with the language.
+    /// The title bar's text after a document's name for its state. Its values are the state and the app's language,
+    /// so that it changes with the language.
     /// </summary>
     public static FuncMultiValueConverter<object?, string> StateText { get; } =
         new(values =>
-            values.ToList() switch
+        {
+            Strings strings = Strings.Default;
+            return values.FirstOrDefault() switch
             {
-                [DocumentState.NoFile, string noFile, _] => $" · {noFile}",
-                [DocumentState.Unsaved, _, string unsaved] => $" · {unsaved}",
+                DocumentState.ReadOnly => $"· {strings.StateReadOnly}",
+                DocumentState.NoFile => $"· {strings.StateNoFile}",
+                DocumentState.Unsaved => $"· {strings.StateUnsaved}",
+                DocumentState.Saved => $"· {strings.StateSaved}",
+                DocumentState.DeletedOnDisk => $"· {strings.StateDeletedOnDisk}",
                 _ => "",
-            }
-        );
+            };
+        });
 
-    /// <summary>
-    /// The status bar's text for a document's language server. Its values are the texts for no server and for a
-    /// server that isn't installed, which change with the language, the name of the type's server, the server's state,
-    /// null without a server, and the state of the C# script server for a script.
-    /// </summary>
-    public static FuncMultiValueConverter<object?, string> ServerText { get; } =
+    /// <summary>The run button's tooltip. Its values are the shown script's run state and the app's language.</summary>
+    public static FuncMultiValueConverter<object?, string> RunTip { get; } =
         new(values =>
-            values.ToList() switch
+            values.FirstOrDefault() switch
             {
-                [_, _, _, _, LanguageServerState script] => $"C#: {Strings.Default.Describe(script)}",
-                [string noServer, _, null, _, _] => noServer,
-                [_, _, string name, LanguageServerState state, _] => $"{name}: {Strings.Default.Describe(state)}",
-                [_, string, string name, _, _] => Strings.Default.FormatServerNotInstalled(name),
-                _ => "",
+                RunState.Running => Strings.Default.StopTip,
+                RunState.Stopping => Strings.Default.ForceStopTip,
+                _ => Strings.Default.RunTip,
             }
         );
 
-    private static FilePickerFileType AllFiles => new(Strings.Default.AllFiles) { Patterns = ["*"] };
-
-    private Workspace? Workspace => _viewModel?.Workspace;
+    /// <summary>The status bar's text for a document's indentation. Its values are the indentation and the app's language.</summary>
+    public static FuncMultiValueConverter<object?, string?> IndentationText { get; } =
+        new(values => values.FirstOrDefault() is Indentation indentation ? Describe(indentation) : null);
 
     private AppSettings? Settings => _viewModel?.Settings;
 
-    private OpenDocument? ShownDocument => _viewModel?.ShownDocument;
+    private SampleDocument? ShownDocument => _viewModel?.ShownDocument;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_viewModel is not null)
-            _viewModel.Workspace.PropertyChanged -= OnWorkspaceChanged;
         _viewModel = DataContext as MainViewModel;
+        // The app opens on its first sample.
         if (_viewModel is not null)
-        {
-            _viewModel.Workspace.PropertyChanged += OnWorkspaceChanged;
-            Navigation.SelectedItem = _viewModel.Workspace.Current;
-        }
-    }
-
-    private void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        // A document that was opened, created or closed changes the current one: show it.
-        if (e.PropertyName == nameof(Workspace.Current))
-            Navigation.SelectedItem = Workspace?.Current;
+            Navigation.SelectedItem = _viewModel.Selected;
     }
 
     private void OnNavigationSelectionChanged(object? sender, FANavigationViewSelectionChangedEventArgs e)
@@ -156,8 +127,8 @@ public sealed partial class MainWindow : FAAppWindow
         if (_viewModel is not { } viewModel)
             return;
         viewModel.ShowsSettings = e.SelectedItem == SettingsItem;
-        if (e.SelectedItem is OpenDocument document)
-            viewModel.Workspace.Current = document;
+        if (e.SelectedItem is SampleBase sample)
+            viewModel.Selected = sample;
     }
 
     private void OnDisplayModeChanged(object? sender, FANavigationViewDisplayModeChangedEventArgs e) =>
@@ -165,53 +136,93 @@ public sealed partial class MainWindow : FAAppWindow
 
     private void OnPaneButtonClick(object? sender, RoutedEventArgs e) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
 
-    private void New(FileType type) => Workspace?.New(type);
+    private void ShowSettings() => Navigation.SelectedItem = SettingsItem;
 
-    private void OnNewMenuOpening(object? sender, EventArgs e)
+    private void OnServerClick(object? sender, RoutedEventArgs e) => ShowSettings();
+
+    // The run button: runs the shown script, stops it, and forces the stop.
+
+    private async void OnRun(object? sender, RoutedEventArgs e)
     {
-        if (sender is FAMenuFlyout menu)
-            FillNewMenu(menu.Items);
+        if (ShownDocument is not { } script || _viewModel?.Selected is not ScriptSample sample)
+            return;
+        if (script.RunState == RunState.Idle)
+            await sample.RunAsync(script);
+        else
+            await StopAsync();
     }
 
-    private void FillNewMenu(System.Collections.IList items)
+    /// <summary>Runs the shown script, without waiting for the run: the shortcut works for other scripts meanwhile.</summary>
+    private async void Run()
     {
-        items.Clear();
-        foreach (FileType type in FileType.All)
-            items.Add(MenuItem(type.Name, icon: null, () => New(type)));
+        if (ShownDocument is { RunState: RunState.Idle } script && _viewModel?.Selected is ScriptSample sample)
+            await sample.RunAsync(script);
+    }
+
+    /// <summary>Stops the shown script's run; once stopping, kills its session.</summary>
+    private Task StopAsync()
+    {
+        if (ShownDocument is not { } script || _viewModel?.Selected is not ScriptSample sample)
+            return Task.CompletedTask;
+        if (script.RunState == RunState.Stopping)
+            return sample.ForceStopAsync();
+        sample.Stop(script);
+        return Task.CompletedTask;
+    }
+
+    // The title bar's commands.
+
+    private async void OnSave(object? sender, RoutedEventArgs e) => await SaveAsync();
+
+    private void OnUndo(object? sender, RoutedEventArgs e) => Page.Undo();
+
+    private void OnRedo(object? sender, RoutedEventArgs e) => Page.Redo();
+
+    private void OnFind(object? sender, RoutedEventArgs e) => Page.Find();
+
+    private void OnMore(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
+
+    private void OnView(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
+
+    private static void ShowAttachedFlyout(object? sender)
+    {
+        if (sender is Control button)
+            FlyoutBase.ShowAttachedFlyout(button);
+    }
+
+    /// <summary>Saves the shown document, if it has a file.</summary>
+    private async Task SaveAsync()
+    {
+        if (ShownDocument is not { File: not null } document || _viewModel is not { } viewModel)
+            return;
+        try
+        {
+            await viewModel.Selected.SaveAsync(document);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await ShowErrorAsync(Strings.Default.FormatSaveFailed(document.Name), exception.Message);
+        }
     }
 
     /// <summary>
-    /// Fills the ⋯ menu: the commands that have no button, and in narrow windows also those whose buttons are
-    /// hidden.
+    /// Fills the ⋯ menu: in narrow windows the commands whose buttons are hidden, then the sample's own commands, and
+    /// the commands that have no button.
     /// </summary>
     private void OnMoreMenuOpening(object? sender, EventArgs e)
     {
-        if (sender is not FAMenuFlyout menu)
+        if (sender is not FAMenuFlyout menu || _viewModel is not { } viewModel)
             return;
         Strings strings = Strings.Default;
-        bool shows = ShownDocument is not null;
+        SampleDocument? shown = ShownDocument;
         menu.Items.Clear();
-        if (!SaveButton.IsVisible)
+        if (!UndoButton.IsVisible)
         {
-            var newItem = new FAMenuFlyoutSubItem
-            {
-                Text = strings.New,
-                IconSource = new FASymbolIconSource { Symbol = FASymbol.Add },
-            };
-            FillNewMenu(newItem.Items);
-            menu.Items.Add(newItem);
-            menu.Items.Add(MenuItem(strings.Open, FASymbol.OpenFile, async () => await OpenAsync()));
-            menu.Items.Add(
-                MenuItem(strings.Save, FASymbol.Save, async () => await SaveShownAsync(saveAs: false), shows)
-            );
-            menu.Items.Add(new FAMenuFlyoutSeparator());
-            menu.Items.Add(
-                MenuItem(strings.Undo, FASymbol.Undo, DocumentPage.Undo, ShownDocument?.Document.CanUndo == true)
-            );
-            menu.Items.Add(
-                MenuItem(strings.Redo, FASymbol.Redo, DocumentPage.Redo, ShownDocument?.Document.CanRedo == true)
-            );
-            menu.Items.Add(MenuItem(strings.Find, FASymbol.Find, DocumentPage.Find, shows));
+            menu.Items.Add(MenuItem(strings.Undo, FASymbol.Undo, Page.Undo, shown?.Document.CanUndo == true));
+            menu.Items.Add(MenuItem(strings.Redo, FASymbol.Redo, Page.Redo, shown?.Document.CanRedo == true));
+            menu.Items.Add(MenuItem(strings.Find, FASymbol.Find, Page.Find, shown is not null));
+            if (shown?.File is not null)
+                menu.Items.Add(MenuItem(strings.Save, FASymbol.Save, async () => await SaveAsync()));
             var viewItem = new FAMenuFlyoutSubItem
             {
                 Text = strings.View,
@@ -221,12 +232,31 @@ public sealed partial class MainWindow : FAAppWindow
             menu.Items.Add(viewItem);
             menu.Items.Add(new FAMenuFlyoutSeparator());
         }
-        menu.Items.Add(
-            MenuItem(strings.SaveAs, FASymbol.SaveAs, async () => await SaveShownAsync(saveAs: true), shows)
-        );
-        menu.Items.Add(MenuItem(strings.Replace, FASymbol.Switch, DocumentPage.Replace, shows));
-        menu.Items.Add(MenuItem(strings.GoToLine, FASymbol.Go, OpenGoToLine, shows));
-        menu.Items.Add(MenuItem(strings.InsertDateTime, FASymbol.Calendar, DocumentPage.InsertDateTime, shows));
+        if (!viewModel.ShowsSettings && viewModel.Selected.Commands is { Count: > 0 } commands)
+        {
+            menu.Items.Add(new FAMenuFlyoutItem { Text = viewModel.Selected.CommandsCaption, IsEnabled = false });
+            foreach (SampleCommand command in commands)
+                menu.Items.Add(MenuItem(command.Text, icon: null, () => RunCommand(command)));
+            menu.Items.Add(new FAMenuFlyoutSeparator());
+        }
+        bool canEdit = shown is { IsReadOnly: false };
+        menu.Items.Add(MenuItem(strings.InsertDateTime, FASymbol.Calendar, Page.InsertDateTime, canEdit));
+        FAMenuFlyoutItem goToLine = MenuItem(strings.GoToLineMenu, FASymbol.Go, OpenGoToLine, shown is not null);
+        goToLine.InputGesture = KeyGesture.Parse("Ctrl+G");
+        menu.Items.Add(goToLine);
+    }
+
+    /// <summary>Runs a sample's command, and shows what keeps it from working with a file.</summary>
+    private async void RunCommand(SampleCommand command)
+    {
+        try
+        {
+            command.Run();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            await ShowErrorAsync(Strings.Default.FormatCommandFailed(command.Text), exception.Message);
+        }
     }
 
     private void ToggleWordWrap()
@@ -241,7 +271,7 @@ public sealed partial class MainWindow : FAAppWindow
             FillViewMenu(menu.Items);
     }
 
-    /// <summary>The view's options: how every editor shows its text. They last as long as the app runs.</summary>
+    /// <summary>The view's options: how the editor shows its text. They last as long as the app runs.</summary>
     private void FillViewMenu(System.Collections.IList items)
     {
         items.Clear();
@@ -289,143 +319,6 @@ public sealed partial class MainWindow : FAAppWindow
         return item;
     }
 
-    /// <summary>Opens the YAML example's schema, once the window can reach files.</summary>
-    protected override async void OnOpened(EventArgs e)
-    {
-        base.OnOpened(e);
-        if (Workspace is not { } workspace)
-            return;
-        await OneAtATimeAsync(async () =>
-        {
-            try
-            {
-                await workspace.OpenSchemaAsync(StorageProvider);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                string name = Path.GetFileName(ServerSettings.PipelineSchema);
-                await ShowErrorAsync(Strings.Default.FormatOpenFailed(name), exception.Message);
-            }
-        });
-    }
-
-    private Task OpenAsync() =>
-        OneAtATimeAsync(async () =>
-        {
-            if (Workspace is not { } workspace)
-                return;
-            IReadOnlyList<IStorageFile> files = await StorageProvider.OpenFilePickerAsync(
-                new FilePickerOpenOptions
-                {
-                    Title = Strings.Default.Open,
-                    AllowMultiple = true,
-                    FileTypeFilter = [AllFiles, .. FileType.All.Select(type => type.ToPickerType())],
-                }
-            );
-            foreach (IStorageFile file in files)
-            {
-                try
-                {
-                    await workspace.OpenAsync(file);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-                {
-                    await ShowErrorAsync(Strings.Default.FormatOpenFailed(file.Name), e.Message);
-                }
-            }
-        });
-
-    private Task SaveShownAsync(bool saveAs) =>
-        ShownDocument is { } document ? OneAtATimeAsync(() => SaveAsync(document, saveAs)) : Task.CompletedTask;
-
-    /// <summary>Saves <paramref name="document"/>, asking for a file if it has none yet or <paramref name="saveAs"/> is set.</summary>
-    /// <returns>Whether the document was saved.</returns>
-    private async Task<bool> SaveAsync(OpenDocument document, bool saveAs)
-    {
-        IStorageFile? file = saveAs ? null : document.File;
-        if (file is null)
-        {
-            // The document keeps its language, also if the file gets another extension.
-            string extension = document.Type.Extensions[0];
-            file = await StorageProvider.SaveFilePickerAsync(
-                new FilePickerSaveOptions
-                {
-                    Title = Strings.Default.SaveAs,
-                    SuggestedFileName = document.File?.Name ?? document.Name + extension,
-                    DefaultExtension = extension,
-                    FileTypeChoices = [document.Type.ToPickerType(), AllFiles],
-                }
-            );
-            if (file is null)
-                return false;
-            // Opens and saves run one at a time: no other document takes the path while the file is written.
-            if (file.TryGetLocalPath() is { } path && Workspace?.WithPath(path, except: document) is not null)
-            {
-                await ShowErrorAsync(Strings.Default.FormatSaveFailed(file.Name), Strings.Default.OpenInAnother);
-                file.Dispose();
-                return false;
-            }
-        }
-        try
-        {
-            await document.SaveAsync(file);
-            Workspace?.NotifySaved(document);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            if (file != document.File)
-                file.Dispose();
-            await ShowErrorAsync(Strings.Default.FormatSaveFailed(file.Name), e.Message);
-            return false;
-        }
-    }
-
-    /// <summary>Closes <paramref name="document"/>, after asking to save its changes.</summary>
-    private Task CloseAsync(OpenDocument document) =>
-        OneAtATimeAsync(async () =>
-        {
-            if (Workspace is not { } workspace)
-                return;
-            if (document.Document.IsModified)
-            {
-                var dialog = new FAContentDialog
-                {
-                    Title = Strings.Default.FormatSaveChanges(document.Name),
-                    Content = Strings.Default.SaveChangesMessage,
-                    PrimaryButtonText = Strings.Default.Save,
-                    SecondaryButtonText = Strings.Default.DontSave,
-                    CloseButtonText = Strings.Default.Cancel,
-                    DefaultButton = FAContentDialogButton.Primary,
-                };
-                FAContentDialogResult result = await dialog.ShowAsync(this);
-                if (result == FAContentDialogResult.None)
-                    return;
-                // A document that wasn't saved stays open, and so does one that was edited while it was saved.
-                if (
-                    result == FAContentDialogResult.Primary
-                    && (!await SaveAsync(document, saveAs: false) || document.Document.IsModified)
-                )
-                    return;
-            }
-            workspace.Close(document);
-        });
-
-    private async Task OneAtATimeAsync(Func<Task> operation)
-    {
-        if (_isWorkingWithFiles)
-            return;
-        _isWorkingWithFiles = true;
-        try
-        {
-            await operation();
-        }
-        finally
-        {
-            _isWorkingWithFiles = false;
-        }
-    }
-
     private Task ShowErrorAsync(string title, string message) =>
         new FAContentDialog
         {
@@ -433,28 +326,6 @@ public sealed partial class MainWindow : FAAppWindow
             Content = message,
             CloseButtonText = Strings.Default.Ok,
         }.ShowAsync(this);
-
-    private void OnNew(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
-
-    private void OnMore(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
-
-    private void OnView(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
-
-    private static void ShowAttachedFlyout(object? sender)
-    {
-        if (sender is Control button)
-            FlyoutBase.ShowAttachedFlyout(button);
-    }
-
-    private async void OnOpen(object? sender, RoutedEventArgs e) => await OpenAsync();
-
-    private async void OnSave(object? sender, RoutedEventArgs e) => await SaveShownAsync(saveAs: false);
-
-    private void OnUndo(object? sender, RoutedEventArgs e) => DocumentPage.Undo();
-
-    private void OnRedo(object? sender, RoutedEventArgs e) => DocumentPage.Redo();
-
-    private void OnFind(object? sender, RoutedEventArgs e) => DocumentPage.Find();
 
     // The status bar.
 
@@ -470,7 +341,7 @@ public sealed partial class MainWindow : FAAppWindow
             return;
         TextSnapshot snapshot = document.Document.CurrentSnapshot;
         LineNumber.Maximum = snapshot.GetPosition(snapshot.Length).Line;
-        LineNumber.Value = DocumentPage.CaretPosition.Line;
+        LineNumber.Value = Page.CaretPosition.Line;
         // Once the flyout shows, which is after it opened.
         Dispatcher.Post(() => LineNumber.Focus());
     }
@@ -481,7 +352,7 @@ public sealed partial class MainWindow : FAAppWindow
         if (e.Key != Key.Enter || double.IsNaN(LineNumber.Value))
             return;
         CaretButton.Flyout?.Hide();
-        DocumentPage.GoToLine((int)LineNumber.Value);
+        Page.GoToLine((int)LineNumber.Value);
     }
 
     private void OnIndentationMenuOpening(object? sender, EventArgs e)
@@ -506,49 +377,6 @@ public sealed partial class MainWindow : FAAppWindow
         indentation.UseTabs
             ? Strings.Default.FormatIndentTabs(indentation.Size)
             : Strings.Default.FormatIndentSpaces(indentation.Size);
-
-    // A document's own commands: its right-click menu and a middle click on it.
-
-    private async void OnDocumentSave(object? sender, RoutedEventArgs e)
-    {
-        if (DocumentOf(sender) is { } document)
-            await OneAtATimeAsync(() => SaveAsync(document, saveAs: false));
-    }
-
-    private async void OnDocumentSaveAs(object? sender, RoutedEventArgs e)
-    {
-        if (DocumentOf(sender) is { } document)
-            await OneAtATimeAsync(() => SaveAsync(document, saveAs: true));
-    }
-
-    private async void OnDocumentClose(object? sender, RoutedEventArgs e)
-    {
-        if (DocumentOf(sender) is { } document)
-            await CloseAsync(document);
-    }
-
-    private async void OnDocumentPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (e.InitialPressMouseButton == MouseButton.Middle && DocumentOf(sender) is { } document)
-            await CloseAsync(document);
-    }
-
-    private async void OnCopyPath(object? sender, RoutedEventArgs e)
-    {
-        if (DocumentOf(sender)?.File?.TryGetLocalPath() is { } path && Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(path);
-    }
-
-    private async void OnShowInFolder(object? sender, RoutedEventArgs e)
-    {
-        if (DocumentOf(sender)?.File is not { } file)
-            return;
-        using IStorageFolder? folder = await file.GetParentAsync();
-        if (folder is not null)
-            await Launcher.LaunchFileAsync(folder);
-    }
-
-    private static OpenDocument? DocumentOf(object? sender) => (sender as Control)?.DataContext as OpenDocument;
 
     private void AddShortcut(string gesture, Action action) =>
         KeyBindings.Add(

@@ -12,23 +12,8 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="Documents" xml:space="preserve">
-    <value>Dokumente</value>
-  </data>
-  <data name="New" xml:space="preserve">
-    <value>Neu</value>
-  </data>
-  <data name="Open" xml:space="preserve">
-    <value>Öffnen</value>
-  </data>
   <data name="Save" xml:space="preserve">
     <value>Speichern</value>
-  </data>
-  <data name="SaveAs" xml:space="preserve">
-    <value>Speichern unter</value>
-  </data>
-  <data name="Close" xml:space="preserve">
-    <value>Schließen</value>
   </data>
   <data name="Undo" xml:space="preserve">
     <value>Rückgängig</value>
@@ -36,14 +21,8 @@
   <data name="Redo" xml:space="preserve">
     <value>Wiederholen</value>
   </data>
-  <data name="RunScript" xml:space="preserve">
-    <value>Ausführen</value>
-  </data>
-  <data name="StopScript" xml:space="preserve">
-    <value>Stoppen</value>
-  </data>
-  <data name="ScriptStopped" xml:space="preserve">
-    <value>Gestoppt.</value>
+  <data name="Samples" xml:space="preserve">
+    <value>Beispiele</value>
   </data>
   <data name="Find" xml:space="preserve">
     <value>Suchen</value>
@@ -57,11 +36,14 @@
   <data name="GoToLine" xml:space="preserve">
     <value>Gehe zu Zeile</value>
   </data>
-  <data name="Go" xml:space="preserve">
-    <value>Los</value>
-  </data>
   <data name="InsertDateTime" xml:space="preserve">
     <value>Datum und Uhrzeit einfügen</value>
+  </data>
+  <data name="GoToLineMenu" xml:space="preserve">
+    <value>Gehe zu Zeile …</value>
+  </data>
+  <data name="CommandFailed" xml:space="preserve">
+    <value>{0} ist fehlgeschlagen</value>
   </data>
   <data name="CaretPosition" xml:space="preserve">
     <value>Zeile {0}, Spalte {1}</value>
@@ -72,9 +54,6 @@
   <data name="IndentTabs" xml:space="preserve">
     <value>Tabulatorgröße: {0}</value>
   </data>
-  <data name="Untitled" xml:space="preserve">
-    <value>Unbenannt {0}</value>
-  </data>
   <data name="NoFile" xml:space="preserve">
     <value>Keine Datei</value>
   </data>
@@ -84,29 +63,53 @@
   <data name="StateUnsaved" xml:space="preserve">
     <value>ungespeicherte Änderungen</value>
   </data>
+  <data name="StateReadOnly" xml:space="preserve">
+    <value>schreibgeschützt</value>
+  </data>
+  <data name="StateSaved" xml:space="preserve">
+    <value>gespeichert</value>
+  </data>
+  <data name="StateDeletedOnDisk" xml:space="preserve">
+    <value>auf dem Datenträger gelöscht</value>
+  </data>
+  <data name="ReadOnlyAppCode" xml:space="preserve">
+    <value>Der Code der App, der dieses Beispiel umsetzt, schreibgeschützt.</value>
+  </data>
+  <data name="ReadOnlyRunLog" xml:space="preserve">
+    <value>Das hat die App erzeugt: das Protokoll eines Laufs, schreibgeschützt angezeigt.</value>
+  </data>
   <data name="NoServer" xml:space="preserve">
     <value>Kein Sprachserver</value>
   </data>
   <data name="ServerNotInstalled" xml:space="preserve">
-    <value>{0} nicht installiert</value>
+    <value>Nicht installiert</value>
   </data>
   <data name="ServerNotStarted" xml:space="preserve">
-    <value>nicht gestartet</value>
+    <value>Bereit</value>
   </data>
   <data name="ServerStarting" xml:space="preserve">
-    <value>startet</value>
+    <value>Startet</value>
   </data>
   <data name="ServerRunning" xml:space="preserve">
-    <value>läuft</value>
+    <value>Läuft</value>
   </data>
   <data name="ServerRestarting" xml:space="preserve">
-    <value>startet neu</value>
+    <value>Startet neu</value>
   </data>
   <data name="ServerFailed" xml:space="preserve">
-    <value>fehlgeschlagen</value>
+    <value>Fehlgeschlagen</value>
   </data>
   <data name="ServerStopped" xml:space="preserve">
-    <value>beendet</value>
+    <value>Beendet</value>
+  </data>
+  <data name="BuiltIn" xml:space="preserve">
+    <value>eingebaut</value>
+  </data>
+  <data name="ServersHeader" xml:space="preserve">
+    <value>Die Server der Beispiele</value>
+  </data>
+  <data name="ServersDescription" xml:space="preserve">
+    <value>Die App bringt keinen npm-Server mit: Sie findet sie beim Start im PATH. Starten Sie sie nach einer Installation neu.</value>
   </data>
   <data name="Cut" xml:space="preserve">
     <value>Ausschneiden</value>
@@ -120,41 +123,188 @@
   <data name="SelectAll" xml:space="preserve">
     <value>Alles auswählen</value>
   </data>
-  <data name="CopyPath" xml:space="preserve">
-    <value>Pfad kopieren</value>
-  </data>
-  <data name="ShowInFolder" xml:space="preserve">
-    <value>Im Ordner anzeigen</value>
-  </data>
-  <data name="AllFiles" xml:space="preserve">
-    <value>Alle Dateien</value>
-  </data>
-  <data name="OpenFailed" xml:space="preserve">
-    <value>{0} konnte nicht geöffnet werden</value>
-  </data>
-  <data name="ExampleHasPath" xml:space="preserve">
-    <value>Das Beispiel {0} hat den Pfad dieser Datei. Schließen Sie es, um die Datei zu öffnen.</value>
-  </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>{0} konnte nicht gespeichert werden</value>
-  </data>
-  <data name="OpenInAnother" xml:space="preserve">
-    <value>Die Datei ist in einem anderen Dokument geöffnet.</value>
   </data>
   <data name="Ok" xml:space="preserve">
     <value>OK</value>
   </data>
-  <data name="SaveChanges" xml:space="preserve">
-    <value>Änderungen an {0} speichern?</value>
-  </data>
-  <data name="SaveChangesMessage" xml:space="preserve">
-    <value>Ihre Änderungen gehen verloren, wenn Sie sie nicht speichern.</value>
-  </data>
-  <data name="DontSave" xml:space="preserve">
-    <value>Nicht speichern</value>
-  </data>
   <data name="Cancel" xml:space="preserve">
     <value>Abbrechen</value>
+  </data>
+  <data name="GroupEditing" xml:space="preserve">
+    <value>Bearbeiten</value>
+  </data>
+  <data name="GroupLanguageServers" xml:space="preserve">
+    <value>Sprachserver</value>
+  </data>
+  <data name="GroupScripts" xml:space="preserve">
+    <value>C#-Skripte</value>
+  </data>
+  <data name="SampleFiles" xml:space="preserve">
+    <value>Dateien</value>
+  </data>
+  <data name="SampleFilesDescription" xml:space="preserve">
+    <value>Ein Dokument in einer Datei: ungespeicherte Änderungen, Speichern und Neuladen, wenn ein anderes Programm die Datei ändert.</value>
+  </data>
+  <data name="SampleLanguages" xml:space="preserve">
+    <value>Sprachen</value>
+  </data>
+  <data name="SampleLanguagesDescription" xml:space="preserve">
+    <value>Eingebaute Sprachen und INI als eigene Sprache der App.</value>
+  </data>
+  <data name="SampleReadOnlyViewer" xml:space="preserve">
+    <value>Schreibgeschützte Ansicht</value>
+  </data>
+  <data name="SampleReadOnlyViewerDescription" xml:space="preserve">
+    <value>JSON, das die App erzeugt hat: farbig und durchsuchbar, nicht bearbeitbar.</value>
+  </data>
+  <data name="SampleSchemas" xml:space="preserve">
+    <value>Schemas</value>
+  </data>
+  <data name="SampleSchemasDescription" xml:space="preserve">
+    <value>Der YAML-Server prüft Pipeline.yaml gegen das JSON-Schema daneben.</value>
+  </data>
+  <data name="SamplePython" xml:space="preserve">
+    <value>Python</value>
+  </data>
+  <data name="SamplePythonDescription" xml:space="preserve">
+    <value>Python als eigene Sprache der App, mit Pyright als Server.</value>
+  </data>
+  <data name="SampleTypedGlobals" xml:space="preserve">
+    <value>Typisierte Globals</value>
+  </data>
+  <data name="SampleTypedGlobalsDescription" xml:space="preserve">
+    <value>Die Skript-API der App, Entries und Report, ohne using.</value>
+  </data>
+  <data name="SampleTalkToApp" xml:space="preserve">
+    <value>Mit der App sprechen</value>
+  </data>
+  <data name="SampleTalkToAppDescription" xml:space="preserve">
+    <value>Ein Skript stellt der App eine Frage und meldet seinen Fortschritt.</value>
+  </data>
+  <data name="SampleFailures" xml:space="preserve">
+    <value>Fehler</value>
+  </data>
+  <data name="SampleFailuresDescription" xml:space="preserve">
+    <value>Ein Skript wirft eine Ausnahme; eines ignoriert das Stoppen, sodass nur erzwungenes Stoppen es beendet.</value>
+  </data>
+  <data name="FileChanged" xml:space="preserve">
+    <value>{0} wurde auf dem Datenträger geändert, und Sie haben ungespeicherte Änderungen.</value>
+  </data>
+  <data name="FileDeleted" xml:space="preserve">
+    <value>{0} wurde auf dem Datenträger gelöscht. Speichern Sie, um die Datei neu zu erstellen.</value>
+  </data>
+  <data name="Reload" xml:space="preserve">
+    <value>Neu laden</value>
+  </data>
+  <data name="KeepMine" xml:space="preserve">
+    <value>Meine behalten</value>
+  </data>
+  <data name="Reloaded" xml:space="preserve">
+    <value>Neu geladen: Ein anderes Programm hat {0} geändert</value>
+  </data>
+  <data name="AsAnotherProgram" xml:space="preserve">
+    <value>Wie ein anderes Programm:</value>
+  </data>
+  <data name="ChangeOnDisk" xml:space="preserve">
+    <value>{0} auf dem Datenträger ändern</value>
+  </data>
+  <data name="DeleteOnDisk" xml:space="preserve">
+    <value>{0} auf dem Datenträger löschen</value>
+  </data>
+  <data name="CreateOnDisk" xml:space="preserve">
+    <value>{0} auf dem Datenträger neu erstellen</value>
+  </data>
+  <data name="RunTip" xml:space="preserve">
+    <value>Ausführen (Shift+F10)</value>
+  </data>
+  <data name="StopTip" xml:space="preserve">
+    <value>Stoppen (Ctrl+F2)</value>
+  </data>
+  <data name="ForceStopTip" xml:space="preserve">
+    <value>Wird gestoppt … Klicken erzwingt das Stoppen und beendet die Sitzung des Skripts (Ctrl+F2)</value>
+  </data>
+  <data name="Output" xml:space="preserve">
+    <value>Ausgabe</value>
+  </data>
+  <data name="Problems" xml:space="preserve">
+    <value>Probleme</value>
+  </data>
+  <data name="Bridge" xml:space="preserve">
+    <value>Brücke</value>
+  </data>
+  <data name="OutputEmpty" xml:space="preserve">
+    <value>Hier erscheint, was Läufe ausgeben.</value>
+  </data>
+  <data name="NoProblems" xml:space="preserve">
+    <value>Keine Probleme in diesem Dokument.</value>
+  </data>
+  <data name="BridgeEmpty" xml:space="preserve">
+    <value>Hier erscheint jeder Aufruf eines Skripts an die App.</value>
+  </data>
+  <data name="Clear" xml:space="preserve">
+    <value>Leeren</value>
+  </data>
+  <data name="HidePanel" xml:space="preserve">
+    <value>Bereich ausblenden</value>
+  </data>
+  <data name="ShowPanel" xml:space="preserve">
+    <value>Bereich einblenden</value>
+  </data>
+  <data name="SessionStarted" xml:space="preserve">
+    <value>Sitzung gestartet in {0:0} ms.</value>
+  </data>
+  <data name="RunStarted" xml:space="preserve">
+    <value>gestartet</value>
+  </data>
+  <data name="RunCompleted" xml:space="preserve">
+    <value>beendet nach {0:0.0} s</value>
+  </data>
+  <data name="RunStopped" xml:space="preserve">
+    <value>gestoppt nach {0:0.0} s</value>
+  </data>
+  <data name="RunFailed" xml:space="preserve">
+    <value>fehlgeschlagen nach {0:0.0} s</value>
+  </data>
+  <data name="RunNotCompiled" xml:space="preserve">
+    <value>nicht ausgeführt: Das Skript hat Fehler</value>
+  </data>
+  <data name="RunKilled" xml:space="preserve">
+    <value>mit seiner Sitzung beendet</value>
+  </data>
+  <data name="RunLost" xml:space="preserve">
+    <value>mit seiner Sitzung beendet, die mit Code {0} endete</value>
+  </data>
+  <data name="StopRequested" xml:space="preserve">
+    <value>Stoppen: Das Stopp-Token des Skripts ist abgebrochen.</value>
+  </data>
+  <data name="ForceStopping" xml:space="preserve">
+    <value>Erzwungenes Stoppen: Die Sitzung wird beendet, mit jedem Lauf darin. Der nächste Lauf startet eine neue.</value>
+  </data>
+  <data name="Notified" xml:space="preserve">
+    <value>Benachrichtigung: {0}</value>
+  </data>
+  <data name="AtLine" xml:space="preserve">
+    <value>{0}, Zeile {1}</value>
+  </data>
+  <data name="ScriptToApp" xml:space="preserve">
+    <value>Skript → App</value>
+  </data>
+  <data name="BridgeCall" xml:space="preserve">
+    <value>Aufruf</value>
+  </data>
+  <data name="BridgeNotification" xml:space="preserve">
+    <value>Benachrichtigung</value>
+  </data>
+  <data name="BridgeWaiting" xml:space="preserve">
+    <value>wartet auf den Benutzer</value>
+  </data>
+  <data name="BridgeCancelled" xml:space="preserve">
+    <value>abgebrochen: Der Lauf wurde gestoppt</value>
+  </data>
+  <data name="YourAnswer" xml:space="preserve">
+    <value>Ihre Antwort</value>
   </data>
   <data name="Settings" xml:space="preserve">
     <value>Einstellungen</value>

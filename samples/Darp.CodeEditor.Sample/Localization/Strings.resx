@@ -12,23 +12,8 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="Documents" xml:space="preserve">
-    <value>Documents</value>
-  </data>
-  <data name="New" xml:space="preserve">
-    <value>New</value>
-  </data>
-  <data name="Open" xml:space="preserve">
-    <value>Open</value>
-  </data>
   <data name="Save" xml:space="preserve">
     <value>Save</value>
-  </data>
-  <data name="SaveAs" xml:space="preserve">
-    <value>Save as</value>
-  </data>
-  <data name="Close" xml:space="preserve">
-    <value>Close</value>
   </data>
   <data name="Undo" xml:space="preserve">
     <value>Undo</value>
@@ -36,14 +21,8 @@
   <data name="Redo" xml:space="preserve">
     <value>Redo</value>
   </data>
-  <data name="RunScript" xml:space="preserve">
-    <value>Run</value>
-  </data>
-  <data name="StopScript" xml:space="preserve">
-    <value>Stop</value>
-  </data>
-  <data name="ScriptStopped" xml:space="preserve">
-    <value>Stopped.</value>
+  <data name="Samples" xml:space="preserve">
+    <value>Samples</value>
   </data>
   <data name="Find" xml:space="preserve">
     <value>Find</value>
@@ -57,11 +36,14 @@
   <data name="GoToLine" xml:space="preserve">
     <value>Go to line</value>
   </data>
-  <data name="Go" xml:space="preserve">
-    <value>Go</value>
-  </data>
   <data name="InsertDateTime" xml:space="preserve">
     <value>Insert date and time</value>
+  </data>
+  <data name="GoToLineMenu" xml:space="preserve">
+    <value>Go to line…</value>
+  </data>
+  <data name="CommandFailed" xml:space="preserve">
+    <value>{0} failed</value>
   </data>
   <data name="CaretPosition" xml:space="preserve">
     <value>Ln {0}, Col {1}</value>
@@ -72,9 +54,6 @@
   <data name="IndentTabs" xml:space="preserve">
     <value>Tab size: {0}</value>
   </data>
-  <data name="Untitled" xml:space="preserve">
-    <value>Untitled {0}</value>
-  </data>
   <data name="NoFile" xml:space="preserve">
     <value>No file</value>
   </data>
@@ -84,29 +63,53 @@
   <data name="StateUnsaved" xml:space="preserve">
     <value>unsaved changes</value>
   </data>
+  <data name="StateReadOnly" xml:space="preserve">
+    <value>read-only</value>
+  </data>
+  <data name="StateSaved" xml:space="preserve">
+    <value>saved</value>
+  </data>
+  <data name="StateDeletedOnDisk" xml:space="preserve">
+    <value>deleted on disk</value>
+  </data>
+  <data name="ReadOnlyAppCode" xml:space="preserve">
+    <value>The app's code that makes this sample work, read-only.</value>
+  </data>
+  <data name="ReadOnlyRunLog" xml:space="preserve">
+    <value>The app produced this: a run log, shown read-only.</value>
+  </data>
   <data name="NoServer" xml:space="preserve">
     <value>No language server</value>
   </data>
   <data name="ServerNotInstalled" xml:space="preserve">
-    <value>{0} not installed</value>
+    <value>Not installed</value>
   </data>
   <data name="ServerNotStarted" xml:space="preserve">
-    <value>not started</value>
+    <value>Ready</value>
   </data>
   <data name="ServerStarting" xml:space="preserve">
-    <value>starting</value>
+    <value>Starting</value>
   </data>
   <data name="ServerRunning" xml:space="preserve">
-    <value>running</value>
+    <value>Running</value>
   </data>
   <data name="ServerRestarting" xml:space="preserve">
-    <value>restarting</value>
+    <value>Restarting</value>
   </data>
   <data name="ServerFailed" xml:space="preserve">
-    <value>failed</value>
+    <value>Failed</value>
   </data>
   <data name="ServerStopped" xml:space="preserve">
-    <value>stopped</value>
+    <value>Stopped</value>
+  </data>
+  <data name="BuiltIn" xml:space="preserve">
+    <value>built in</value>
+  </data>
+  <data name="ServersHeader" xml:space="preserve">
+    <value>The samples' servers</value>
+  </data>
+  <data name="ServersDescription" xml:space="preserve">
+    <value>The app ships no npm server: it finds them on PATH when it starts. Restart it after installing one.</value>
   </data>
   <data name="Cut" xml:space="preserve">
     <value>Cut</value>
@@ -120,41 +123,188 @@
   <data name="SelectAll" xml:space="preserve">
     <value>Select All</value>
   </data>
-  <data name="CopyPath" xml:space="preserve">
-    <value>Copy path</value>
-  </data>
-  <data name="ShowInFolder" xml:space="preserve">
-    <value>Show in folder</value>
-  </data>
-  <data name="AllFiles" xml:space="preserve">
-    <value>All files</value>
-  </data>
-  <data name="OpenFailed" xml:space="preserve">
-    <value>Couldn't open {0}</value>
-  </data>
-  <data name="ExampleHasPath" xml:space="preserve">
-    <value>The example {0} has this file's path. Close it to open the file.</value>
-  </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>Couldn't save {0}</value>
-  </data>
-  <data name="OpenInAnother" xml:space="preserve">
-    <value>The file is open in another document.</value>
   </data>
   <data name="Ok" xml:space="preserve">
     <value>OK</value>
   </data>
-  <data name="SaveChanges" xml:space="preserve">
-    <value>Save changes to {0}?</value>
-  </data>
-  <data name="SaveChangesMessage" xml:space="preserve">
-    <value>Your changes will be lost if you don't save them.</value>
-  </data>
-  <data name="DontSave" xml:space="preserve">
-    <value>Don't save</value>
-  </data>
   <data name="Cancel" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="GroupEditing" xml:space="preserve">
+    <value>Editing</value>
+  </data>
+  <data name="GroupLanguageServers" xml:space="preserve">
+    <value>Language servers</value>
+  </data>
+  <data name="GroupScripts" xml:space="preserve">
+    <value>C# scripts</value>
+  </data>
+  <data name="SampleFiles" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="SampleFilesDescription" xml:space="preserve">
+    <value>A document saved to a file: unsaved changes, saving, and reloading when another program changes the file.</value>
+  </data>
+  <data name="SampleLanguages" xml:space="preserve">
+    <value>Languages</value>
+  </data>
+  <data name="SampleLanguagesDescription" xml:space="preserve">
+    <value>Built-in languages, and INI as a language of the app's own.</value>
+  </data>
+  <data name="SampleReadOnlyViewer" xml:space="preserve">
+    <value>Read-only viewer</value>
+  </data>
+  <data name="SampleReadOnlyViewerDescription" xml:space="preserve">
+    <value>JSON that the app produced: colored and searchable, not editable.</value>
+  </data>
+  <data name="SampleSchemas" xml:space="preserve">
+    <value>Schemas</value>
+  </data>
+  <data name="SampleSchemasDescription" xml:space="preserve">
+    <value>The YAML server checks Pipeline.yaml against the JSON schema next to it.</value>
+  </data>
+  <data name="SamplePython" xml:space="preserve">
+    <value>Python</value>
+  </data>
+  <data name="SamplePythonDescription" xml:space="preserve">
+    <value>Python as a language of the app's own, served by Pyright.</value>
+  </data>
+  <data name="SampleTypedGlobals" xml:space="preserve">
+    <value>Typed globals</value>
+  </data>
+  <data name="SampleTypedGlobalsDescription" xml:space="preserve">
+    <value>The app's script API, Entries and Report, without a using.</value>
+  </data>
+  <data name="SampleTalkToApp" xml:space="preserve">
+    <value>Talk to the app</value>
+  </data>
+  <data name="SampleTalkToAppDescription" xml:space="preserve">
+    <value>A script asks the app a question and reports its progress.</value>
+  </data>
+  <data name="SampleFailures" xml:space="preserve">
+    <value>Failures</value>
+  </data>
+  <data name="SampleFailuresDescription" xml:space="preserve">
+    <value>One script throws; one ignores Stop, so only a forced stop ends it.</value>
+  </data>
+  <data name="FileChanged" xml:space="preserve">
+    <value>{0} changed on disk, and you have unsaved changes.</value>
+  </data>
+  <data name="FileDeleted" xml:space="preserve">
+    <value>{0} was deleted on disk. Save to create it again.</value>
+  </data>
+  <data name="Reload" xml:space="preserve">
+    <value>Reload</value>
+  </data>
+  <data name="KeepMine" xml:space="preserve">
+    <value>Keep mine</value>
+  </data>
+  <data name="Reloaded" xml:space="preserve">
+    <value>Reloaded: another program changed {0}</value>
+  </data>
+  <data name="AsAnotherProgram" xml:space="preserve">
+    <value>As another program would:</value>
+  </data>
+  <data name="ChangeOnDisk" xml:space="preserve">
+    <value>Change {0} on disk</value>
+  </data>
+  <data name="DeleteOnDisk" xml:space="preserve">
+    <value>Delete {0} on disk</value>
+  </data>
+  <data name="CreateOnDisk" xml:space="preserve">
+    <value>Create {0} on disk again</value>
+  </data>
+  <data name="RunTip" xml:space="preserve">
+    <value>Run (Shift+F10)</value>
+  </data>
+  <data name="StopTip" xml:space="preserve">
+    <value>Stop (Ctrl+F2)</value>
+  </data>
+  <data name="ForceStopTip" xml:space="preserve">
+    <value>Stopping… Click to force the stop, which kills the script's session (Ctrl+F2)</value>
+  </data>
+  <data name="Output" xml:space="preserve">
+    <value>Output</value>
+  </data>
+  <data name="Problems" xml:space="preserve">
+    <value>Problems</value>
+  </data>
+  <data name="Bridge" xml:space="preserve">
+    <value>Bridge</value>
+  </data>
+  <data name="OutputEmpty" xml:space="preserve">
+    <value>Runs print here.</value>
+  </data>
+  <data name="NoProblems" xml:space="preserve">
+    <value>No problems in this document.</value>
+  </data>
+  <data name="BridgeEmpty" xml:space="preserve">
+    <value>Every call from a script to the app shows here.</value>
+  </data>
+  <data name="Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="HidePanel" xml:space="preserve">
+    <value>Hide the panel</value>
+  </data>
+  <data name="ShowPanel" xml:space="preserve">
+    <value>Show the panel</value>
+  </data>
+  <data name="SessionStarted" xml:space="preserve">
+    <value>Session started in {0:0} ms.</value>
+  </data>
+  <data name="RunStarted" xml:space="preserve">
+    <value>started</value>
+  </data>
+  <data name="RunCompleted" xml:space="preserve">
+    <value>completed in {0:0.0} s</value>
+  </data>
+  <data name="RunStopped" xml:space="preserve">
+    <value>stopped after {0:0.0} s</value>
+  </data>
+  <data name="RunFailed" xml:space="preserve">
+    <value>failed after {0:0.0} s</value>
+  </data>
+  <data name="RunNotCompiled" xml:space="preserve">
+    <value>not run: the script has errors</value>
+  </data>
+  <data name="RunKilled" xml:space="preserve">
+    <value>killed with its session</value>
+  </data>
+  <data name="RunLost" xml:space="preserve">
+    <value>ended with its session, which exited with code {0}</value>
+  </data>
+  <data name="StopRequested" xml:space="preserve">
+    <value>Stop: the script's stop token is cancelled.</value>
+  </data>
+  <data name="ForceStopping" xml:space="preserve">
+    <value>Forced stop: the session is killed, with every run in it. The next run starts a new one.</value>
+  </data>
+  <data name="Notified" xml:space="preserve">
+    <value>Notification: {0}</value>
+  </data>
+  <data name="AtLine" xml:space="preserve">
+    <value>{0}, line {1}</value>
+  </data>
+  <data name="ScriptToApp" xml:space="preserve">
+    <value>script → app</value>
+  </data>
+  <data name="BridgeCall" xml:space="preserve">
+    <value>call</value>
+  </data>
+  <data name="BridgeNotification" xml:space="preserve">
+    <value>notification</value>
+  </data>
+  <data name="BridgeWaiting" xml:space="preserve">
+    <value>waiting for the user</value>
+  </data>
+  <data name="BridgeCancelled" xml:space="preserve">
+    <value>cancelled: the run stopped</value>
+  </data>
+  <data name="YourAnswer" xml:space="preserve">
+    <value>Your answer</value>
   </data>
   <data name="Settings" xml:space="preserve">
     <value>Settings</value>
