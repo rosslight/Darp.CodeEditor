@@ -1,7 +1,7 @@
 # Darp.CodeEditor sample app
 
-An Avalonia app that uses Darp.CodeEditor: a few documents of a made-up app, one editor, and settings. It is built on
-the Avalonia template, with FluentAvalonia for its look. It shows how to use the API, nothing else.
+An Avalonia app that uses Darp.CodeEditor: a small catalog of samples in an IDE-like shell, one editor, and settings.
+It is built on the Avalonia template, with FluentAvalonia for its look. It shows how to use the API, nothing else.
 
 ```sh
 dotnet run --project samples/Darp.CodeEditor.Sample
@@ -9,24 +9,36 @@ dotnet run --project samples/Darp.CodeEditor.Sample
 
 ## What it shows
 
+Each sample is one class in `Samples/`, with a few documents as tabs. Its last tab shows that class's code, read-only:
+the app ships it as an Avalonia resource.
+
+| Sample | Where | API |
+|---|---|---|
+| Files | `Samples/FilesSample.cs` | a document with a file of the app's own: saving the text of a `TextSnapshot`, then `MarkUnmodified(snapshot)`; `IsModified` for its state; reloading when another program changes the file, with `Text` in one step that the user can undo, a bar to choose when the document has unsaved changes, and a deleted file. The editor watches no files: a `FileSystemWatcher` does, and the ⋯ menu changes or deletes the file as another program would |
+| Languages | `Samples/LanguagesSample.cs` | `CodeDocument.Create` with the built-in `PlainText` and `Xml`, and INI as a `CodeLanguage` of the app's own, from a grammar and a configuration shipped as Avalonia resources |
+| Read-only viewer | `Samples/ReadOnlyViewerSample.cs` | JSON that the app produced, in the editor with `IsReadOnly` |
+| Schemas | `Samples/SchemasSample.cs`, `Shell/ServerSettings.cs` | documents of a language server (`CreateDocument`) with a `FilePath`; `Settings` with the YAML document's JSON schema, and `NotifySettingsChanged` once it is saved |
+| Python | `Samples/PythonSample.cs` | Python as a `CodeLanguage` of the app's own, from VS Code's files shipped as Avalonia resources, served by Pyright |
+| Typed globals, Talk to the app, Failures | `Samples/ScriptSample.cs`, `Darp.CodeEditor.Sample.ScriptApi` | C# script documents from `CSharpScriptServer.CreateDocument`, in a `CSharpScriptEnvironment` over a globals type that the project marks with `CSharpScriptReference`; running them: `CompileAsync`, a session per sample from `CSharpScriptSession.StartAsync`, `StartScriptAsync`, `RunToEndAsync` with the Stop button's token, `Output`, and `KillAsync` to force a stop; the bridge, where scripts call the app (`AskAsync`, `NotifyAsync`); a failure's `CSharpScriptException` with a link to its `ScriptPosition`, through `MapToCurrent` |
+
+The shell, in `Shell/` and the window, shows what every sample shares:
+
 | Where | API |
 |---|---|
 | `App.axaml` | `CodeEditorStyles` after the app's theme |
-| `App.axaml.cs`, `Documents/Workspace.cs` | the app owns its documents and disposes them: on closing, and when it exits; and its language servers, one per kind for as long as it runs, which it disposes when it exits |
-| `Documents/FileType.cs` | the built-in languages, and Python as a language of the app's own, from VS Code's files shipped as Avalonia resources |
-| `Documents/Workspace.cs` | documents in memory (`CodeDocument.Create`), and documents from files, with `FilePath`; documents of a language server (`CreateDocument`) where one is installed |
-| `Documents/Workspace.cs`, `Documents/ServerSettings.cs` | `LanguageServer` and its `LanguageServerOptions`: VS Code's JSON server, the YAML server and Pyright, found on `PATH`; `Settings` with the YAML example's JSON schema, and `NotifySettingsChanged` once it is saved; `StandardError` into the app's log |
-| `Documents/Workspace.cs`, `Documents/Examples/Script.csx`, `Darp.CodeEditor.Sample.ScriptApi` | a C# script document from `CSharpScriptServer.CreateDocument`, in a `CSharpScriptEnvironment` over a small globals type that the project marks with `CSharpScriptReference`: completion, hover, signature help, diagnostics and semantic colors know its members |
-| `Documents/DocumentView.axaml.cs`, `Darp.CodeEditor.Sample.ScriptApi/ReportSession.cs` | Run, Stop and output for a script: `CompileAsync`, a session of its own from `CSharpScriptSession.StartAsync`, `StartScriptAsync`, `RunToEndAsync` with a time to stop, and `Output`; each script keeps its run and output while another document shows, until Stop or until it closes |
-| `Documents/OpenDocument.cs` | saving the text of a `TextSnapshot`, then `MarkUnmodified(snapshot)`; `IsModified` for a document's state: no file, unsaved changes, or saved |
-| `MainWindow.axaml.cs` | opening, saving and closing documents, from the title bar, a document's right-click menu and the shortcuts; the status bar, with the document's `Indentation` and its server's `State` |
-| `Documents/DocumentView.axaml.cs` | one editor for every document, with `SaveViewState` and `RestoreViewState`; `Undo` and `Redo`, with `CanUndo` and `CanRedo` in the title bar; `OpenSearch`; go to line with `GetOffset`, `Selection` and `ScrollTo`; `Replace` at the selection; `CaretPosition` for the status bar |
+| `App.axaml.cs`, `MainViewModel.cs` | the app owns its language servers and its samples' documents, and disposes them when it exits |
+| `Shell/LanguageServers.cs` | `LanguageServer` and its `LanguageServerOptions`: VS Code's JSON server, the YAML server and Pyright, found on `PATH`, with `StandardError` into the app's log; the C# script server; each server's `State` for the status bar and the settings |
+| `Shell/SamplePage.axaml.cs` | one editor for every tab, with `SaveViewState` and `RestoreViewState`; the Problems panel from `Diagnostics`, selected with `MapToCurrent`; `Undo` and `Redo`; `OpenSearch`; go to line with `GetOffset`, `Selection` and `ScrollTo`; `Replace` at the selection; `CaretPosition` for the status bar |
+| `MainWindow.axaml.cs` | the title bar, with `CanUndo` and `CanRedo`, Save for documents with a file, and the run button: Run, Stop, and a forced stop while stopping; the status bar, with the document's `Indentation` and its server's state |
 | `Settings/EditorHotkeys.cs`, `Settings/SettingsView.axaml` | the editor's `KeyBindings`: a command's key by its `CommandParameter`, changed by setting `Gesture`, on the settings page and in the right-click menu |
-| `Documents/DocumentView.axaml`, `Settings/` | `WordWrap`, `ShowLineNumbers` and `FontSize`, from the title bar's View menu; the app's theme variant, which editors follow |
+| `Shell/SamplePage.axaml`, `Settings/` | `WordWrap`, `ShowLineNumbers` and `FontSize`, from the title bar's View menu; the app's theme variant, which editors follow |
 
 The app's text is in English and German (`Localization/`, with its `Strings` class generated by
-`Darp.Utils.ResxSourceGenerator`). `DocumentView.axaml` replaces the editor's right-click menu through `ContextFlyout`
-so that Cut, Copy, Paste and Select All follow the app's language; the editor's search bar is in English only for now.
+`Darp.Utils.ResxSourceGenerator`). `SamplePage.axaml` replaces the editor's right-click menu through `ContextFlyout` so
+that Cut, Copy, Paste and Select All follow the app's language; the editor's search bar is in English only for now.
+
+The Files sample keeps its `settings.json` in the app's folder of the local application data, such as
+`~/.local/share/Darp.CodeEditor.Sample` on Linux, and creates it there when it is missing.
 
 ## Language servers
 
@@ -43,15 +55,15 @@ document it serves:
 npm install -g vscode-langservers-extracted yaml-language-server pyright
 ```
 
-Without them the sample works as before: their documents have colors and editing rules, and the status bar says which
-server is not installed. XML and plain text have no server. On Windows the sample also finds npm's `.cmd` scripts;
-that is untested.
+Without them the samples still work: their documents have colors and editing rules, and the status bar and the
+settings page say which server is not installed, with the command that installs it. XML, INI and plain text have no
+server. On Windows the sample also finds npm's `.cmd` scripts; that is untested.
 
-The Pipeline example has a JSON schema, `Schemas/Pipeline.schema.json`, which the app's settings give the YAML server
-for files named `Pipeline.yaml`; files opened with that name get it too. The schema opens among the documents, and the
-YAML server applies it again when you save it. Break a rule, such as `retries` above 5, to see a squiggle, hover it for
-the message, and press Ctrl+Space for the properties and values that fit. The YAML server matches no file in a folder
-whose name starts with a dot, such as `~/.cache`: run the sample from elsewhere to see the Pipeline schema.
+The Schemas sample has a JSON schema, `Schemas/Pipeline.schema.json`, which the app's settings give the YAML server for
+files named `Pipeline.yaml`. The YAML server applies it again when you save the schema. `retries: 7` breaks a rule: see
+the squiggle and the entry in Problems, hover it for the message, and press Ctrl+Space for the properties and values
+that fit. The YAML server matches no file in a folder whose name starts with a dot, such as `~/.cache`: run the sample
+from elsewhere to see the schema.
 
 ## Publishing
 
