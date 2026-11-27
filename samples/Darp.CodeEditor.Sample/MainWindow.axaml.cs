@@ -131,8 +131,15 @@ public sealed partial class MainWindow : FAAppWindow
             viewModel.Selected = sample;
     }
 
-    private void OnDisplayModeChanged(object? sender, FANavigationViewDisplayModeChangedEventArgs e) =>
-        PaneButton.IsVisible = e.DisplayMode != FANavigationViewDisplayMode.Expanded;
+    private void OnDisplayModeChanged(object? sender, FANavigationViewDisplayModeChangedEventArgs e)
+    {
+        bool expanded = e.DisplayMode == FANavigationViewDisplayMode.Expanded;
+        PaneButton.IsVisible = !expanded;
+        // FluentAvalonia keeps a pane that the app closed, with ☰ or a tap on the selected sample, closed once the
+        // window is wide again. Wide windows have no ☰ to open it, so they open it themselves.
+        if (expanded)
+            Navigation.IsPaneOpen = true;
+    }
 
     private void OnPaneButtonClick(object? sender, RoutedEventArgs e) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
 
