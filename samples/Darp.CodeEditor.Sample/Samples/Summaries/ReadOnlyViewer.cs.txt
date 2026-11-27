@@ -1,0 +1,14 @@
+// Samples/ReadOnlyViewerSample.cs, in short: JSON that the app produced, shown but not edited.
+
+// No language server: the app knows what it wrote.
+CodeDocument log = CodeDocument.Create(CodeLanguage.Json, ReadText("last-run.json"));
+
+// Read-only is the editor's setting while it shows the document; the document itself has none. The
+// page binds it: <ce:CodeEditor IsReadOnly="{Binding PageDocument.IsReadOnly}" />
+editor.Document = log;
+editor.IsReadOnly = true;
+
+// The text keeps its colors, and the user can still search, select and copy it.
+editor.OpenSearch();
+editor.SelectAll();
+editor.Copy();

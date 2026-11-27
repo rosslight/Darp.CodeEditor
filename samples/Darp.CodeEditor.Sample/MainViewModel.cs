@@ -28,6 +28,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             new ScriptSample(
                 strings => strings.SampleTypedGlobals,
                 strings => strings.SampleTypedGlobalsDescription,
+                "TypedGlobals.cs.txt",
                 SamplePanels.Problems,
                 servers,
                 "Report.csx"
@@ -35,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             new ScriptSample(
                 strings => strings.SampleTalkToApp,
                 strings => strings.SampleTalkToAppDescription,
+                "TalkToTheApp.cs.txt",
                 SamplePanels.Bridge,
                 servers,
                 "Greet.csx"
@@ -42,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             new ScriptSample(
                 strings => strings.SampleFailures,
                 strings => strings.SampleFailuresDescription,
+                "Failures.cs.txt",
                 SamplePanels.None,
                 servers,
                 "Throws.csx",

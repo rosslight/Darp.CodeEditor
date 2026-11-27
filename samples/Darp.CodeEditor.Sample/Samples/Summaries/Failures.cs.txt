@@ -1,0 +1,52 @@
+// Samples/ScriptSample.cs, in short: a script that throws, and one that ignores Stop.
+
+CSharpScriptSession<IReportSession, ReportSession>? session = null;
+try
+{
+    // ... compile
+    session = await SessionAsync().WaitAsync(stop.Token);
+    CSharpScriptRun run = await session.StartScriptAsync(compiled, stop.Token);
+    await run.RunToEndAsync(stop.Token);
+}
+catch (OperationCanceledException) when (stop.IsCancellationRequested)
+{
+    WriteOutput("stopped");                     // the script ended by its stop token
+}
+catch (CSharpScriptException failure)
+{
+    // The script's own exception, and where it threw: the innermost frame in the script's code, in
+    // ScriptSnapshot, the text that was compiled. Output links to that line.
+    SourceLink? link = failure is { ScriptSnapshot: { } text, ScriptPosition: { } position }
+        ? LinkTo(tab, text, LineAt(text, position.Line))
+        : null;
+    WriteOutput($"{failure.ScriptExceptionType}: {failure.Message}", link);
+}
+catch (ConnectionLostException) when (session is not null)
+{
+    // The session's process ended, and every run in it. Exited says why.
+    CSharpScriptSessionExit exit = await session.Exited;
+    bool killed = exit.Reason == CSharpScriptSessionExitReason.Killed;
+    WriteOutput(killed ? "killed" : $"lost: exit code {exit.ExitCode}");
+}
+
+// A click on the link shows its tab, then selects the line where it is now: the user may have typed
+// since the run.
+sample.Current = link.Document;
+TextRange now = link.Document.Document.MapToCurrent(link.Snapshot, link.Range);
+editor.Selection = new TextSelection(now.Start, now.End);
+editor.ScrollTo(now);
+
+// Stop: RunToEndAsync then cancels the script's token, ReportGlobals.Stop, and waits. The script
+// decides when it stops.
+stop.Cancel();
+
+// IgnoresStop.csx never looks at Stop: only a force stop ends it, by killing its session with every
+// run in it.
+await session.KillAsync();
+
+// The next run finds the session ended: it disposes it, and starts a new one.
+if (session.Exited.IsCompleted)
+{
+    await session.DisposeAsync();
+    session = await StartSessionAsync();
+}

@@ -116,7 +116,7 @@
     </UserControl.Styles>
 
     <DockPanel>
-        <!-- The sample's tabs: its documents. They don't close: a sample's tabs are fixed. -->
+        <!-- The sample's tabs: its documents, and last the summary of its code. They don't close: a sample's tabs are fixed. -->
         <Border
             DockPanel.Dock="Top"
             Padding="6,4,6,0"
@@ -134,6 +134,12 @@
                         <DataTemplate x:DataType="shell:SampleDocument">
                             <Button Classes="tab" Classes.current="{Binding IsCurrent}" Click="OnTab">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <fa:FASymbolIcon
+                                        Symbol="Code"
+                                        FontSize="14"
+                                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                        IsVisible="{Binding IsAppCode}"
+                                    />
                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                     <!-- Unsaved changes, also to a file that another program deleted. -->
                                     <TextBlock

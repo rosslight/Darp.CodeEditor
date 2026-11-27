@@ -72,6 +72,9 @@
   <data name="StateDeletedOnDisk" xml:space="preserve">
     <value>deleted on disk</value>
   </data>
+  <data name="ReadOnlyAppCode" xml:space="preserve">
+    <value>How the app uses the editor in this sample, in short C#: the calls that matter, in the order it makes them. Read-only.</value>
+  </data>
   <data name="ReadOnlyRunLog" xml:space="preserve">
     <value>The app produced this: a run log, shown read-only.</value>
   </data>

@@ -45,17 +45,21 @@ public sealed class ScriptSample : SampleBase
 
     /// <param name="title">The sample's name in the pane.</param>
     /// <param name="description">What the sample shows, for the pane's tooltip.</param>
+    /// <param name="summary">
+    /// The file in <c>Samples/Summaries</c> that the last tab shows: how this sample's part of the class uses the API.
+    /// </param>
     /// <param name="panels">The panel's tabs besides Output, which every script sample has.</param>
     /// <param name="servers">The C# script server, which creates and compiles the scripts.</param>
     /// <param name="scripts">The file names of the sample's scripts, in <c>Samples/Texts</c>.</param>
     public ScriptSample(
         Func<Strings, string> title,
         Func<Strings, string> description,
+        string summary,
         SamplePanels panels,
         LanguageServers servers,
         params string[] scripts
     )
-        : base(title, description, SamplePanels.Output | panels)
+        : base(title, description, "ScriptSample.cs", summary, SamplePanels.Output | panels)
     {
         _app = new AppSide(this);
         foreach (string name in scripts)

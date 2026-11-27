@@ -1,0 +1,36 @@
+// Samples/PythonSample.cs, in short: Python as a language of the app's own, served by Pyright.
+
+// The language, from the files of VS Code's Python extension, which the app ships as Avalonia
+// resources.
+public static CodeLanguage Python { get; } =
+    new(
+        "python",
+        grammar: new Uri("avares://Darp.CodeEditor.Sample/Languages/MagicPython.tmLanguage.json"),
+        configuration: new Uri("avares://Darp.CodeEditor.Sample/Languages/python.language-configuration.json")
+    );
+
+// The server (Shell/LanguageServers.cs): Pyright from npm, found on PATH. It starts with its first
+// document.
+var pyright = new LanguageServer(
+    new LanguageServerOptions
+    {
+        FileName = pyrightLangserverOnPath,
+        Arguments = ["--stdio"],
+        StandardError = line => Trace.WriteLine(line, "pyright-langserver"),
+    }
+);
+
+// A document of the server, with a path: a server sees a document without one as untitled. Without
+// Pyright on PATH, the app creates it with CodeDocument.Create: colors and editing rules only.
+CodeDocument report = pyright.CreateDocument(Python, ReadText("Report.py"), ExamplePath("Report.py"));
+editor.Document = report;
+
+// From here on, the editor asks the server for hover, completion (Ctrl+Space) and signature help, and
+// the server sends its diagnostics by itself. The status bar shows the server's state, and Problems
+// the document's diagnostics.
+LanguageServerState state = pyright.State;
+int problems = report.Diagnostics.Count;
+
+// The app owns both, and disposes them when it exits: the documents first, then the servers.
+report.Dispose();
+pyright.Dispose();

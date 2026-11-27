@@ -9,7 +9,9 @@ dotnet run --project samples/Darp.CodeEditor.Sample
 
 ## What it shows
 
-Each sample is one class in `Samples/`, with a few documents as tabs.
+Each sample is one class in `Samples/`, with a few documents as tabs. Its last tab, named after that class's file, shows
+how the sample uses the editor in short C#: the calls that matter, in the order the app makes them. The app ships these
+summaries, from `Samples/Summaries`, as Avalonia resources, and does not compile them.
 
 | Sample | Where | API |
 |---|---|---|

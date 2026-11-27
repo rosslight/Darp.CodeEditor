@@ -14,7 +14,13 @@ public sealed class SchemasSample : SampleBase
     private readonly SampleDocument _schema;
 
     public SchemasSample(AppServer yaml, AppServer json)
-        : base(strings => strings.SampleSchemas, strings => strings.SampleSchemasDescription, SamplePanels.Problems)
+        : base(
+            strings => strings.SampleSchemas,
+            strings => strings.SampleSchemasDescription,
+            "SchemasSample.cs",
+            "Schemas.cs.txt",
+            SamplePanels.Problems
+        )
     {
         _yaml = yaml;
         CodeDocument pipeline = yaml.CreateDocument(

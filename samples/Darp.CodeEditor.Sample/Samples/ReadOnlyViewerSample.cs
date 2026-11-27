@@ -13,6 +13,8 @@ public sealed class ReadOnlyViewerSample : SampleBase
         : base(
             strings => strings.SampleReadOnlyViewer,
             strings => strings.SampleReadOnlyViewerDescription,
+            "ReadOnlyViewerSample.cs",
+            "ReadOnlyViewer.cs.txt",
             SamplePanels.None
         )
     {

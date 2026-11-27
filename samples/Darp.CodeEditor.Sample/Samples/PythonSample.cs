@@ -18,7 +18,13 @@ public sealed class PythonSample : SampleBase
         );
 
     public PythonSample(AppServer pyright)
-        : base(strings => strings.SamplePython, strings => strings.SamplePythonDescription, SamplePanels.Problems)
+        : base(
+            strings => strings.SamplePython,
+            strings => strings.SamplePythonDescription,
+            "PythonSample.cs",
+            "Python.cs.txt",
+            SamplePanels.Problems
+        )
     {
         CodeDocument report = pyright.CreateDocument(Python, ReadText("Report.py"), ExamplePath("Report.py"));
         Add(new SampleDocument("Report.py", "Python", report) { Server = pyright });

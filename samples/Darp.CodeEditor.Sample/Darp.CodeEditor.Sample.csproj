@@ -48,8 +48,9 @@
     <EmbeddedResource Update="Localization\Strings.resx" EmitFormatMethods="true" Public="true" />
     <!-- The app's own languages: Python, from VS Code's files, and INI. -->
     <AvaloniaResource Include="Languages\*.json" />
-    <!-- The samples' texts. -->
+    <!-- The samples' texts, and for each sample's last tab, how it uses the editor in short C#, which is not compiled. -->
     <AvaloniaResource Include="Samples\Texts\*" />
+    <AvaloniaResource Include="Samples\Summaries\*" />
     <!-- The Schemas sample's JSON schema, as a file next to the app: language servers read schemas by their URIs. -->
     <None Include="Schemas\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />

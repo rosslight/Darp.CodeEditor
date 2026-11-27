@@ -1,0 +1,46 @@
+// Samples/SchemasSample.cs and Shell/ServerSettings.cs, in short: YAML checked by a JSON schema.
+
+// The app's settings for its servers, in sections as VS Code's settings are. The YAML server asks
+// for its section, "yaml"; VS Code's JSON server takes them only whole, as the client sends them.
+var yaml = new LanguageServer(
+    new LanguageServerOptions
+    {
+        FileName = yamlLanguageServerOnPath,
+        Arguments = ["--stdio"],
+        Settings = ServerSettings.Get,
+    }
+);
+
+static JsonNode? Get(LanguageServerSettingsRequest request) =>
+    request.Section switch
+    {
+        null => new JsonObject { ["json"] = Json(), ["yaml"] = Yaml() },
+        "json" => Json(),       // { "validate": { "enable": true } }
+        "yaml" => Yaml(),       // { "schemas": { "file:///…/Pipeline.schema.json": "Pipeline.yaml" } }
+        _ => null,
+    };
+
+// ... the JSON server likewise, with "vscode-json-language-server".
+
+// The YAML server maps the schema to the document by its file name. The schema is a file next to
+// the app, because servers read schemas by their URIs.
+CodeDocument pipeline = yaml.CreateDocument(
+    CodeLanguage.Yaml,
+    ReadText("Pipeline.yaml"),
+    ExamplePath("Pipeline.yaml")
+);
+CodeDocument schema = json.CreateDocument(CodeLanguage.Json, File.ReadAllText(schemaPath), schemaPath);
+
+// Problems lists the shown document's diagnostics. A click selects one where it is now: the user
+// may have typed since.
+IReadOnlyList<Diagnostic> problems = pipeline.Diagnostics;
+TextRange range = pipeline.MapToCurrent(problem.Snapshot, problem.Range);
+editor.Selection = new TextSelection(range.Start, range.End);
+editor.ScrollTo(range);
+
+// Saving the schema: write it, then notify the YAML server that its settings may have changed: the
+// client sends them again.
+TextSnapshot snapshot = schema.CurrentSnapshot;
+await File.WriteAllTextAsync(schemaPath, snapshot.GetText());
+schema.MarkUnmodified(snapshot);
+yaml.NotifySettingsChanged();

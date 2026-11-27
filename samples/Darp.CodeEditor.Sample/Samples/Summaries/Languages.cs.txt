@@ -1,0 +1,25 @@
+// Samples/LanguagesSample.cs, in short: languages without a server, built in or the app's own.
+
+// A built-in language needs nothing but its name.
+CodeDocument notes = CodeDocument.Create(CodeLanguage.PlainText, ReadText("Notes.txt"));
+CodeDocument layout = CodeDocument.Create(CodeLanguage.Xml, ReadText("Layout.xml"));
+
+// A language of the app's own: a TextMate grammar and VS Code's language configuration. The app
+// ships them as Avalonia resources, so a NativeAOT app needs no loose files. The language starts
+// loading them when it is created.
+public static CodeLanguage Ini { get; } =
+    new(
+        "ini",
+        grammar: new Uri("avares://Darp.CodeEditor.Sample/Languages/ini.tmLanguage.json"),
+        configuration: new Uri("avares://Darp.CodeEditor.Sample/Languages/ini.language-configuration.json")
+    );
+
+CodeDocument settings = CodeDocument.Create(Ini, ReadText("settings.ini"));
+
+// Without a server, a document has its language's colors and editing rules: brackets, comments,
+// indentation. The page shows the tabs in one editor, and keeps each tab's caret and scroll
+// position (Shell/SamplePage.axaml.cs).
+shownTab.ViewState = editor.SaveViewState();
+editor.Document = settings;
+if (settingsTab.ViewState is { } state)
+    editor.RestoreViewState(state);

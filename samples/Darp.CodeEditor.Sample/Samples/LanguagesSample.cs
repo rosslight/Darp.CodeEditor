@@ -18,7 +18,13 @@ public sealed class LanguagesSample : SampleBase
         );
 
     public LanguagesSample()
-        : base(strings => strings.SampleLanguages, strings => strings.SampleLanguagesDescription, SamplePanels.None)
+        : base(
+            strings => strings.SampleLanguages,
+            strings => strings.SampleLanguagesDescription,
+            "LanguagesSample.cs",
+            "Languages.cs.txt",
+            SamplePanels.None
+        )
     {
         // Documents without a server: colors and editing rules, and nothing that a server knows.
         Add(Document("Notes.txt", "Text", CodeLanguage.PlainText));
