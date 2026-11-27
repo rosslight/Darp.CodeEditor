@@ -223,8 +223,12 @@ public class CodeEditor : TemplatedControl
     /// <summary>The colors of the popups: <see cref="_theme"/>'s once it is loaded.</summary>
     private PopupColors _popupColors = PopupColors.Default;
 
-    /// <summary>The grammar loaded last, with the theme it was loaded with.</summary>
-    private TextMateGrammar? _grammar;
+    /// <summary>
+    /// The grammars the editor loaded, by their source, all with the theme of the last one. An editor that switches
+    /// between documents of several languages, as a tab control's does, colors a document of a language it showed
+    /// before in the frame that shows its text, without loading its grammar again.
+    /// </summary>
+    private readonly Dictionary<IRawGrammar, TextMateGrammar> _grammars = [];
 
     private GrammarLoad? _loading;
 
@@ -926,7 +930,7 @@ public class CodeEditor : TemplatedControl
             CancelLoading();
             Highlight(file, null, null);
         }
-        else if (_grammar is { } grammar && grammar.Theme == file && grammar.Source == source)
+        else if (_grammars.TryGetValue(source, out TextMateGrammar? grammar) && grammar.Theme == file)
         {
             CancelLoading();
             Highlight(file, grammar, null);
@@ -977,7 +981,10 @@ public class CodeEditor : TemplatedControl
             return;
         _loading = null;
         (TextMateGrammar grammar, FirstScreen firstScreen) = loading.Result.Result;
-        _grammar = grammar;
+        // Grammars of another theme carry its colors in their tokens.
+        if (_grammars.Values.FirstOrDefault() is { } kept && kept.Theme != grammar.Theme)
+            _grammars.Clear();
+        _grammars[grammar.Source] = grammar;
         Highlight(loading.Theme, grammar, firstScreen);
     }
 
