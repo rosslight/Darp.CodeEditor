@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -229,6 +230,12 @@ public class CodeEditor : TemplatedControl
     /// before in the frame that shows its text, without loading its grammar again.
     /// </summary>
     private readonly Dictionary<IRawGrammar, TextMateGrammar> _grammars = [];
+
+    /// <summary>
+    /// The semantic tokens of each document the editor stopped showing, as they colored it then: shown again with the
+    /// same text, a document has its semantic colors in the frame that shows it, as it has its syntax colors.
+    /// </summary>
+    private readonly ConditionalWeakTable<CodeDocument, KeptSemanticTokens> _semanticTokens = new();
 
     private GrammarLoad? _loading;
 
@@ -661,7 +668,14 @@ public class CodeEditor : TemplatedControl
         _shown = document;
         Select(part, place?.Selection ?? new TextSelection(0));
         TextView textView = part.TextArea.TextView;
-        _view = new EditorView(this, part.TextArea, document, () => _searchBar, CreatedSearchBar);
+        _view = new EditorView(
+            this,
+            part.TextArea,
+            document,
+            () => _searchBar,
+            CreatedSearchBar,
+            _semanticTokens.TryGetValue(document, out KeptSemanticTokens? kept) ? kept : null
+        );
         _view.SetColors(_theme, _colors, _iconColors, _popupColors);
         _searchBar?.Attach(this, part.TextArea, document);
         // The scroll position waits for the first layout: until then the view has no size and the document no height.
@@ -677,6 +691,8 @@ public class CodeEditor : TemplatedControl
         shown.PropertyChanged -= OnDocumentPropertyChanged;
         CancelLoading();
         _searchBar?.Detach();
+        if (_view?.SemanticHighlighter.Keep() is { } kept)
+            _semanticTokens.AddOrUpdate(shown, kept);
         _view?.Dispose();
         _view = null;
         part.TextArea.TextView.LayoutUpdated -= OnTextViewLayoutUpdated;

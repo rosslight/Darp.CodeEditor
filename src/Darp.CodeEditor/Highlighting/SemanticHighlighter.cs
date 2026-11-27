@@ -28,6 +28,11 @@ namespace Darp.CodeEditor.Highlighting;
 /// edit can change the meaning of text elsewhere, and are asked for again; until the answer comes, they still color
 /// their unchanged text.
 /// </para>
+/// <para>
+/// A view of a document that an editor shows again starts with the tokens that its last view kept, if the text and the
+/// server are still the same, as outdated tokens: the frame that shows the text has their colors, and the view asks
+/// again.
+/// </para>
 /// </remarks>
 internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisposable
 {
@@ -71,7 +76,19 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
     private SemanticTokensLegend? _legend;
     private SemanticTokenStyles? _styles;
 
-    public SemanticHighlighter(TextView textView, CodeDocument document, Dispatcher dispatcher)
+    /// <param name="textView">The view that shows <paramref name="document"/>.</param>
+    /// <param name="document">The document.</param>
+    /// <param name="dispatcher">Where the highlighter's work runs.</param>
+    /// <param name="kept">
+    /// The tokens that an earlier view of the document kept (<see cref="Keep"/>), if any: they color the text until the
+    /// server answers again, as long as the text and the server are the same.
+    /// </param>
+    public SemanticHighlighter(
+        TextView textView,
+        CodeDocument document,
+        Dispatcher dispatcher,
+        KeptSemanticTokens? kept
+    )
     {
         _textView = textView;
         _buffer = textView.Document;
@@ -79,7 +96,20 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         _dispatcher = dispatcher;
         _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher);
         _timer.Tick += OnTimerTick;
-        _lines.AddRange(new LineTokens?[_buffer.LineCount]);
+        // Kept for the same text from the server that serves it now. They count as outdated all the same, and are
+        // asked for again: the server may see the text otherwise by now.
+        if (
+            kept is not null
+            && kept.Text == document.CurrentSnapshot
+            && kept.Legend == document.Features?.SemanticTokens?.Legend
+        )
+        {
+            _legend = kept.Legend;
+            _lines = [.. kept.Lines];
+            _generation = kept.Generation + 1;
+        }
+        else
+            _lines.AddRange(new LineTokens?[_buffer.LineCount]);
         _buffer.Changed += OnBufferChanged;
         textView.VisualLinesChanged += OnVisualLinesChanged;
         document.LanguageFeaturesChanged += OnLanguageFeaturesChanged;
@@ -150,6 +180,13 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
 
     /// <summary>The tokens kept for <paramref name="line"/>, from 0, as <see cref="SemanticTokenLines"/> has them.</summary>
     internal IReadOnlyList<int> TokensOf(int line) => _lines[line]?.Tokens ?? [];
+
+    /// <summary>
+    /// The tokens as they color the text now, for the next view of the document, such as when the editor shows it again;
+    /// null for none.
+    /// </summary>
+    public KeptSemanticTokens? Keep() =>
+        _legend is { } legend ? new KeptSemanticTokens(_document.CurrentSnapshot, legend, _lines, _generation) : null;
 
     public void Dispose()
     {
@@ -445,3 +482,15 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         }
     }
 }
+
+/// <summary>A view's semantic tokens of a document, kept for the next view of it.</summary>
+/// <param name="Text">The text they are about: a later view takes them only while the document has this text.</param>
+/// <param name="Legend">What their numbers name.</param>
+/// <param name="Lines">One entry per line of the text; null for a line without tokens.</param>
+/// <param name="Generation">The view's count of edits and server changes when it kept them.</param>
+internal sealed record KeptSemanticTokens(
+    TextSnapshot Text,
+    SemanticTokensLegend Legend,
+    IReadOnlyList<SemanticHighlighter.LineTokens?> Lines,
+    int Generation
+);
