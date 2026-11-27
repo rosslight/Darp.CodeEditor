@@ -70,11 +70,10 @@
         <Style Selector="Button.panelCommand fa|FASymbolIcon">
             <Setter Property="FontSize" Value="14" />
         </Style>
-        <Style Selector="Button.row">
-            <Setter Property="Theme" Value="{StaticResource TransparentButton}" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="6,2" />
+        <!-- Problems: one line each, as in IDEs. -->
+        <Style Selector="ListBox#Problems ListBoxItem">
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="6,0" />
         </Style>
         <Style Selector="fa|FAInfoBadge.problems">
             <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
@@ -314,16 +313,13 @@
                         Name="Problems"
                         Background="Transparent"
                         Padding="4,0"
+                        FontSize="12"
                         ItemsSource="{Binding PageDocument.Document.Diagnostics}"
+                        Tapped="OnProblem"
                     >
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="ce:Diagnostic">
-                                <Grid
-                                    ColumnDefinitions="Auto,*,Auto"
-                                    ColumnSpacing="8"
-                                    Background="Transparent"
-                                    Tapped="OnProblem"
-                                >
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                     <Ellipse
                                         Classes="severity"
                                         Classes.error="{Binding Severity, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static ce:DiagnosticSeverity.Error}}"
@@ -335,7 +331,6 @@
                                         Text="{Binding Message}"
                                         TextTrimming="CharacterEllipsis"
                                         MaxLines="1"
-                                        ToolTip.Tip="{Binding Message}"
                                     />
                                     <TextBlock
                                         Grid.Column="2"

@@ -202,9 +202,10 @@ public sealed partial class SamplePage : UserControl
             Select(link.Document, link.Snapshot, link.Range);
     }
 
+    /// <summary>Selects the tapped problem in the editor, wherever in its row the tap was.</summary>
     private void OnProblem(object? sender, TappedEventArgs e)
     {
-        if ((sender as Control)?.DataContext is Diagnostic problem && _shown is { } document)
+        if ((e.Source as StyledElement)?.DataContext is Diagnostic problem && _shown is { } document)
             Select(document, problem.Snapshot, problem.Range);
     }
 
