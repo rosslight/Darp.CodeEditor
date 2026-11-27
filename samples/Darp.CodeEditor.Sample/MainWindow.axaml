@@ -126,18 +126,114 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
 
+        <!--
+          The pane's list: each group's name, small and muted, above its samples. The names are rows of the list too,
+          which can't be selected, with room above them that sets the groups apart.
+        -->
+        <Style Selector="ListBox#SampleList ListBoxItem" x:DataType="x:Object">
+            <Setter Property="IsEnabled" Value="{Binding Converter={x:Static local:MainWindow.IsSample}}" />
+        </Style>
+        <Style Selector="ListBox#SampleList ListBoxItem:disabled">
+            <Setter Property="Height" Value="NaN" />
+            <Setter Property="Padding" Value="12,16,10,4" />
+        </Style>
+        <Style Selector="ListBox#SampleList ListBoxItem:disabled:nth-child(1)">
+            <Setter Property="Padding" Value="12,8,10,4" />
+        </Style>
+        <Style Selector="TextBlock.group">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
         <!-- A sample whose script runs has a green dot in the pane. -->
-        <Style Selector="fa|FAInfoBadge.running">
-            <Setter Property="Width" Value="8" />
-            <Setter Property="Height" Value="8" />
-            <Setter Property="MinWidth" Value="8" />
-            <Setter Property="MinHeight" Value="8" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        <Style Selector="Ellipse.running">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="Height" Value="7" />
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
         </Style>
     </windowing:FAAppWindow.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto" Container.Name="window" Container.Sizing="Width">
+    <windowing:FAAppWindow.Resources>
+        <!--
+          A row of the pane: a sample, or Settings. A fill under the pointer; the row that shows has the fill too, and the
+          accent's mark on its left: a list's selected item, or a button of the class "selected".
+        -->
+        <ControlTheme x:Key="PaneRow" TargetType="ContentControl">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="6,1" />
+            <Setter Property="Padding" Value="12,0,10,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <Border
+                            Name="PART_Fill"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                        />
+                        <Border
+                            Name="PART_Mark"
+                            Width="3"
+                            Height="14"
+                            HorizontalAlignment="Left"
+                            CornerRadius="1.5"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}"
+                            IsVisible="False"
+                        />
+                        <ContentPresenter
+                            Name="PART_ContentPresenter"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                        />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Style Selector="^ /template/ Border#PART_Mark">
+                    <Setter Property="IsVisible" Value="True" />
+                </Style>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                </Style>
+            </Style>
+            <Style Selector="^.selected">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Style Selector="^ /template/ Border#PART_Mark">
+                    <Setter Property="IsVisible" Value="True" />
+                </Style>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                </Style>
+            </Style>
+            <Style Selector="^:focus-visible /template/ Border#PART_Fill">
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
+            </Style>
+        </ControlTheme>
+    </windowing:FAAppWindow.Resources>
+
+    <Grid
+        RowDefinitions="Auto,*,Auto"
+        Container.Name="window"
+        Container.Sizing="Width"
+        SizeChanged="OnLayoutSizeChanged"
+    >
         <!--
           The title bar holds the commands. On Windows and macOS the window's content extends into it, and the
           window's buttons are drawn over it: on the right on Windows, on the left on macOS.
@@ -150,7 +246,7 @@
             WindowDecorationProperties.ElementRole="TitleBar"
         >
             <StackPanel Orientation="Horizontal" Spacing="2">
-                <!-- Opens the pane while it shows icons only, or hides. -->
+                <!-- Shows or hides the pane, in narrow windows. -->
                 <Button Name="PaneButton" Classes="command" IsVisible="False" Click="OnPaneButtonClick">
                     <ToolTip.Tip>
                         <TextBlock Text="{Binding Strings.Samples}" />
@@ -262,100 +358,80 @@
             </Button>
         </Grid>
 
-        <!-- The pane shows names in wide windows, icons only below 1000 px, and hides behind ☰ below 640 px. -->
-        <fa:FANavigationView
-            Grid.Row="1"
-            Name="Navigation"
-            PaneDisplayMode="Auto"
-            CompactModeThresholdWidth="640"
-            ExpandedModeThresholdWidth="1000"
-            IsPaneToggleButtonVisible="False"
-            IsSettingsVisible="False"
-            OpenPaneLength="250"
-            SelectionChanged="OnNavigationSelectionChanged"
-            DisplayModeChanged="OnDisplayModeChanged"
-        >
-            <fa:FANavigationView.Resources>
-                <!-- The page fills the space next to the pane, with its own divider below. -->
-                <Thickness x:Key="NavigationViewContentMargin">0</Thickness>
-                <Thickness x:Key="NavigationViewMinimalContentMargin">0</Thickness>
-                <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
-                <Thickness x:Key="NavigationViewMinimalContentGridBorderThickness">0</Thickness>
-                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
-                <CornerRadius x:Key="NavigationViewMinimalContentGridCornerRadius">0</CornerRadius>
-                <!-- Settings sits at the bottom of the pane, as in IDEs: no margin below the pane's items. -->
-                <Thickness x:Key="NavigationViewPaneContentGridMargin">-1,3,-1,0</Thickness>
-            </fa:FANavigationView.Resources>
-            <fa:FANavigationView.Styles>
-                <!--
-                  The template also puts 8 px below the pane's items, at a priority that only a style with a pseudo-class
-                  overrides: here, that the pane is on the left.
-                -->
-                <Style Selector="fa|FANavigationView:not(:topnavminimal) /template/ Grid#ItemsContainerGrid">
-                    <Setter Property="Margin" Value="0" />
-                </Style>
-            </fa:FANavigationView.Styles>
-            <fa:FANavigationView.PaneHeader>
-                <TextBlock
-                    Margin="16,4,0,4"
-                    Text="{Binding Strings.Samples}"
-                    Theme="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                />
-            </fa:FANavigationView.PaneHeader>
-            <!-- The groups, which open and close; their samples are items of the view model. -->
-            <fa:FANavigationView.MenuItems>
-                <fa:FANavigationViewItem
-                    Content="{Binding Strings.GroupEditing}"
-                    IconSource="Edit"
-                    SelectsOnInvoked="False"
-                    IsExpanded="True"
-                    MenuItemsSource="{Binding EditingSamples}"
-                />
-                <fa:FANavigationViewItem
-                    Content="{Binding Strings.GroupLanguageServers}"
-                    IconSource="Library"
-                    SelectsOnInvoked="False"
-                    IsExpanded="True"
-                    MenuItemsSource="{Binding ServerSamples}"
-                />
-                <fa:FANavigationViewItem
-                    Content="{Binding Strings.GroupScripts}"
-                    IconSource="Code"
-                    SelectsOnInvoked="False"
-                    IsExpanded="True"
-                    MenuItemsSource="{Binding ScriptSamples}"
-                />
-            </fa:FANavigationView.MenuItems>
-            <fa:FANavigationView.MenuItemTemplateSelector>
-                <shell:NavigationItemSelector>
-                    <shell:NavigationItemSelector.Sample>
-                        <DataTemplate x:DataType="shell:SampleBase">
-                            <fa:FANavigationViewItem Content="{Binding Title}" ToolTip.Tip="{Binding Description}">
-                                <fa:FANavigationViewItem.InfoBadge>
-                                    <fa:FAInfoBadge Classes="running" IsVisible="{Binding IsRunning}" />
-                                </fa:FANavigationViewItem.InfoBadge>
-                            </fa:FANavigationViewItem>
+        <!--
+          The pane with the samples, and the page. Narrow windows hide the pane, and ☰ in the title bar shows or hides
+          it; wide windows show it.
+        -->
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+            <DockPanel Name="Pane" Width="216">
+                <!-- Settings, at the bottom as in IDEs, below a line. -->
+                <Border
+                    DockPanel.Dock="Bottom"
+                    Padding="0,4"
+                    BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                >
+                    <Button
+                        Theme="{StaticResource PaneRow}"
+                        Classes.selected="{Binding ShowsSettings}"
+                        Click="OnSettingsClick"
+                    >
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <fa:FASymbolIcon Symbol="Settings" FontSize="14" />
+                            <TextBlock Text="{Binding Strings.Settings}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Border>
+                <ListBox
+                    Name="SampleList"
+                    Padding="0,0,0,8"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ItemContainerTheme="{StaticResource PaneRow}"
+                    ItemsSource="{Binding PaneItems}"
+                    SelectedItem="{Binding PaneSample}"
+                    SelectionChanged="OnSampleListSelectionChanged"
+                >
+                    <ListBox.DataTemplates>
+                        <DataTemplate DataType="shell:SampleGroup">
+                            <TextBlock Classes="group" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                         </DataTemplate>
-                    </shell:NavigationItemSelector.Sample>
-                </shell:NavigationItemSelector>
-            </fa:FANavigationView.MenuItemTemplateSelector>
-            <fa:FANavigationView.FooterMenuItems>
-                <fa:FANavigationViewItem
-                    Name="SettingsItem"
-                    Content="{Binding Strings.Settings}"
-                    IconSource="Settings"
-                />
-            </fa:FANavigationView.FooterMenuItems>
+                        <DataTemplate DataType="shell:SampleBase">
+                            <Grid
+                                ColumnDefinitions="*,Auto"
+                                Background="Transparent"
+                                ToolTip.Tip="{Binding Description}"
+                            >
+                                <TextBlock
+                                    Text="{Binding Title}"
+                                    TextTrimming="CharacterEllipsis"
+                                    VerticalAlignment="Center"
+                                />
+                                <Ellipse
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    Classes="running"
+                                    IsVisible="{Binding IsRunning}"
+                                />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.DataTemplates>
+                </ListBox>
+            </DockPanel>
 
             <!-- One line divides the page from the title bar and the pane, in either theme. -->
-            <Border BorderThickness="1,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+            <Border
+                Grid.Column="1"
+                BorderThickness="1,1,0,0"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            >
                 <Panel>
                     <shell:SamplePage Name="Page" IsVisible="{Binding !ShowsSettings}" />
                     <settings:SettingsView IsVisible="{Binding ShowsSettings}" />
                 </Panel>
             </Border>
-        </fa:FANavigationView>
+        </Grid>
 
         <!-- A notification, such as that a file was reloaded, at the bottom right for a moment. -->
         <Border

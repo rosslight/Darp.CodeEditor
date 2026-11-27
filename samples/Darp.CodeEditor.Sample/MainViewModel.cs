@@ -21,36 +21,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         Servers = servers;
         Settings = settings;
-        EditingSamples = [new FilesSample(servers.Json), new LanguagesSample(), new ReadOnlyViewerSample()];
-        ServerSamples = [new SchemasSample(servers.Yaml, servers.Json), new PythonSample(servers.Python)];
-        ScriptSamples =
-        [
-            new ScriptSample(
-                strings => strings.SampleTypedGlobals,
-                strings => strings.SampleTypedGlobalsDescription,
-                "TypedGlobals.cs.txt",
-                SamplePanels.Problems,
-                servers,
-                "Report.csx"
-            ),
-            new ScriptSample(
-                strings => strings.SampleTalkToApp,
-                strings => strings.SampleTalkToAppDescription,
-                "TalkToTheApp.cs.txt",
-                SamplePanels.Bridge,
-                servers,
-                "Greet.csx"
-            ),
-            new ScriptSample(
-                strings => strings.SampleFailures,
-                strings => strings.SampleFailuresDescription,
-                "Failures.cs.txt",
-                SamplePanels.None,
-                servers,
-                "Throws.csx",
-                "IgnoresStop.csx"
-            ),
-        ];
+        SampleGroup editing = new(
+            strings => strings.GroupEditing,
+            [new FilesSample(servers.Json), new LanguagesSample(), new ReadOnlyViewerSample()]
+        );
+        SampleGroup languageServers = new(
+            strings => strings.GroupLanguageServers,
+            [new SchemasSample(servers.Yaml, servers.Json), new PythonSample(servers.Python)]
+        );
+        SampleGroup scripts = new(
+            strings => strings.GroupScripts,
+            [
+                new ScriptSample(
+                    strings => strings.SampleTypedGlobals,
+                    strings => strings.SampleTypedGlobalsDescription,
+                    "TypedGlobals.cs.txt",
+                    SamplePanels.Problems,
+                    servers,
+                    "Report.csx"
+                ),
+                new ScriptSample(
+                    strings => strings.SampleTalkToApp,
+                    strings => strings.SampleTalkToAppDescription,
+                    "TalkToTheApp.cs.txt",
+                    SamplePanels.Bridge,
+                    servers,
+                    "Greet.csx"
+                ),
+                new ScriptSample(
+                    strings => strings.SampleFailures,
+                    strings => strings.SampleFailuresDescription,
+                    "Failures.cs.txt",
+                    SamplePanels.None,
+                    servers,
+                    "Throws.csx",
+                    "IgnoresStop.csx"
+                ),
+            ]
+        );
+        Groups = [editing, languageServers, scripts];
+        PaneItems = [.. Groups.SelectMany<SampleGroup, object>(group => [group, .. group.Samples])];
         // The samples live as long as this view model.
         foreach (SampleBase sample in AllSamples)
         {
@@ -62,7 +72,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _notificationTimer.Stop();
             Notification = null;
         };
-        Selected = EditingSamples[0];
+        Selected = editing.Samples[0];
     }
 
     public LanguageServers Servers { get; }
@@ -71,23 +81,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public Strings Strings => Strings.Default;
 
-    public IReadOnlyList<SampleBase> EditingSamples { get; }
+    /// <summary>The samples, in groups.</summary>
+    public IReadOnlyList<SampleGroup> Groups { get; }
 
-    public IReadOnlyList<SampleBase> ServerSamples { get; }
+    /// <summary>The pane's rows: each group, then its samples.</summary>
+    public IReadOnlyList<object> PaneItems { get; }
 
-    public IReadOnlyList<SampleBase> ScriptSamples { get; }
-
-    private IEnumerable<SampleBase> AllSamples => [.. EditingSamples, .. ServerSamples, .. ScriptSamples];
+    private IEnumerable<SampleBase> AllSamples => Groups.SelectMany(group => group.Samples);
 
     /// <summary>The sample the page shows. It stays while the settings show.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PageDocument), nameof(ShownDocument))]
+    [NotifyPropertyChangedFor(nameof(PageDocument), nameof(ShownDocument), nameof(PaneSample))]
     public partial SampleBase Selected { get; set; }
 
     /// <summary>Whether the settings page shows instead of the selected sample.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShownDocument))]
+    [NotifyPropertyChangedFor(nameof(ShownDocument), nameof(PaneSample))]
     public partial bool ShowsSettings { get; set; }
+
+    /// <summary>
+    /// The sample that the pane marks: the selected one, and none while the settings show. Picking a sample in the
+    /// pane shows it; null changes nothing.
+    /// </summary>
+    public SampleBase? PaneSample
+    {
+        get => ShowsSettings ? null : Selected;
+        set
+        {
+            if (value is null)
+                return;
+            Selected = value;
+            ShowsSettings = false;
+        }
+    }
 
     /// <summary>The tab of the selected sample that the page's editor shows, also while the settings show.</summary>
     public SampleDocument PageDocument => Selected.Current;

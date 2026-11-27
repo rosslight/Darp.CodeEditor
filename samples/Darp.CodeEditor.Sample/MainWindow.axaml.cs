@@ -4,7 +4,6 @@ using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using Darp.CodeEditor;
 using FluentAvalonia.UI.Controls;
@@ -30,34 +29,16 @@ public sealed partial class MainWindow : FAAppWindow
         Indentation.Tabs(4),
     ];
 
+    /// <summary>
+    /// The widest window that counts as narrow: it hides the pane, and the title bar keeps only some of its commands.
+    /// The title bar's container query uses the same width.
+    /// </summary>
+    private const double NarrowWidth = 640;
+
     private MainViewModel? _viewModel;
 
-    /// <summary>
-    /// Keeps the pane's selected item from being invoked: by a tap, or by Enter or Space. FluentAvalonia 3.1.0 keeps
-    /// such an invoke for the next selection, which then looks for that item's control, and the item of a sample in a
-    /// closed group has none: it throws. The selected item has nothing to invoke, so it only closes the pane, as
-    /// FluentAvalonia would. Class handlers run before FluentAvalonia's own, for every item: samples and settings.
-    /// </summary>
-    static MainWindow()
-    {
-        TappedEvent.AddClassHandler<FANavigationViewItem>(KeepSelectedFromInvoking);
-        KeyDownEvent.AddClassHandler<FANavigationViewItem>(
-            (item, e) =>
-            {
-                if (e.Key is Key.Enter or Key.Space)
-                    KeepSelectedFromInvoking(item, e);
-            }
-        );
-    }
-
-    private static void KeepSelectedFromInvoking(FANavigationViewItem item, RoutedEventArgs e)
-    {
-        if (!item.IsSelected || item.FindAncestorOfType<FANavigationView>() is not { } navigation)
-            return;
-        e.Handled = true;
-        if (navigation.DisplayMode != FANavigationViewDisplayMode.Expanded)
-            navigation.IsPaneOpen = false;
-    }
+    /// <summary>Whether the window was narrow at the last layout; null before the first.</summary>
+    private bool? _isNarrow;
 
     public MainWindow()
     {
@@ -105,6 +86,9 @@ public sealed partial class MainWindow : FAAppWindow
             }
         );
 
+    /// <summary>Whether a row of the pane is a sample, which can be selected, rather than a group's name.</summary>
+    public static FuncValueConverter<object?, bool> IsSample { get; } = new(item => item is SampleBase);
+
     /// <summary>The status bar's text for a document's indentation. Its values are the indentation and the app's language.</summary>
     public static FuncMultiValueConverter<object?, string?> IndentationText { get; } =
         new(values => values.FirstOrDefault() is Indentation indentation ? Describe(indentation) : null);
@@ -117,33 +101,38 @@ public sealed partial class MainWindow : FAAppWindow
     {
         base.OnDataContextChanged(e);
         _viewModel = DataContext as MainViewModel;
-        // The app opens on its first sample.
-        if (_viewModel is not null)
-            Navigation.SelectedItem = _viewModel.Selected;
     }
 
-    private void OnNavigationSelectionChanged(object? sender, FANavigationViewSelectionChangedEventArgs e)
+    /// <summary>
+    /// A window that becomes narrow hides the pane and shows ☰, which shows or hides the pane from then on; one that
+    /// becomes wide shows the pane. Only crossing the width changes the pane, so that a narrow window keeps what ☰ did.
+    /// </summary>
+    private void OnLayoutSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        if (_viewModel is not { } viewModel)
+        bool isNarrow = e.NewSize.Width <= NarrowWidth;
+        if (isNarrow == _isNarrow)
             return;
-        viewModel.ShowsSettings = e.SelectedItem == SettingsItem;
-        if (e.SelectedItem is SampleBase sample)
-            viewModel.Selected = sample;
+        _isNarrow = isNarrow;
+        PaneButton.IsVisible = isNarrow;
+        Pane.IsVisible = !isNarrow;
     }
 
-    private void OnDisplayModeChanged(object? sender, FANavigationViewDisplayModeChangedEventArgs e)
+    private void OnPaneButtonClick(object? sender, RoutedEventArgs e) => Pane.IsVisible = !Pane.IsVisible;
+
+    /// <summary>Ctrl+click takes the list's mark off the sample that shows: the mark goes back on it.</summary>
+    private void OnSampleListSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        bool expanded = e.DisplayMode == FANavigationViewDisplayMode.Expanded;
-        PaneButton.IsVisible = !expanded;
-        // FluentAvalonia keeps a pane that the app closed, with ☰ or a tap on the selected sample, closed once the
-        // window is wide again. Wide windows have no ☰ to open it, so they open it themselves.
-        if (expanded)
-            Navigation.IsPaneOpen = true;
+        if (SampleList.SelectedItem is null && _viewModel?.PaneSample is { } shown)
+            SampleList.SelectedItem = shown;
     }
 
-    private void OnPaneButtonClick(object? sender, RoutedEventArgs e) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
+    private void OnSettingsClick(object? sender, RoutedEventArgs e) => ShowSettings();
 
-    private void ShowSettings() => Navigation.SelectedItem = SettingsItem;
+    private void ShowSettings()
+    {
+        if (_viewModel is not null)
+            _viewModel.ShowsSettings = true;
+    }
 
     private void OnServerClick(object? sender, RoutedEventArgs e) => ShowSettings();
 
