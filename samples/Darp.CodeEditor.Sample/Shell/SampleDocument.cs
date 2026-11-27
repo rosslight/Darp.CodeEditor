@@ -13,26 +13,16 @@ namespace Sample.Shell;
 /// </summary>
 public sealed partial class SampleDocument : ObservableObject, IDisposable
 {
-    private readonly Func<Strings, string>? _readOnlyNote;
-
     /// <param name="name">The tab's name, such as the file name.</param>
     /// <param name="languageName">The language's name for the status bar.</param>
     /// <param name="document">The text, with its undo history.</param>
-    /// <param name="readOnlyNote">Why the user can't edit the document; null for a document the user edits.</param>
-    public SampleDocument(
-        string name,
-        string languageName,
-        CodeDocument document,
-        Func<Strings, string>? readOnlyNote = null
-    )
+    public SampleDocument(string name, string languageName, CodeDocument document)
     {
         Name = name;
         LanguageName = languageName;
         Document = document;
-        _readOnlyNote = readOnlyNote;
         // Documents and strings last as long as the app.
         Document.PropertyChanged += OnDocumentChanged;
-        Strings.Default.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ReadOnlyNote));
     }
 
     public string Name { get; }
@@ -51,10 +41,8 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
     /// <summary>Whether the document is the summary of the sample's code, in the sample's last tab.</summary>
     public bool IsAppCode { get; init; }
 
-    public bool IsReadOnly => _readOnlyNote is not null;
-
-    /// <summary>Why the user can't edit the document, above the editor; null for a document the user edits.</summary>
-    public string? ReadOnlyNote => _readOnlyNote?.Invoke(Strings.Default);
+    /// <summary>Whether the user can't edit the document; the title bar says so.</summary>
+    public bool IsReadOnly { get; init; }
 
     /// <summary>Whether the sample shows the document: it is the sample's current tab.</summary>
     [ObservableProperty]

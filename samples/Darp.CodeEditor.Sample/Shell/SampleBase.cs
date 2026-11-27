@@ -42,11 +42,11 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
         var code = new SampleDocument(
             codeFile,
             "C#",
-            CodeDocument.Create(CodeLanguage.CSharp, ReadResource($"Samples/Summaries/{summary}")),
-            strings => strings.ReadOnlyAppCode
+            CodeDocument.Create(CodeLanguage.CSharp, ReadResource($"Samples/Summaries/{summary}"))
         )
         {
             IsAppCode = true,
+            IsReadOnly = true,
         };
         _tabs.Add(code);
         Current = code;

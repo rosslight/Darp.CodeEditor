@@ -23,9 +23,11 @@ public sealed class ReadOnlyViewerSample : SampleBase
             new SampleDocument(
                 "last-run.json",
                 "JSON",
-                CodeDocument.Create(CodeLanguage.Json, ReadText("last-run.json")),
-                strings => strings.ReadOnlyRunLog
+                CodeDocument.Create(CodeLanguage.Json, ReadText("last-run.json"))
             )
+            {
+                IsReadOnly = true,
+            }
         );
     }
 }

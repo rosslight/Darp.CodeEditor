@@ -181,15 +181,6 @@
             </Grid>
         </Border>
 
-        <!-- Why the user can't edit the document. -->
-        <Border DockPanel.Dock="Top" Classes="bar" IsVisible="{Binding PageDocument.IsReadOnly}">
-            <TextBlock
-                Text="{Binding PageDocument.ReadOnlyNote}"
-                FontSize="12"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-            />
-        </Border>
-
         <!-- The panel, with the tabs that fit the sample: Output, Problems, Bridge. -->
         <DockPanel DockPanel.Dock="Bottom" IsVisible="{Binding Selected.HasPanel}">
             <Border
