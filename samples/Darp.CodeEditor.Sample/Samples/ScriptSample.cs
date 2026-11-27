@@ -55,7 +55,7 @@ public sealed class ScriptSample : SampleBase
         LanguageServers servers,
         params string[] scripts
     )
-        : base(title, description, "ScriptSample.cs", SamplePanels.Output | panels)
+        : base(title, description, SamplePanels.Output | panels)
     {
         _app = new AppSide(this);
         foreach (string name in scripts)

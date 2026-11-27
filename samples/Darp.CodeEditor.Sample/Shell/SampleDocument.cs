@@ -48,9 +48,6 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
     /// <summary>The file the app saves the document to; null for a document that lives only in memory.</summary>
     public string? File { get; init; }
 
-    /// <summary>Whether the document is the code of the sample's class, in the sample's last tab.</summary>
-    public bool IsAppCode { get; init; }
-
     public bool IsReadOnly => _readOnlyNote is not null;
 
     /// <summary>Why the user can't edit the document, above the editor; null for a document the user edits.</summary>

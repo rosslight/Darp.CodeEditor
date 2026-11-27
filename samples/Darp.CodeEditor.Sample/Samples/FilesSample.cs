@@ -31,12 +31,7 @@ public sealed partial class FilesSample : SampleBase
     private string _diskText;
 
     public FilesSample(AppServer json)
-        : base(
-            strings => strings.SampleFiles,
-            strings => strings.SampleFilesDescription,
-            "FilesSample.cs",
-            SamplePanels.None
-        )
+        : base(strings => strings.SampleFiles, strings => strings.SampleFilesDescription, SamplePanels.None)
     {
         string folder = Path.Combine(
             Environment.GetFolderPath(

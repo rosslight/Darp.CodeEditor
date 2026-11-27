@@ -72,9 +72,6 @@
   <data name="StateDeletedOnDisk" xml:space="preserve">
     <value>auf dem Datenträger gelöscht</value>
   </data>
-  <data name="ReadOnlyAppCode" xml:space="preserve">
-    <value>Der Code der App, der dieses Beispiel umsetzt, schreibgeschützt.</value>
-  </data>
   <data name="ReadOnlyRunLog" xml:space="preserve">
     <value>Das hat die App erzeugt: das Protokoll eines Laufs, schreibgeschützt angezeigt.</value>
   </data>

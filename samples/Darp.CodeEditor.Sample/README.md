@@ -9,8 +9,7 @@ dotnet run --project samples/Darp.CodeEditor.Sample
 
 ## What it shows
 
-Each sample is one class in `Samples/`, with a few documents as tabs. Its last tab shows that class's code, read-only:
-the app ships it as an Avalonia resource.
+Each sample is one class in `Samples/`, with a few documents as tabs.
 
 | Sample | Where | API |
 |---|---|---|

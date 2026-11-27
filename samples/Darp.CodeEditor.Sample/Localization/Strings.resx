@@ -72,9 +72,6 @@
   <data name="StateDeletedOnDisk" xml:space="preserve">
     <value>deleted on disk</value>
   </data>
-  <data name="ReadOnlyAppCode" xml:space="preserve">
-    <value>The app's code that makes this sample work, read-only.</value>
-  </data>
   <data name="ReadOnlyRunLog" xml:space="preserve">
     <value>The app produced this: a run log, shown read-only.</value>
   </data>

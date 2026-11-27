@@ -1,16 +1,14 @@
 using System.Collections.ObjectModel;
 using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Darp.CodeEditor;
-using Darp.CodeEditor.CSharpScript;
 using Sample.Localization;
 
 namespace Sample.Shell;
 
 /// <summary>
-/// A sample of the catalog: documents that show one part of the editor, the app's code behind them in a read-only tab
-/// of its own, and the panel that fits them. A sample's own class shows what matters for the editor; this class has
-/// what the shell needs from every sample. The app owns its samples for as long as it runs.
+/// A sample of the catalog: documents that show one part of the editor, and the panel that fits them. A sample's own
+/// class shows what matters for the editor; this class has what the shell needs from every sample. The app owns its
+/// samples for as long as it runs.
 /// </summary>
 public abstract partial class SampleBase : ObservableObject, IDisposable
 {
@@ -20,32 +18,14 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
 
     /// <param name="title">The sample's name in the pane.</param>
     /// <param name="description">What the sample shows, for the pane's tooltip.</param>
-    /// <param name="sourceFile">The file of the sample's class, which the last tab shows.</param>
     /// <param name="panels">The tabs of the panel below the editor; none for no panel.</param>
-    protected SampleBase(
-        Func<Strings, string> title,
-        Func<Strings, string> description,
-        string sourceFile,
-        SamplePanels panels
-    )
+    protected SampleBase(Func<Strings, string> title, Func<Strings, string> description, SamplePanels panels)
     {
         _title = title;
         _description = description;
         Panels = panels;
         PanelTab = Enum.GetValues<SamplePanels>()
             .FirstOrDefault(panel => panel != SamplePanels.None && panels.HasFlag(panel));
-        // The app ships its samples' code as resources, so a NativeAOT app shows it too.
-        var source = new SampleDocument(
-            sourceFile,
-            "C#",
-            CodeDocument.Create(CodeLanguage.CSharp, ReadResource($"Samples/{sourceFile}")),
-            strings => strings.ReadOnlyAppCode
-        )
-        {
-            IsAppCode = true,
-        };
-        _tabs.Add(source);
-        Current = source;
         // Samples and strings last as long as the app.
         Strings.Default.PropertyChanged += (_, _) =>
         {
@@ -58,7 +38,7 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
 
     public string Description => _description(Strings.Default);
 
-    /// <summary>The sample's documents, and last the app's code behind them.</summary>
+    /// <summary>The sample's documents.</summary>
     public IReadOnlyList<SampleDocument> Tabs => _tabs;
 
     /// <summary>The tab the page shows. The sample opens on its first document.</summary>
@@ -117,11 +97,11 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
             tab.Dispose();
     }
 
-    /// <summary>Adds a document as a tab, before the tab with the sample's code.</summary>
+    /// <summary>Adds a document as a tab.</summary>
     protected SampleDocument Add(SampleDocument document)
     {
-        _tabs.Insert(_tabs.Count - 1, document);
-        if (_tabs.Count == 2)
+        _tabs.Add(document);
+        if (_tabs.Count == 1)
             Current = document;
         return document;
     }
@@ -135,7 +115,13 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
     }
 
     /// <summary>The text of one of the sample texts that the app ships, in <c>Samples/Texts</c>.</summary>
-    protected static string ReadText(string fileName) => ReadResource($"Samples/Texts/{fileName}");
+    protected static string ReadText(string fileName)
+    {
+        using var reader = new StreamReader(
+            AssetLoader.Open(new Uri($"avares://Darp.CodeEditor.Sample/Samples/Texts/{fileName}"))
+        );
+        return reader.ReadToEnd();
+    }
 
     /// <summary>
     /// A path next to the app for a document that lives in memory: servers match settings, such as a schema, by file
@@ -143,12 +129,6 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
     /// </summary>
     protected static string ExamplePath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "Examples", fileName);
-
-    private static string ReadResource(string path)
-    {
-        using var reader = new StreamReader(AssetLoader.Open(new Uri($"avares://Darp.CodeEditor.Sample/{path}")));
-        return reader.ReadToEnd();
-    }
 }
 
 /// <summary>The tabs of the panel below a sample's editor.</summary>
