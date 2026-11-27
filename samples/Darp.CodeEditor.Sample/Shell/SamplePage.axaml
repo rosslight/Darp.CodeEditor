@@ -396,12 +396,14 @@
             FontSize="{Binding Settings.FontSize}"
             Padding="8,6,0,0"
         >
-            <!-- Replaces the editor's own menu, which is in English, to follow the app's language. -->
+            <!-- Replaces the editor's own menu, which is in English, to follow the app's language; like the editor's own,
+                 it offers no Cut or Paste for a document the user can't edit. -->
             <ce:CodeEditor.ContextFlyout>
                 <fa:FAMenuFlyout>
                     <fa:FAMenuFlyoutItem
                         Text="{Binding Cut, Source={x:Static loc:Strings.Default}}"
                         IconSource="Cut"
+                        IsEnabled="{Binding !PageDocument.IsReadOnly}"
                         InputGesture="{Binding Settings.Hotkeys.Cut.Gesture}"
                         Click="OnCut"
                     />
@@ -414,6 +416,7 @@
                     <fa:FAMenuFlyoutItem
                         Text="{Binding Paste, Source={x:Static loc:Strings.Default}}"
                         IconSource="Paste"
+                        IsEnabled="{Binding !PageDocument.IsReadOnly}"
                         InputGesture="{Binding Settings.Hotkeys.Paste.Gesture}"
                         Click="OnPaste"
                     />
