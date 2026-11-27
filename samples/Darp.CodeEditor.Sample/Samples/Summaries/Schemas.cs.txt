@@ -1,7 +1,8 @@
 // Samples/SchemasSample.cs and Shell/ServerSettings.cs, in short: YAML checked by a JSON schema.
 
-// The app's settings for its servers, in sections as VS Code's settings are. The YAML server asks
-// for its section, "yaml"; VS Code's JSON server takes them only whole, as the client sends them.
+// Pipeline.yaml names its schema in its first line, relative to its own path:
+//     # yaml-language-server: $schema=../Schemas/Pipeline.schema.json
+// The schema is a file next to the app, because servers read schemas by their URIs.
 var yaml = new LanguageServer(
     new LanguageServerOptions
     {
@@ -11,19 +12,18 @@ var yaml = new LanguageServer(
     }
 );
 
+// The app's settings for its servers, in sections as VS Code's settings are. VS Code's JSON server
+// checks documents only when a setting says so, and takes its settings only whole.
 static JsonNode? Get(LanguageServerSettingsRequest request) =>
     request.Section switch
     {
-        null => new JsonObject { ["json"] = Json(), ["yaml"] = Yaml() },
+        null => new JsonObject { ["json"] = Json() },
         "json" => Json(),       // { "validate": { "enable": true } }
-        "yaml" => Yaml(),       // { "schemas": { "file:///…/Pipeline.schema.json": "Pipeline.yaml" } }
-        _ => null,
+        _ => null,              // the YAML server's "yaml", Pyright's "python": their defaults
     };
 
 // ... the JSON server likewise, with "vscode-json-language-server".
 
-// The YAML server maps the schema to the document by its file name. The schema is a file next to
-// the app, because servers read schemas by their URIs.
 CodeDocument pipeline = yaml.CreateDocument(
     CodeLanguage.Yaml,
     ReadText("Pipeline.yaml"),
@@ -38,8 +38,8 @@ TextRange range = pipeline.MapToCurrent(problem.Snapshot, problem.Range);
 editor.Selection = new TextSelection(range.Start, range.End);
 editor.ScrollTo(range);
 
-// Saving the schema: write it, then notify the YAML server that its settings may have changed: the
-// client sends them again.
+// Saving the schema: write it, then notify the YAML server that its settings may have changed: it
+// asks for them again and reads its schemas again.
 TextSnapshot snapshot = schema.CurrentSnapshot;
 await File.WriteAllTextAsync(schemaPath, snapshot.GetText());
 schema.MarkUnmodified(snapshot);

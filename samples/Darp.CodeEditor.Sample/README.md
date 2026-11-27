@@ -18,7 +18,7 @@ summaries, from `Samples/Summaries`, as Avalonia resources, and does not compile
 | Files | `Samples/FilesSample.cs` | a document with a file of the app's own: saving the text of a `TextSnapshot`, then `MarkUnmodified(snapshot)`; `IsModified` for its state; reloading when another program changes the file, with `Text` in one step that the user can undo, a bar to choose when the document has unsaved changes, and a deleted file. The editor watches no files: a `FileSystemWatcher` does, and the ⋯ menu changes or deletes the file as another program would |
 | Languages | `Samples/LanguagesSample.cs` | `CodeDocument.Create` with the built-in `PlainText` and `Xml`, and INI as a `CodeLanguage` of the app's own, from a grammar and a configuration shipped as Avalonia resources |
 | Read-only viewer | `Samples/ReadOnlyViewerSample.cs` | JSON that the app produced, in the editor with `IsReadOnly` |
-| Schemas | `Samples/SchemasSample.cs`, `Shell/ServerSettings.cs` | documents of a language server (`CreateDocument`) with a `FilePath`; `Settings` with the YAML document's JSON schema, and `NotifySettingsChanged` once it is saved |
+| Schemas | `Samples/SchemasSample.cs`, `Shell/ServerSettings.cs` | documents of a language server (`CreateDocument`) with a `FilePath`; `Settings` that turn on the JSON server's checks, and `NotifySettingsChanged` once the schema is saved |
 | Python | `Samples/PythonSample.cs` | Python as a `CodeLanguage` of the app's own, from VS Code's files shipped as Avalonia resources, served by Pyright |
 | Typed globals, Talk to the app, Failures | `Samples/ScriptSample.cs`, `Darp.CodeEditor.Sample.ScriptApi` | C# script documents from `CSharpScriptServer.CreateDocument`, in a `CSharpScriptEnvironment` over a globals type that the project marks with `CSharpScriptReference`; running them: `CompileAsync`, a session per sample from `CSharpScriptSession.StartAsync`, `StartScriptAsync`, `RunToEndAsync` with the Stop button's token, `Output`, and `KillAsync` to force a stop; the bridge, where scripts call the app (`AskAsync`, `NotifyAsync`); a failure's `CSharpScriptException` with a link to its `ScriptPosition`, through `MapToCurrent` |
 
@@ -60,11 +60,9 @@ Without them the samples still work: their documents have colors and editing rul
 settings page say which server is not installed, with the command that installs it. XML, INI and plain text have no
 server. On Windows the sample also finds npm's `.cmd` scripts; that is untested.
 
-The Schemas sample has a JSON schema, `Schemas/Pipeline.schema.json`, which the app's settings give the YAML server for
-files named `Pipeline.yaml`. The YAML server applies it again when you save the schema. `retries: 7` breaks a rule: see
-the squiggle and the entry in Problems, hover it for the message, and press Ctrl+Space for the properties and values
-that fit. The YAML server matches no file in a folder whose name starts with a dot, such as `~/.cache`: run the sample
-from elsewhere to see the schema.
+The Schemas sample has a JSON schema, `Schemas/Pipeline.schema.json`, which `Pipeline.yaml` names in its first line. The
+YAML server applies it again when you save the schema. `retries: 7` breaks a rule: see the squiggle and the entry in
+Problems, hover it for the message, and press Ctrl+Space for the properties and values that fit.
 
 ## Publishing
 

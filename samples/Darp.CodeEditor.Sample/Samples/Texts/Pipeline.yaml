@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../Schemas/Pipeline.schema.json
 # Steps that run when a report is exported.
 name: export-report
 trigger:
