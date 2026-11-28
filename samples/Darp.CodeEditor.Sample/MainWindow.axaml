@@ -11,7 +11,7 @@
     Title="Darp.CodeEditor Sample"
     Width="1200"
     Height="760"
-    MinWidth="420"
+    MinWidth="720"
     MinHeight="320"
     RequestedThemeVariant="{Binding Settings.AppTheme.Variant}"
 >
@@ -100,13 +100,6 @@
         <Style Selector="Button.run.stopping fa|FAProgressRing">
             <Setter Property="IsVisible" Value="True" />
         </Style>
-
-        <!-- In narrow windows the title bar keeps ☰, ⋯ and the run button; the other commands move into ⋯. -->
-        <ContainerQuery Name="window" Query="max-width:640">
-            <Style Selector="Button.wide, Rectangle.wide">
-                <Setter Property="IsVisible" Value="False" />
-            </Style>
-        </ContainerQuery>
 
         <!-- The status bar: small text, and buttons that look like it until the pointer is over them. -->
         <Style Selector="Grid.status TextBlock">
@@ -227,15 +220,11 @@
         </ControlTheme>
     </windowing:FAAppWindow.Resources>
 
-    <Grid
-        RowDefinitions="Auto,*,Auto"
-        Container.Name="window"
-        Container.Sizing="Width"
-        SizeChanged="OnLayoutSizeChanged"
-    >
+    <Grid RowDefinitions="Auto,*,Auto">
         <!--
           The title bar holds the commands. On Windows and macOS the window's content extends into it, and the
-          window's buttons are drawn over it: on the right on Windows, on the left on macOS.
+          window's buttons are drawn over it: on the right on Windows, on the left on macOS. The window's MinWidth
+          leaves room for the commands, the longest title and the run button beside the buttons on Windows.
         -->
         <Grid
             Height="44"
@@ -245,14 +234,8 @@
             WindowDecorationProperties.ElementRole="TitleBar"
         >
             <StackPanel Orientation="Horizontal" Spacing="2">
-                <!-- Shows or hides the pane, in narrow windows. -->
-                <Button Name="PaneButton" Classes="command" IsVisible="False" Click="OnPaneButtonClick">
-                    <ToolTip.Tip>Samples</ToolTip.Tip>
-                    <fa:FASymbolIcon Symbol="GlobalNavigationButton" />
-                </Button>
                 <Button
-                    Name="UndoButton"
-                    Classes="command wide"
+                    Classes="command"
                     ToolTip.Tip="Undo"
                     IsEnabled="{Binding ShownDocument?.Document.CanUndo, TargetNullValue=False}"
                     Click="OnUndo"
@@ -260,7 +243,7 @@
                     <fa:FASymbolIcon Symbol="Undo" />
                 </Button>
                 <Button
-                    Classes="command wide"
+                    Classes="command"
                     ToolTip.Tip="Redo"
                     IsEnabled="{Binding ShownDocument?.Document.CanRedo, TargetNullValue=False}"
                     Click="OnRedo"
@@ -268,32 +251,48 @@
                     <fa:FASymbolIcon Symbol="Redo" />
                 </Button>
                 <Button
-                    Classes="command wide"
+                    Classes="command"
                     ToolTip.Tip="Find"
                     IsEnabled="{Binding ShownDocument, Converter={x:Static ObjectConverters.IsNotNull}}"
                     Click="OnFind"
                 >
                     <fa:FASymbolIcon Symbol="Find" />
                 </Button>
-                <!-- Only documents with a file save. The panel hides it then, so that narrow windows still can. -->
-                <Panel IsVisible="{Binding ShownDocument?.File, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <Button Classes="command wide" ToolTip.Tip="Save" Click="OnSave">
-                        <fa:FASymbolIcon Symbol="Save" />
-                    </Button>
-                </Panel>
-                <Rectangle Classes="divider wide" />
-                <Button Classes="command wide" ToolTip.Tip="View" Click="OnView">
-                    <FlyoutBase.AttachedFlyout>
-                        <!-- Word wrap, line numbers and the font size, from the code when it opens. -->
-                        <fa:FAMenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnViewMenuOpening" />
-                    </FlyoutBase.AttachedFlyout>
+                <!-- Only documents with a file save. -->
+                <Button
+                    Classes="command"
+                    ToolTip.Tip="Save"
+                    IsVisible="{Binding ShownDocument?.File, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    Click="OnSave"
+                >
+                    <fa:FASymbolIcon Symbol="Save" />
+                </Button>
+                <Rectangle Classes="divider" />
+                <!-- How the editor shows its text. -->
+                <Button Classes="command" ToolTip.Tip="View">
+                    <Button.Flyout>
+                        <fa:FAMenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnViewMenuOpening">
+                            <fa:FAToggleMenuFlyoutItem
+                                Text="Word wrap"
+                                InputGesture="Alt+Z"
+                                IsChecked="{Binding Settings.WordWrap}"
+                            />
+                            <fa:FAToggleMenuFlyoutItem
+                                Text="Line numbers"
+                                IsChecked="{Binding Settings.ShowLineNumbers}"
+                            />
+                            <fa:FAMenuFlyoutSeparator />
+                            <!-- The sizes, from the code when the menu opens. -->
+                            <fa:FAMenuFlyoutSubItem Name="FontSizeMenu" Text="Font size" />
+                        </fa:FAMenuFlyout>
+                    </Button.Flyout>
                     <fa:FASymbolIcon Symbol="View" />
                 </Button>
-                <Button Classes="command" Click="OnMore">
-                    <FlyoutBase.AttachedFlyout>
+                <Button Classes="command">
+                    <Button.Flyout>
                         <!-- The commands that have no button, from the code when it opens. -->
                         <fa:FAMenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnMoreMenuOpening" />
-                    </FlyoutBase.AttachedFlyout>
+                    </Button.Flyout>
                     <fa:FASymbolIcon Symbol="More" />
                 </Button>
             </StackPanel>
@@ -340,12 +339,9 @@
             </Button>
         </Grid>
 
-        <!--
-          The pane with the samples, and the page. Narrow windows hide the pane, and ☰ in the title bar shows or hides
-          it; wide windows show it.
-        -->
+        <!-- The pane with the samples, and the page. -->
         <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
-            <DockPanel Name="Pane" Width="216">
+            <DockPanel Width="216">
                 <!-- Settings, at the bottom as in IDEs, below a line. -->
                 <Border
                     DockPanel.Dock="Bottom"

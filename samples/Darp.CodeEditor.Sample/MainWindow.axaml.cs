@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -28,16 +27,7 @@ public sealed partial class MainWindow : FAAppWindow
         Indentation.Tabs(4),
     ];
 
-    /// <summary>
-    /// The widest window that counts as narrow: it hides the pane, and the title bar keeps only some of its commands.
-    /// The title bar's container query uses the same width.
-    /// </summary>
-    private const double NarrowWidth = 640;
-
     private MainViewModel? _viewModel;
-
-    /// <summary>Whether the window was narrow at the last layout; null before the first.</summary>
-    private bool? _isNarrow;
 
     public MainWindow()
     {
@@ -81,22 +71,6 @@ public sealed partial class MainWindow : FAAppWindow
         base.OnDataContextChanged(e);
         _viewModel = DataContext as MainViewModel;
     }
-
-    /// <summary>
-    /// A window that becomes narrow hides the pane and shows ☰, which shows or hides the pane from then on; one that
-    /// becomes wide shows the pane. Only crossing the width changes the pane, so that a narrow window keeps what ☰ did.
-    /// </summary>
-    private void OnLayoutSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        bool isNarrow = e.NewSize.Width <= NarrowWidth;
-        if (isNarrow == _isNarrow)
-            return;
-        _isNarrow = isNarrow;
-        PaneButton.IsVisible = isNarrow;
-        Pane.IsVisible = !isNarrow;
-    }
-
-    private void OnPaneButtonClick(object? sender, RoutedEventArgs e) => Pane.IsVisible = !Pane.IsVisible;
 
     /// <summary>Ctrl+click takes the list's mark off the sample that shows: the mark goes back on it.</summary>
     private void OnSampleListSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -155,16 +129,6 @@ public sealed partial class MainWindow : FAAppWindow
 
     private void OnFind(object? sender, RoutedEventArgs e) => Page.Find();
 
-    private void OnMore(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
-
-    private void OnView(object? sender, RoutedEventArgs e) => ShowAttachedFlyout(sender);
-
-    private static void ShowAttachedFlyout(object? sender)
-    {
-        if (sender is Control button)
-            FlyoutBase.ShowAttachedFlyout(button);
-    }
-
     /// <summary>Saves the shown document, if it has a file.</summary>
     private async Task SaveAsync()
     {
@@ -180,32 +144,13 @@ public sealed partial class MainWindow : FAAppWindow
         }
     }
 
-    /// <summary>
-    /// Fills the ⋯ menu: in narrow windows the commands whose buttons are hidden, then the sample's own commands, and
-    /// the commands that have no button.
-    /// </summary>
+    /// <summary>Fills the ⋯ menu: the sample's own commands, as they are when it opens, and the commands that have no button.</summary>
     private void OnMoreMenuOpening(object? sender, EventArgs e)
     {
         if (sender is not FAMenuFlyout menu || _viewModel is not { } viewModel)
             return;
         SampleDocument? shown = ShownDocument;
         menu.Items.Clear();
-        if (!UndoButton.IsVisible)
-        {
-            menu.Items.Add(MenuItem("Undo", FASymbol.Undo, Page.Undo, shown?.Document.CanUndo == true));
-            menu.Items.Add(MenuItem("Redo", FASymbol.Redo, Page.Redo, shown?.Document.CanRedo == true));
-            menu.Items.Add(MenuItem("Find", FASymbol.Find, Page.Find, shown is not null));
-            if (shown?.File is not null)
-                menu.Items.Add(MenuItem("Save", FASymbol.Save, async () => await SaveAsync()));
-            var viewItem = new FAMenuFlyoutSubItem
-            {
-                Text = "View",
-                IconSource = new FASymbolIconSource { Symbol = FASymbol.View },
-            };
-            FillViewMenu(viewItem.Items);
-            menu.Items.Add(viewItem);
-            menu.Items.Add(new FAMenuFlyoutSeparator());
-        }
         if (!viewModel.ShowsSettings && viewModel.Selected.Commands is { Count: > 0 } commands)
         {
             menu.Items.Add(new FAMenuFlyoutItem { Text = viewModel.Selected.CommandsCaption, IsEnabled = false });
@@ -239,38 +184,18 @@ public sealed partial class MainWindow : FAAppWindow
             settings.WordWrap = !settings.WordWrap;
     }
 
+    /// <summary>Lists the font sizes in the View menu, with the editor's checked.</summary>
     private void OnViewMenuOpening(object? sender, EventArgs e)
     {
-        if (sender is FAMenuFlyout menu)
-            FillViewMenu(menu.Items);
-    }
-
-    /// <summary>The view's options: how the editor shows its text. They last as long as the app runs.</summary>
-    private void FillViewMenu(System.Collections.IList items)
-    {
-        items.Clear();
         if (Settings is not { } settings)
             return;
-        var wordWrap = new FAToggleMenuFlyoutItem
-        {
-            Text = "Word wrap",
-            IsChecked = settings.WordWrap,
-            InputGesture = KeyGesture.Parse("Alt+Z"),
-        };
-        wordWrap.Click += (_, _) => ToggleWordWrap();
-        var lineNumbers = new FAToggleMenuFlyoutItem { Text = "Line numbers", IsChecked = settings.ShowLineNumbers };
-        lineNumbers.Click += (_, _) => settings.ShowLineNumbers = !settings.ShowLineNumbers;
-        var fontSize = new FAMenuFlyoutSubItem { Text = "Font size" };
+        FontSizeMenu.Items.Clear();
         foreach (double size in settings.FontSizes)
         {
             var item = new FARadioMenuFlyoutItem { Text = size.ToString(), IsChecked = settings.FontSize == size };
             item.Click += (_, _) => settings.FontSize = size;
-            fontSize.Items.Add(item);
+            FontSizeMenu.Items.Add(item);
         }
-        items.Add(wordWrap);
-        items.Add(lineNumbers);
-        items.Add(new FAMenuFlyoutSeparator());
-        items.Add(fontSize);
     }
 
     private static FAMenuFlyoutItem MenuItem(string text, FASymbol? icon, Action action, bool isEnabled = true)
