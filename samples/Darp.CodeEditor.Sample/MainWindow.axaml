@@ -411,25 +411,6 @@
             </Border>
         </Grid>
 
-        <!-- A notification, such as that a file was reloaded, at the bottom right for a moment. -->
-        <Border
-            Grid.Row="1"
-            Margin="16"
-            Padding="12,8"
-            MaxWidth="320"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Bottom"
-            Background="{DynamicResource SolidBackgroundFillColorTertiaryBrush}"
-            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="{DynamicResource OverlayCornerRadius}"
-            BoxShadow="0 4 12 0 #40000000"
-            IsHitTestVisible="False"
-            IsVisible="{Binding Notification, Converter={x:Static ObjectConverters.IsNotNull}}"
-        >
-            <TextBlock Text="{Binding Notification}" FontSize="12" TextWrapping="Wrap" />
-        </Border>
-
         <!--
           The status bar, under the pane and the page, for the document the page shows. It stays while the settings
           show, empty, so that the pane keeps its height.

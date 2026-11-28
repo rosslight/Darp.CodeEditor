@@ -158,7 +158,6 @@ public sealed partial class FilesSample : SampleBase
         else
         {
             Reload(text);
-            Notify($"Reloaded: another program changed {FileName}");
         }
     }
 

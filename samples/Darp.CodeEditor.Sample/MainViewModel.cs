@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Sample.Samples;
 using Sample.Settings;
@@ -13,9 +12,6 @@ namespace Sample;
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
-    /// <summary>Hides a notification after a moment.</summary>
-    private readonly DispatcherTimer _notificationTimer = new() { Interval = TimeSpan.FromSeconds(4) };
-
     public MainViewModel(LanguageServers servers, AppSettings settings)
     {
         Servers = servers;
@@ -62,15 +58,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PaneItems = [.. Groups.SelectMany<SampleGroup, object>(group => [group, .. group.Samples])];
         // The samples live as long as this view model.
         foreach (SampleBase sample in AllSamples)
-        {
             sample.PropertyChanged += OnSampleChanged;
-            sample.Notified += ShowNotification;
-        }
-        _notificationTimer.Tick += (_, _) =>
-        {
-            _notificationTimer.Stop();
-            Notification = null;
-        };
         Selected = editing.Samples[0];
     }
 
@@ -128,14 +116,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsPanelOpen { get; set; } = true;
 
-    /// <summary>A short message that shows for a moment; null for none.</summary>
-    [ObservableProperty]
-    public partial string? Notification { get; private set; }
-
     /// <inheritdoc />
     public void Dispose()
     {
-        _notificationTimer.Stop();
         foreach (SampleBase sample in AllSamples)
             sample.Dispose();
     }
@@ -146,12 +129,5 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         OnPropertyChanged(nameof(PageDocument));
         OnPropertyChanged(nameof(ShownDocument));
-    }
-
-    private void ShowNotification(string message)
-    {
-        Notification = message;
-        _notificationTimer.Stop();
-        _notificationTimer.Start();
     }
 }

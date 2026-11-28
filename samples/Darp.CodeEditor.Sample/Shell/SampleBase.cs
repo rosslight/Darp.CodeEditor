@@ -87,9 +87,6 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
     /// <summary>The sample's own commands in the title bar's ⋯ menu, as they are when the menu opens.</summary>
     public virtual IReadOnlyList<SampleCommand> Commands => [];
 
-    /// <summary>Raised with a short message for the user, which the window shows for a moment.</summary>
-    public event Action<string>? Notified;
-
     /// <summary>
     /// Saves <paramref name="document"/> in its <see cref="SampleDocument.File"/>. Only samples that give documents a
     /// file save them.
@@ -114,8 +111,6 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
             Current = document;
         return document;
     }
-
-    protected void Notify(string message) => Notified?.Invoke(message);
 
     partial void OnCurrentChanged(SampleDocument value)
     {
