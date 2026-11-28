@@ -40,7 +40,10 @@ void ReadDisk()
     }
     string text = File.ReadAllText(path);
     if (text == diskText)
-        return;                                 // the app's own save, or back as it was: no bar
+    {
+        HideDeletedBar();                       // the app's own save, or back as it was
+        return;
+    }
     diskText = text;
     if (text == document.Text)
         document.MarkUnmodified(document.CurrentSnapshot);

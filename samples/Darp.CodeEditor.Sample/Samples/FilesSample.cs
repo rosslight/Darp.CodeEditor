@@ -135,11 +135,14 @@ public sealed partial class FilesSample : SampleBase
             // Another program still writes the file; its next event comes once it has.
             return;
         }
+        bool wasDeleted = _settings.IsDeletedOnDisk;
         _settings.IsDeletedOnDisk = false;
         if (text == _diskText)
         {
-            // The app's own save, or the file is back as it was.
-            Bar = null;
+            // The app's own save, or the file is back as it was: only a bar about its deletion goes. A program that
+            // only touched the file leaves the user's choice between the texts open.
+            if (wasDeleted)
+                Bar = null;
             return;
         }
         _diskText = text;
