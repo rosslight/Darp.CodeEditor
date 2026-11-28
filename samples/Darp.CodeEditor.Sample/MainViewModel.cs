@@ -6,10 +6,7 @@ using Sample.Shell;
 
 namespace Sample;
 
-/// <summary>
-/// What the main window shows: the samples, in three groups, and one of them or the settings.
-/// It owns the samples, and disposes them when the app exits.
-/// </summary>
+/// <summary>What the main window shows: the samples, in three groups, and one of them or the settings.</summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     public MainViewModel(LanguageServers servers, AppSettings settings)
@@ -56,7 +53,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         );
         Groups = [editing, languageServers, scripts];
         PaneItems = [.. Groups.SelectMany<SampleGroup, object>(group => [group, .. group.Samples])];
-        // The samples live as long as this view model.
         foreach (SampleBase sample in AllSamples)
             sample.PropertyChanged += OnSampleChanged;
         Selected = editing.Samples[0];

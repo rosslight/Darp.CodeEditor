@@ -3,10 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Sample.Settings;
 
-/// <summary>
-/// The user's choices: the theme on the settings page, and the view's options in the title bar. They last as long as
-/// the app runs.
-/// </summary>
+/// <summary>The user's choices: the theme on the settings page, and the view's options in the title bar.</summary>
 public sealed partial class AppSettings : ObservableObject
 {
     public AppSettings() => AppTheme = AppThemes[0];

@@ -9,7 +9,7 @@ namespace Sample.Shell;
 
 /// <summary>
 /// The app's language servers: those from npm that it finds on PATH when it starts, and its C# script server. Each one
-/// starts with its first document. The app disposes them when it exits.
+/// starts with its first document.
 /// </summary>
 public sealed class LanguageServers : IDisposable
 {
@@ -115,7 +115,6 @@ public sealed class AppServer : ObservableObject
         Name = name;
         Executable = executable;
         _state = state;
-        // Servers last as long as the app, as these entries do.
         if (server is not null)
             server.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
     }

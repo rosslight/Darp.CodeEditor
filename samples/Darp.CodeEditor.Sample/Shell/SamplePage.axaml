@@ -72,7 +72,7 @@
             <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
         </Style>
 
-        <!-- The bars above the editor: a message with the user's choices, and why the user can't edit. -->
+        <!-- The bar above the editor: a message with the user's choices. -->
         <Style Selector="Border.bar">
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />

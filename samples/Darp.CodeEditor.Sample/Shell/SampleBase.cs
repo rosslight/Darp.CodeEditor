@@ -8,7 +8,7 @@ namespace Sample.Shell;
 /// <summary>
 /// A sample of the catalog: documents that show one part of the editor, a read-only tab of its own with how the app
 /// uses the editor for them, and the panel that fits them. A sample's own class shows what matters for the editor; this
-/// class has what the shell needs from every sample. The app owns its samples for as long as it runs.
+/// class has what the shell needs from every sample.
 /// </summary>
 public abstract partial class SampleBase : ObservableObject, IDisposable
 {

@@ -6,10 +6,7 @@ using Sample.ScriptApi;
 
 namespace Sample.Shell;
 
-/// <summary>
-/// A tab of a sample: a document, what the title and status bars say about it, and where the editor left it. The
-/// sample owns it.
-/// </summary>
+/// <summary>A tab of a sample: a document, what the title and status bars say about it, and where the editor left it.</summary>
 public sealed partial class SampleDocument : ObservableObject, IDisposable
 {
     /// <param name="name">The tab's name, such as the file name.</param>
@@ -20,7 +17,6 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
         Name = name;
         LanguageName = languageName;
         Document = document;
-        // Documents last as long as the app.
         Document.PropertyChanged += OnDocumentChanged;
     }
 
