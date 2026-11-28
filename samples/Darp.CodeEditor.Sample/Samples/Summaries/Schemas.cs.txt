@@ -1,4 +1,4 @@
-// Samples/SchemasSample.cs and Shell/ServerSettings.cs, in short: YAML checked by a JSON schema.
+// Samples/SchemasSample.cs and Shell/LanguageServers.cs, in short: YAML checked by a JSON schema.
 
 // Pipeline.yaml names its schema in its first line, relative to its own path:
 //     # yaml-language-server: $schema=../Schemas/Pipeline.schema.json
@@ -8,13 +8,13 @@ var yaml = new LanguageServer(
     {
         FileName = yamlLanguageServerOnPath,
         Arguments = ["--stdio"],
-        Settings = ServerSettings.Get,
+        Settings = ServerSettings,
     }
 );
 
 // The app's settings for its servers, in sections as VS Code's settings are. VS Code's JSON server
 // checks documents only when a setting says so, and takes its settings only whole.
-static JsonNode? Get(LanguageServerSettingsRequest request) =>
+static JsonNode? ServerSettings(LanguageServerSettingsRequest request) =>
     request.Section switch
     {
         null => new JsonObject { ["json"] = Json() },

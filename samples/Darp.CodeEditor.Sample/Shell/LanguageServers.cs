@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
@@ -7,17 +8,17 @@ using Darp.CodeEditor.CSharpScript;
 namespace Sample.Shell;
 
 /// <summary>
-/// The app's language servers: those from npm that it finds on PATH when it starts, and its C# script server. The app
-/// owns them for as long as it runs, and disposes them when it exits. Each one starts with its first document.
+/// The app's language servers: those from npm that it finds on PATH when it starts, and its C# script server. Each one
+/// starts with its first document. The app disposes them when it exits.
 /// </summary>
 public sealed class LanguageServers : IDisposable
 {
     public LanguageServers()
     {
-        Json = AppServer.FromPath("JSON", "vscode-json-language-server", "vscode-langservers-extracted");
-        Yaml = AppServer.FromPath("YAML", "yaml-language-server", "yaml-language-server");
-        Python = AppServer.FromPath("Python", "pyright-langserver", "pyright");
-        CSharp = AppServer.BuiltIn("C#", Scripts);
+        Json = FromPath("JSON", "vscode-json-language-server", "vscode-langservers-extracted");
+        Yaml = FromPath("YAML", "yaml-language-server", "yaml-language-server");
+        Python = FromPath("Python", "pyright-langserver", "pyright");
+        CSharp = new AppServer("C#", "built in", Scripts, () => Scripts.State);
         All = [Json, Yaml, Python, CSharp];
     }
 
@@ -45,6 +46,51 @@ public sealed class LanguageServers : IDisposable
             server.Server?.Dispose();
         Scripts.Dispose();
     }
+
+    /// <summary>
+    /// The server whose executable is in a folder on PATH, where npm installs it, or an entry that says it is not
+    /// installed. On Windows, npm installs a <c>.cmd</c> script, which starts only by its full name.
+    /// </summary>
+    private static AppServer FromPath(string name, string executable, string package)
+    {
+        string[] fileNames = OperatingSystem.IsWindows() ? [executable + ".exe", executable + ".cmd"] : [executable];
+        string[] folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(
+            Path.PathSeparator,
+            StringSplitOptions.RemoveEmptyEntries
+        );
+        string? path = folders
+            .SelectMany(folder => fileNames.Select(fileName => Path.Combine(folder, fileName)))
+            .FirstOrDefault(File.Exists);
+        if (path is null)
+            return new AppServer(name, executable) { InstallCommand = $"npm install -g {package}" };
+        var server = new LanguageServer(
+            new LanguageServerOptions
+            {
+                FileName = path,
+                Arguments = ["--stdio"],
+                Settings = ServerSettings,
+                // Servers explain their failures there: into the app's log, with Avalonia's messages.
+                StandardError = line => Trace.WriteLine(line, executable),
+            }
+        );
+        return new AppServer(name, executable, server, () => server.State) { Server = server };
+    }
+
+    /// <summary>
+    /// The settings of <paramref name="request"/>'s section, or all of them, in sections as VS Code's settings are;
+    /// called on any thread. VS Code's JSON server checks documents only when a setting says so, and reads its settings
+    /// only when the client sends all of them. Other sections, such as the YAML server's <c>yaml</c> and Pyright's
+    /// <c>python</c>, have no settings: the servers' defaults apply.
+    /// </summary>
+    private static JsonNode? ServerSettings(LanguageServerSettingsRequest request) =>
+        request.Section switch
+        {
+            null => new JsonObject { ["json"] = JsonSettings() },
+            "json" => JsonSettings(),
+            _ => null,
+        };
+
+    private static JsonObject JsonSettings() => new() { ["validate"] = new JsonObject { ["enable"] = true } };
 }
 
 /// <summary>
@@ -53,44 +99,40 @@ public sealed class LanguageServers : IDisposable
 /// </summary>
 public sealed class AppServer : ObservableObject
 {
-    private readonly string? _executable;
     private readonly Func<LanguageServerState>? _state;
 
-    private AppServer(
+    /// <param name="name">The language, such as JSON.</param>
+    /// <param name="executable">The executable that the app looks for on PATH, or that ships with the app.</param>
+    /// <param name="server">The server, which raises <c>PropertyChanged</c> for its state; null for one not installed.</param>
+    /// <param name="state">The server's state; null for one not installed.</param>
+    public AppServer(
         string name,
-        string? executable,
-        string? package,
-        INotifyPropertyChanged? server,
-        Func<LanguageServerState>? state
+        string executable,
+        INotifyPropertyChanged? server = null,
+        Func<LanguageServerState>? state = null
     )
     {
         Name = name;
-        _executable = executable;
-        Package = package;
+        Executable = executable;
         _state = state;
         // Servers last as long as the app, as these entries do.
         if (server is not null)
             server.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>The language, such as JSON.</summary>
     public string Name { get; }
 
-    /// <summary>The executable that the app looks for on PATH, or that the server ships with the app.</summary>
-    public string Executable => _executable ?? "built in";
+    public string Executable { get; }
 
-    /// <summary>The npm package with the executable; null for the C# script server.</summary>
-    public string? Package { get; }
-
-    /// <summary>The server; null for the C# script server and for one that is not installed.</summary>
-    public LanguageServer? Server { get; private init; }
+    /// <summary>The npm server; null for the C# script server and for one that is not installed.</summary>
+    public LanguageServer? Server { get; init; }
 
     public bool IsInstalled => _state is not null;
 
     /// <summary>The command that installs the server, for one that is not installed; null otherwise.</summary>
-    public string? InstallCommand => IsInstalled ? null : $"npm install -g {Package}";
+    public string? InstallCommand { get; init; }
 
-    /// <summary>Where the server is in its life, in words: Ready before its first document, then Running.</summary>
+    /// <summary>Where the server is in its life: Ready before its first document, then Running.</summary>
     public string StateText =>
         _state?.Invoke() switch
         {
@@ -100,8 +142,7 @@ public sealed class AppServer : ObservableObject
             LanguageServerState.Running => "Running",
             LanguageServerState.Restarting => "Restarting",
             LanguageServerState.Failed => "Failed",
-            LanguageServerState.Stopped => "Stopped",
-            _ => "",
+            _ => "Stopped",
         };
 
     /// <summary>The status bar's text: the language and the server's state.</summary>
@@ -125,37 +166,4 @@ public sealed class AppServer : ObservableObject
         document.FilePath = filePath;
         return document;
     }
-
-    /// <summary>
-    /// The server whose executable is in a folder on PATH, where npm installs it, or an entry that says it is not
-    /// installed. On Windows, npm installs a <c>.cmd</c> script, which starts only by its full name.
-    /// </summary>
-    internal static AppServer FromPath(string name, string executable, string package)
-    {
-        string[] fileNames = OperatingSystem.IsWindows() ? [executable + ".exe", executable + ".cmd"] : [executable];
-        string[] folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(
-            Path.PathSeparator,
-            StringSplitOptions.RemoveEmptyEntries
-        );
-        string? path = folders
-            .SelectMany(folder => fileNames.Select(fileName => Path.Combine(folder, fileName)))
-            .FirstOrDefault(File.Exists);
-        if (path is null)
-            return new AppServer(name, executable, package, server: null, state: null);
-        var server = new LanguageServer(
-            new LanguageServerOptions
-            {
-                FileName = path,
-                Arguments = ["--stdio"],
-                Settings = ServerSettings.Get,
-                // Servers explain their failures there: into the app's log, with Avalonia's messages.
-                StandardError = line => Trace.WriteLine(line, executable),
-            }
-        );
-        return new AppServer(name, executable, package, server, () => server.State) { Server = server };
-    }
-
-    /// <summary>The C# script server, which ships with the app: it is always installed.</summary>
-    internal static AppServer BuiltIn(string name, CSharpScriptServer scripts) =>
-        new(name, executable: null, package: null, scripts, () => scripts.State);
 }
