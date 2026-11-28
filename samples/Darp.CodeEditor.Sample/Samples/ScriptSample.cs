@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -67,6 +68,12 @@ public sealed class ScriptSample : SampleBase
             Add(new SampleDocument(name, "C# script", script) { Server = servers.CSharp });
         }
     }
+
+    /// <summary>What the sample's scripts printed, and what the app says about their runs. The UI thread owns it.</summary>
+    public ObservableCollection<OutputLine> Output { get; } = [];
+
+    /// <summary>Every call from the sample's scripts to the app. The UI thread owns it.</summary>
+    public ObservableCollection<BridgeCall> Bridge { get; } = [];
 
     /// <summary>
     /// Compiles the text that the editor shows and runs it in the sample's session, until it ends or the user stops it.

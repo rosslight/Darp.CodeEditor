@@ -151,10 +151,10 @@ public sealed partial class MainWindow : FAAppWindow
             return;
         SampleDocument? shown = ShownDocument;
         menu.Items.Clear();
-        if (!viewModel.ShowsSettings && viewModel.Selected.Commands is { Count: > 0 } commands)
+        if (!viewModel.ShowsSettings && viewModel.Selected is FilesSample files)
         {
-            menu.Items.Add(new FAMenuFlyoutItem { Text = viewModel.Selected.CommandsCaption, IsEnabled = false });
-            foreach (SampleCommand command in commands)
+            menu.Items.Add(new FAMenuFlyoutItem { Text = "As another program would:", IsEnabled = false });
+            foreach (SampleCommand command in files.Commands)
                 menu.Items.Add(MenuItem(command.Text, icon: null, () => RunCommand(command)));
             menu.Items.Add(new FAMenuFlyoutSeparator());
         }

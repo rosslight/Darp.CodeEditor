@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Darp.CodeEditor;
+using Sample.Samples;
 using Sample.Settings;
 
 namespace Sample.Shell;
@@ -26,8 +27,8 @@ public sealed partial class SamplePage : UserControl
     /// <summary>The document the editor shows.</summary>
     private SampleDocument? _shown;
 
-    /// <summary>The sample whose Output and Bridge the panel follows.</summary>
-    private SampleBase? _sample;
+    /// <summary>The script sample whose Output and Bridge the panel follows.</summary>
+    private ScriptSample? _sample;
 
     public SamplePage()
     {
@@ -88,14 +89,14 @@ public sealed partial class SamplePage : UserControl
             _viewModel.EditorKeys = EditorKey.List(Editor.KeyBindings);
             _viewModel.PropertyChanged += OnViewModelChanged;
         }
-        Follow(_viewModel?.Selected);
+        Follow(_viewModel?.Selected as ScriptSample);
         Show(_viewModel?.PageDocument);
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.Selected))
-            Follow(_viewModel?.Selected);
+            Follow(_viewModel?.Selected as ScriptSample);
         else if (e.PropertyName == nameof(MainViewModel.PageDocument))
             Show(_viewModel?.PageDocument);
     }
@@ -118,7 +119,7 @@ public sealed partial class SamplePage : UserControl
     }
 
     /// <summary>Keeps the newest lines of the sample's Output and Bridge in view.</summary>
-    private void Follow(SampleBase? sample)
+    private void Follow(ScriptSample? sample)
     {
         if (_sample is not null)
         {
@@ -182,7 +183,7 @@ public sealed partial class SamplePage : UserControl
 
     private void OnClear(object? sender, RoutedEventArgs e)
     {
-        if (_viewModel?.Selected is not { } sample)
+        if (_viewModel?.Selected is not ScriptSample sample)
             return;
         if (sample.PanelTab == SamplePanels.Output)
             sample.Output.Clear();

@@ -72,10 +72,11 @@ public sealed partial class FilesSample : SampleBase
         };
     }
 
-    public override string? CommandsCaption => "As another program would:";
-
-    /// <summary>What another program might do to the file, to try what the app does then.</summary>
-    public override IReadOnlyList<SampleCommand> Commands =>
+    /// <summary>
+    /// What another program might do to the file, to try what the app does then: the title bar's ⋯ menu shows them as
+    /// they are when it opens.
+    /// </summary>
+    public IReadOnlyList<SampleCommand> Commands =>
         File.Exists(_path)
             ?
             [

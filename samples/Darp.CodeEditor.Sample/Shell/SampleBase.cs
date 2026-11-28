@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darp.CodeEditor;
@@ -77,24 +76,12 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
     [ObservableProperty]
     public partial SamplePanels PanelTab { get; set; }
 
-    /// <summary>What the sample's scripts printed, and what the app says about their runs. The UI thread owns it.</summary>
-    public ObservableCollection<OutputLine> Output { get; } = [];
-
-    /// <summary>Every call from the sample's scripts to the app. The UI thread owns it.</summary>
-    public ObservableCollection<BridgeCall> Bridge { get; } = [];
-
     /// <summary>A message above the editor, with the user's choices; null for none.</summary>
     [ObservableProperty]
     public partial SampleBar? Bar { get; protected set; }
 
     /// <summary>Whether one of the sample's scripts runs, for a dot in the pane.</summary>
     public bool IsRunning => _tabs.Any(tab => tab.IsRunning);
-
-    /// <summary>The caption of <see cref="Commands"/> in the title bar's ⋯ menu.</summary>
-    public virtual string? CommandsCaption => null;
-
-    /// <summary>The sample's own commands in the title bar's ⋯ menu, as they are when the menu opens.</summary>
-    public virtual IReadOnlyList<SampleCommand> Commands => [];
 
     /// <summary>
     /// Saves <paramref name="document"/> in its <see cref="SampleDocument.File"/>. Only samples that give documents a
