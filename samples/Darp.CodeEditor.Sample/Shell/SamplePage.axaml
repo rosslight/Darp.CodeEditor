@@ -11,12 +11,12 @@
     <UserControl.Resources>
         <!-- The editor's font, for what scripts print. -->
         <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
-    </UserControl.Resources>
 
-    <UserControl.Styles>
-        <!-- The sample's tabs: the current one stands out from the row, as a tab of the editor below. -->
-        <Style Selector="Button.tab">
-            <Setter Property="Theme" Value="{StaticResource TransparentButton}" />
+        <!--
+          A tab of the sample: transparent, with a fill under the pointer, as the title bar's buttons. The current tab
+          stands out from the row and joins the editor below it.
+        -->
+        <ControlTheme x:Key="DocumentTab" TargetType="ListBoxItem">
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="Margin" Value="0,0,0,-1" />
@@ -24,15 +24,47 @@
             <Setter Property="CornerRadius" Value="6,6,0,0" />
             <Setter Property="BorderThickness" Value="1,1,1,0" />
             <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-        </Style>
-        <Style Selector="Button.tab.current">
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
-        <Style Selector="Button.tab.current /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-        </Style>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter
+                        Name="PART_ContentPresenter"
+                        Padding="{TemplateBinding Padding}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        BackgroundSizing="InnerBorderEdge"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                    >
+                        <ContentPresenter.Transitions>
+                            <Transitions>
+                                <BrushTransition Property="Background" Duration="0:0:0.083" />
+                            </Transitions>
+                        </ContentPresenter.Transitions>
+                    </ContentPresenter>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
         <Style Selector="Ellipse.running">
             <Setter Property="Width" Value="7" />
             <Setter Property="Height" Value="7" />
@@ -122,38 +154,45 @@
             BorderThickness="0,0,0,1"
             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
         >
-            <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding Selected.Tabs}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="1" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="shell:SampleDocument">
-                            <Button Classes="tab" Classes.current="{Binding IsCurrent}" Click="OnTab">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <fa:FASymbolIcon
-                                        Symbol="Code"
-                                        FontSize="14"
-                                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
-                                        IsVisible="{Binding IsAppCode}"
-                                    />
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                    <!-- Unsaved changes, also to a file that another program deleted. -->
-                                    <TextBlock
-                                        Text="●"
-                                        FontSize="10"
-                                        VerticalAlignment="Center"
-                                        IsVisible="{Binding HasChangesToSave}"
-                                    />
-                                    <Ellipse Classes="running" IsVisible="{Binding IsRunning}" />
-                                </StackPanel>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+            <ListBox
+                Name="Tabs"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                ItemsSource="{Binding Selected.Tabs}"
+                SelectedItem="{Binding Selected.Current}"
+                ItemContainerTheme="{StaticResource DocumentTab}"
+                SelectionChanged="OnTabsSelectionChanged"
+            >
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="1" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="shell:SampleDocument">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fa:FASymbolIcon
+                                Symbol="Code"
+                                FontSize="14"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                IsVisible="{Binding IsAppCode}"
+                            />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            <!-- Unsaved changes, also to a file that another program deleted. -->
+                            <TextBlock
+                                Text="●"
+                                FontSize="10"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding HasChangesToSave}"
+                            />
+                            <Ellipse Classes="running" IsVisible="{Binding IsRunning}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
         </Border>
 
         <!-- The sample's message, such as that another program changed its file, with the user's choices. -->

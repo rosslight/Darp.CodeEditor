@@ -159,10 +159,11 @@ public sealed partial class SamplePage : UserControl
         Editor.Focus();
     }
 
-    private void OnTab(object? sender, RoutedEventArgs e)
+    /// <summary>Ctrl+click takes the list's mark off the shown tab: the mark goes back on it.</summary>
+    private void OnTabsSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_viewModel is not null && (sender as Control)?.DataContext is SampleDocument tab)
-            _viewModel.Selected.Current = tab;
+        if (Tabs.SelectedItem is null && _viewModel is not null)
+            Tabs.SelectedItem = _viewModel.PageDocument;
     }
 
     private void OnBarAction(object? sender, RoutedEventArgs e)

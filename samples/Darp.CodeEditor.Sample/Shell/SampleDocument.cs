@@ -43,10 +43,6 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
     /// <summary>Whether the user can't edit the document; the title bar says so.</summary>
     public bool IsReadOnly { get; init; }
 
-    /// <summary>Whether the sample shows the document: it is the sample's current tab.</summary>
-    [ObservableProperty]
-    public partial bool IsCurrent { get; internal set; }
-
     /// <summary>Whether another program deleted the document's file.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateText), nameof(HasChangesToSave))]

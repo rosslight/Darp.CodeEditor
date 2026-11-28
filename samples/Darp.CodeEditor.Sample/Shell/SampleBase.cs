@@ -50,9 +50,18 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
     /// <summary>The sample's documents, and last how the app uses the editor for them.</summary>
     public IReadOnlyList<SampleDocument> Tabs => _tabs;
 
-    /// <summary>The tab the page shows. The sample opens on its first document.</summary>
-    [ObservableProperty]
-    public partial SampleDocument Current { get; set; }
+    /// <summary>The tab the page shows, one of <see cref="Tabs"/>. The sample opens on its first document.</summary>
+    public SampleDocument Current
+    {
+        get;
+        set
+        {
+            // The page's list of tabs sends null when Ctrl+click takes its mark off the shown tab, and may send the
+            // tab of another sample while it switches between them.
+            if (_tabs.Contains(value))
+                SetProperty(ref field, value);
+        }
+    }
 
     public SamplePanels Panels { get; }
 
@@ -110,12 +119,6 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
         if (_tabs.Count == 2)
             Current = document;
         return document;
-    }
-
-    partial void OnCurrentChanged(SampleDocument value)
-    {
-        foreach (SampleDocument tab in _tabs)
-            tab.IsCurrent = tab == value;
     }
 
     /// <summary>The text of one of the sample texts that the app ships, in <c>Samples/Texts</c>.</summary>
