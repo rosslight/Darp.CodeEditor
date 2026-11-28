@@ -39,8 +39,8 @@ The Files sample keeps its `settings.json` in the app's folder of the local appl
 
 ## Language servers
 
-The sample ships no language server. It looks for these on `PATH` when it starts, and starts each one with the first
-document it serves:
+Besides its C# script server, the sample ships no language server. It looks for these on `PATH` when it starts, and
+starts each one with the first document it serves:
 
 | Documents | Server | npm package |
 |---|---|---|
