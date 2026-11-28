@@ -7,7 +7,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Darp.CodeEditor;
-using Sample.Localization;
 
 namespace Sample.Shell;
 
@@ -39,10 +38,6 @@ public sealed partial class SamplePage : UserControl
         };
     }
 
-    /// <summary>Whether a tab shows the dot of unsaved changes: saving would write its file.</summary>
-    public static FuncValueConverter<DocumentState, bool> HasChangesToSave { get; } =
-        new(state => state is DocumentState.Unsaved or DocumentState.DeletedOnDisk);
-
     public static FuncValueConverter<int, bool> IsPositive { get; } = new(count => count > 0);
 
     /// <summary>The caret's line and column, for the status bar.</summary>
@@ -65,7 +60,7 @@ public sealed partial class SamplePage : UserControl
     public void InsertDateTime()
     {
         // Replaces the selection, as typing does, in one step that the user can undo.
-        Editor.Document?.Replace(Editor.Selection.Range, DateTime.Now.ToString("g", Strings.Default.Culture));
+        Editor.Document?.Replace(Editor.Selection.Range, DateTime.Now.ToString("g"));
         Editor.Focus();
     }
 
@@ -208,12 +203,4 @@ public sealed partial class SamplePage : UserControl
         if ((e.Source as StyledElement)?.DataContext is Diagnostic problem && _shown is { } document)
             Select(document, problem.Snapshot, problem.Range);
     }
-
-    private void OnCut(object? sender, RoutedEventArgs e) => Editor.Cut();
-
-    private void OnCopy(object? sender, RoutedEventArgs e) => Editor.Copy();
-
-    private void OnPaste(object? sender, RoutedEventArgs e) => Editor.Paste();
-
-    private void OnSelectAll(object? sender, RoutedEventArgs e) => Editor.SelectAll();
 }

@@ -19,8 +19,8 @@ public sealed class LanguagesSample : SampleBase
 
     public LanguagesSample()
         : base(
-            strings => strings.SampleLanguages,
-            strings => strings.SampleLanguagesDescription,
+            "Languages",
+            "Built-in languages, and INI as a language of the app's own.",
             "LanguagesSample.cs",
             "Languages.cs.txt",
             SamplePanels.None

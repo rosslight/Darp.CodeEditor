@@ -8,7 +8,6 @@ using CommunityToolkit.Mvvm.Input;
 using Darp.CodeEditor;
 using FluentAvalonia.UI.Controls;
 using FluentAvalonia.UI.Windowing;
-using Sample.Localization;
 using Sample.Samples;
 using Sample.Settings;
 using Sample.Shell;
@@ -56,42 +55,22 @@ public sealed partial class MainWindow : FAAppWindow
         AddShortcut("Ctrl+F2", StopAsync);
     }
 
-    /// <summary>
-    /// The title bar's text after a document's name for its state. Its values are the state and the app's language,
-    /// so that it changes with the language.
-    /// </summary>
-    public static FuncMultiValueConverter<object?, string> StateText { get; } =
-        new(values =>
-        {
-            Strings strings = Strings.Default;
-            return values.FirstOrDefault() switch
+    /// <summary>The run button's tooltip for the shown script's run state.</summary>
+    public static FuncValueConverter<RunState, string> RunTip { get; } =
+        new(state =>
+            state switch
             {
-                DocumentState.ReadOnly => $"· {strings.StateReadOnly}",
-                DocumentState.NoFile => $"· {strings.StateNoFile}",
-                DocumentState.Unsaved => $"· {strings.StateUnsaved}",
-                DocumentState.Saved => $"· {strings.StateSaved}",
-                DocumentState.DeletedOnDisk => $"· {strings.StateDeletedOnDisk}",
-                _ => "",
-            };
-        });
-
-    /// <summary>The run button's tooltip. Its values are the shown script's run state and the app's language.</summary>
-    public static FuncMultiValueConverter<object?, string> RunTip { get; } =
-        new(values =>
-            values.FirstOrDefault() switch
-            {
-                RunState.Running => Strings.Default.StopTip,
-                RunState.Stopping => Strings.Default.ForceStopTip,
-                _ => Strings.Default.RunTip,
+                RunState.Running => "Stop (Ctrl+F2)",
+                RunState.Stopping => "Stopping… Click to force the stop, which kills the script's session (Ctrl+F2)",
+                _ => "Run (Shift+F10)",
             }
         );
 
     /// <summary>Whether a row of the pane is a sample, which can be selected, rather than a group's name.</summary>
     public static FuncValueConverter<object?, bool> IsSample { get; } = new(item => item is SampleBase);
 
-    /// <summary>The status bar's text for a document's indentation. Its values are the indentation and the app's language.</summary>
-    public static FuncMultiValueConverter<object?, string?> IndentationText { get; } =
-        new(values => values.FirstOrDefault() is Indentation indentation ? Describe(indentation) : null);
+    /// <summary>The status bar's text for a document's indentation.</summary>
+    public static FuncValueConverter<Indentation, string> IndentationText { get; } = new(Describe);
 
     private AppSettings? Settings => _viewModel?.Settings;
 
@@ -197,7 +176,7 @@ public sealed partial class MainWindow : FAAppWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            await ShowErrorAsync(Strings.Default.FormatSaveFailed(document.Name), exception.Message);
+            await ShowErrorAsync($"Couldn't save {document.Name}", exception.Message);
         }
     }
 
@@ -209,19 +188,18 @@ public sealed partial class MainWindow : FAAppWindow
     {
         if (sender is not FAMenuFlyout menu || _viewModel is not { } viewModel)
             return;
-        Strings strings = Strings.Default;
         SampleDocument? shown = ShownDocument;
         menu.Items.Clear();
         if (!UndoButton.IsVisible)
         {
-            menu.Items.Add(MenuItem(strings.Undo, FASymbol.Undo, Page.Undo, shown?.Document.CanUndo == true));
-            menu.Items.Add(MenuItem(strings.Redo, FASymbol.Redo, Page.Redo, shown?.Document.CanRedo == true));
-            menu.Items.Add(MenuItem(strings.Find, FASymbol.Find, Page.Find, shown is not null));
+            menu.Items.Add(MenuItem("Undo", FASymbol.Undo, Page.Undo, shown?.Document.CanUndo == true));
+            menu.Items.Add(MenuItem("Redo", FASymbol.Redo, Page.Redo, shown?.Document.CanRedo == true));
+            menu.Items.Add(MenuItem("Find", FASymbol.Find, Page.Find, shown is not null));
             if (shown?.File is not null)
-                menu.Items.Add(MenuItem(strings.Save, FASymbol.Save, async () => await SaveAsync()));
+                menu.Items.Add(MenuItem("Save", FASymbol.Save, async () => await SaveAsync()));
             var viewItem = new FAMenuFlyoutSubItem
             {
-                Text = strings.View,
+                Text = "View",
                 IconSource = new FASymbolIconSource { Symbol = FASymbol.View },
             };
             FillViewMenu(viewItem.Items);
@@ -236,8 +214,8 @@ public sealed partial class MainWindow : FAAppWindow
             menu.Items.Add(new FAMenuFlyoutSeparator());
         }
         bool canEdit = shown is { IsReadOnly: false };
-        menu.Items.Add(MenuItem(strings.InsertDateTime, FASymbol.Calendar, Page.InsertDateTime, canEdit));
-        FAMenuFlyoutItem goToLine = MenuItem(strings.GoToLineMenu, FASymbol.Go, OpenGoToLine, shown is not null);
+        menu.Items.Add(MenuItem("Insert date and time", FASymbol.Calendar, Page.InsertDateTime, canEdit));
+        FAMenuFlyoutItem goToLine = MenuItem("Go to line…", FASymbol.Go, OpenGoToLine, shown is not null);
         goToLine.InputGesture = KeyGesture.Parse("Ctrl+G");
         menu.Items.Add(goToLine);
     }
@@ -251,7 +229,7 @@ public sealed partial class MainWindow : FAAppWindow
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            await ShowErrorAsync(Strings.Default.FormatCommandFailed(command.Text), exception.Message);
+            await ShowErrorAsync($"{command.Text} failed", exception.Message);
         }
     }
 
@@ -275,25 +253,17 @@ public sealed partial class MainWindow : FAAppWindow
             return;
         var wordWrap = new FAToggleMenuFlyoutItem
         {
-            Text = Strings.Default.WordWrap,
+            Text = "Word wrap",
             IsChecked = settings.WordWrap,
             InputGesture = KeyGesture.Parse("Alt+Z"),
         };
         wordWrap.Click += (_, _) => ToggleWordWrap();
-        var lineNumbers = new FAToggleMenuFlyoutItem
-        {
-            Text = Strings.Default.LineNumbers,
-            IsChecked = settings.ShowLineNumbers,
-        };
+        var lineNumbers = new FAToggleMenuFlyoutItem { Text = "Line numbers", IsChecked = settings.ShowLineNumbers };
         lineNumbers.Click += (_, _) => settings.ShowLineNumbers = !settings.ShowLineNumbers;
-        var fontSize = new FAMenuFlyoutSubItem { Text = Strings.Default.FontSize };
+        var fontSize = new FAMenuFlyoutSubItem { Text = "Font size" };
         foreach (double size in settings.FontSizes)
         {
-            var item = new FARadioMenuFlyoutItem
-            {
-                Text = size.ToString(Strings.Default.Culture),
-                IsChecked = settings.FontSize == size,
-            };
+            var item = new FARadioMenuFlyoutItem { Text = size.ToString(), IsChecked = settings.FontSize == size };
             item.Click += (_, _) => settings.FontSize = size;
             fontSize.Items.Add(item);
         }
@@ -320,7 +290,7 @@ public sealed partial class MainWindow : FAAppWindow
         {
             Title = title,
             Content = message,
-            CloseButtonText = Strings.Default.Ok,
+            CloseButtonText = "OK",
         }.ShowAsync(this);
 
     // The status bar.
@@ -370,9 +340,7 @@ public sealed partial class MainWindow : FAAppWindow
     }
 
     private static string Describe(Indentation indentation) =>
-        indentation.UseTabs
-            ? Strings.Default.FormatIndentTabs(indentation.Size)
-            : Strings.Default.FormatIndentSpaces(indentation.Size);
+        indentation.UseTabs ? $"Tab size: {indentation.Size}" : $"Spaces: {indentation.Size}";
 
     private void AddShortcut(string gesture, Action action) =>
         KeyBindings.Add(

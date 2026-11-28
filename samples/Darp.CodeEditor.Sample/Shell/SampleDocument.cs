@@ -2,7 +2,6 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
-using Sample.Localization;
 using Sample.ScriptApi;
 
 namespace Sample.Shell;
@@ -21,7 +20,7 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
         Name = name;
         LanguageName = languageName;
         Document = document;
-        // Documents and strings last as long as the app.
+        // Documents last as long as the app.
         Document.PropertyChanged += OnDocumentChanged;
     }
 
@@ -50,16 +49,19 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
 
     /// <summary>Whether another program deleted the document's file.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(State))]
+    [NotifyPropertyChangedFor(nameof(StateText), nameof(HasChangesToSave))]
     public partial bool IsDeletedOnDisk { get; set; }
 
     /// <summary>What the title bar says after the document's name.</summary>
-    public DocumentState State =>
-        IsReadOnly ? DocumentState.ReadOnly
-        : File is null ? DocumentState.NoFile
-        : IsDeletedOnDisk ? DocumentState.DeletedOnDisk
-        : Document.IsModified ? DocumentState.Unsaved
-        : DocumentState.Saved;
+    public string StateText =>
+        IsReadOnly ? "read-only"
+        : File is null ? "not saved to a file"
+        : IsDeletedOnDisk ? "deleted on disk"
+        : Document.IsModified ? "unsaved changes"
+        : "saved";
+
+    /// <summary>Whether saving would write the file, for the tab's dot: also to create a file that was deleted.</summary>
+    public bool HasChangesToSave => File is not null && (IsDeletedOnDisk || Document.IsModified);
 
     /// <summary>Whether the run button runs the document: it is one of the app's C# scripts.</summary>
     public bool IsScript => Document is CSharpScriptDocument<ReportGlobals>;
@@ -82,28 +84,11 @@ public sealed partial class SampleDocument : ObservableObject, IDisposable
 
     private void OnDocumentChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(CodeDocument.IsModified))
-            OnPropertyChanged(nameof(State));
+        if (e.PropertyName != nameof(CodeDocument.IsModified))
+            return;
+        OnPropertyChanged(nameof(StateText));
+        OnPropertyChanged(nameof(HasChangesToSave));
     }
-}
-
-/// <summary>What the title bar says about a document after its name.</summary>
-public enum DocumentState
-{
-    /// <summary>The user can't edit the text.</summary>
-    ReadOnly,
-
-    /// <summary>The text is only in memory.</summary>
-    NoFile,
-
-    /// <summary>The file holds an older text: there are unsaved changes.</summary>
-    Unsaved,
-
-    /// <summary>The file holds the text.</summary>
-    Saved,
-
-    /// <summary>Another program deleted the file; saving creates it again.</summary>
-    DeletedOnDisk,
 }
 
 /// <summary>Where a script's run is, for the run button.</summary>

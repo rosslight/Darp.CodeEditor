@@ -3,7 +3,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ce="using:Darp.CodeEditor"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
-    xmlns:loc="using:Sample.Localization"
     xmlns:local="using:Sample"
     xmlns:shell="using:Sample.Shell"
     x:Class="Sample.Shell.SamplePage"
@@ -146,7 +145,7 @@
                                         Text="●"
                                         FontSize="10"
                                         VerticalAlignment="Center"
-                                        IsVisible="{Binding State, Converter={x:Static shell:SamplePage.HasChangesToSave}}"
+                                        IsVisible="{Binding HasChangesToSave}"
                                     />
                                     <Ellipse Classes="running" IsVisible="{Binding IsRunning}" />
                                 </StackPanel>
@@ -195,7 +194,7 @@
                             Classes="panelTab"
                             Classes.current="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Output}}"
                             Tag="{x:Static shell:SamplePanels.Output}"
-                            Content="{Binding Strings.Output}"
+                            Content="Output"
                             IsVisible="{Binding Selected.HasOutput}"
                             Click="OnPanelTab"
                         />
@@ -207,7 +206,7 @@
                             Click="OnPanelTab"
                         >
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="{Binding Strings.Problems}" VerticalAlignment="Center" />
+                                <TextBlock Text="Problems" VerticalAlignment="Center" />
                                 <fa:FAInfoBadge
                                     Classes="problems"
                                     Value="{Binding PageDocument.Document.Diagnostics.Count}"
@@ -219,7 +218,7 @@
                             Classes="panelTab"
                             Classes.current="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Bridge}}"
                             Tag="{x:Static shell:SamplePanels.Bridge}"
-                            Content="{Binding Strings.Bridge}"
+                            Content="Bridge"
                             IsVisible="{Binding Selected.HasBridge}"
                             Click="OnPanelTab"
                         />
@@ -228,7 +227,7 @@
                     <Button
                         Grid.Column="1"
                         Classes="panelCommand"
-                        ToolTip.Tip="{Binding Strings.Clear}"
+                        ToolTip.Tip="Clear"
                         IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static shell:SamplePanels.Problems}}"
                         Click="OnClear"
                     >
@@ -237,8 +236,8 @@
                     <Button Grid.Column="2" Classes="panelCommand" Click="OnTogglePanel">
                         <ToolTip.Tip>
                             <Panel>
-                                <TextBlock Text="{Binding Strings.HidePanel}" IsVisible="{Binding IsPanelOpen}" />
-                                <TextBlock Text="{Binding Strings.ShowPanel}" IsVisible="{Binding !IsPanelOpen}" />
+                                <TextBlock Text="Hide the panel" IsVisible="{Binding IsPanelOpen}" />
+                                <TextBlock Text="Show the panel" IsVisible="{Binding !IsPanelOpen}" />
                             </Panel>
                         </ToolTip.Tip>
                         <Panel>
@@ -252,11 +251,7 @@
             <Panel Height="180" IsVisible="{Binding IsPanelOpen}">
                 <!-- What scripts print, and how their runs end, with links to where they failed. -->
                 <Panel IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Output}}">
-                    <TextBlock
-                        Classes="empty"
-                        Text="{Binding Strings.OutputEmpty}"
-                        IsVisible="{Binding !Selected.Output.Count}"
-                    />
+                    <TextBlock Classes="empty" Text="Runs print here." IsVisible="{Binding !Selected.Output.Count}" />
                     <ScrollViewer Name="OutputScroll" Padding="10,2,10,8">
                         <ItemsControl
                             ItemsSource="{Binding Selected.Output}"
@@ -297,7 +292,7 @@
                 <Panel IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Problems}}">
                     <TextBlock
                         Classes="empty"
-                        Text="{Binding Strings.NoProblems}"
+                        Text="No problems in this document."
                         IsVisible="{Binding !PageDocument.Document.Diagnostics.Count}"
                     />
                     <ListBox
@@ -330,11 +325,7 @@
                                         <Run Text="{Binding Source}" />
                                         <Run>
                                             <Run.Text>
-                                                <MultiBinding Converter="{x:Static loc:FormatConverter.Instance}">
-                                                    <Binding
-                                                        Path="CaretPosition"
-                                                        Source="{x:Static loc:Strings.Default}"
-                                                    />
+                                                <MultiBinding StringFormat="Ln {0}, Col {1}">
                                                     <Binding Path="Start.Line" />
                                                     <Binding Path="Start.Column" />
                                                 </MultiBinding>
@@ -351,7 +342,7 @@
                 <Panel IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Bridge}}">
                     <TextBlock
                         Classes="empty"
-                        Text="{Binding Strings.BridgeEmpty}"
+                        Text="Every call from a script to the app shows here."
                         IsVisible="{Binding !Selected.Bridge.Count}"
                     />
                     <ScrollViewer Name="BridgeScroll" Padding="10,2,10,8">
@@ -365,7 +356,7 @@
                                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                         />
                                         <Border Classes="tag">
-                                            <TextBlock Text="{Binding ScriptToApp, Source={x:Static loc:Strings.Default}}" />
+                                            <TextBlock Text="script → app" />
                                         </Border>
                                         <TextBlock
                                             Width="100"
@@ -395,39 +386,6 @@
             ShowLineNumbers="{Binding Settings.ShowLineNumbers}"
             FontSize="{Binding Settings.FontSize}"
             Padding="8,6,0,0"
-        >
-            <!-- Replaces the editor's own menu, which is in English, to follow the app's language; like the editor's own,
-                 it offers no Cut or Paste for a document the user can't edit. -->
-            <ce:CodeEditor.ContextFlyout>
-                <fa:FAMenuFlyout>
-                    <fa:FAMenuFlyoutItem
-                        Text="{Binding Cut, Source={x:Static loc:Strings.Default}}"
-                        IconSource="Cut"
-                        IsEnabled="{Binding !PageDocument.IsReadOnly}"
-                        InputGesture="{Binding Settings.Hotkeys.Cut.Gesture}"
-                        Click="OnCut"
-                    />
-                    <fa:FAMenuFlyoutItem
-                        Text="{Binding Copy, Source={x:Static loc:Strings.Default}}"
-                        IconSource="Copy"
-                        InputGesture="{Binding Settings.Hotkeys.Copy.Gesture}"
-                        Click="OnCopy"
-                    />
-                    <fa:FAMenuFlyoutItem
-                        Text="{Binding Paste, Source={x:Static loc:Strings.Default}}"
-                        IconSource="Paste"
-                        IsEnabled="{Binding !PageDocument.IsReadOnly}"
-                        InputGesture="{Binding Settings.Hotkeys.Paste.Gesture}"
-                        Click="OnPaste"
-                    />
-                    <fa:FAMenuFlyoutSeparator />
-                    <fa:FAMenuFlyoutItem
-                        Text="{Binding SelectAll, Source={x:Static loc:Strings.Default}}"
-                        InputGesture="{Binding Settings.Hotkeys.SelectAll.Gesture}"
-                        Click="OnSelectAll"
-                    />
-                </fa:FAMenuFlyout>
-            </ce:CodeEditor.ContextFlyout>
-        </ce:CodeEditor>
+        />
     </DockPanel>
 </UserControl>

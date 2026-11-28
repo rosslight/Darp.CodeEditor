@@ -3,7 +3,6 @@ using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
-using Sample.Localization;
 
 namespace Sample.Shell;
 
@@ -69,17 +68,16 @@ public sealed class AppServer : ObservableObject
         _executable = executable;
         Package = package;
         _state = state;
-        // Servers and strings last as long as the app, as these entries do.
+        // Servers last as long as the app, as these entries do.
         if (server is not null)
             server.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
-        Strings.Default.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
     }
 
     /// <summary>The language, such as JSON.</summary>
     public string Name { get; }
 
     /// <summary>The executable that the app looks for on PATH, or that the server ships with the app.</summary>
-    public string Executable => _executable ?? Strings.Default.BuiltIn;
+    public string Executable => _executable ?? "built in";
 
     /// <summary>The npm package with the executable; null for the C# script server.</summary>
     public string? Package { get; }
@@ -93,7 +91,18 @@ public sealed class AppServer : ObservableObject
     public string? InstallCommand => IsInstalled ? null : $"npm install -g {Package}";
 
     /// <summary>Where the server is in its life, in words: Ready before its first document, then Running.</summary>
-    public string StateText => _state is null ? Strings.Default.ServerNotInstalled : Strings.Default.Describe(_state());
+    public string StateText =>
+        _state?.Invoke() switch
+        {
+            null => "Not installed",
+            LanguageServerState.NotStarted => "Ready",
+            LanguageServerState.Starting => "Starting",
+            LanguageServerState.Running => "Running",
+            LanguageServerState.Restarting => "Restarting",
+            LanguageServerState.Failed => "Failed",
+            LanguageServerState.Stopped => "Stopped",
+            _ => "",
+        };
 
     /// <summary>The status bar's text: the language and the server's state.</summary>
     public string StatusText => $"{Name}: {StateText}";

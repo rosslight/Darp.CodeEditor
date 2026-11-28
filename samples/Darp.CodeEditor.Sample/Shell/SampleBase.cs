@@ -3,7 +3,6 @@ using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
-using Sample.Localization;
 
 namespace Sample.Shell;
 
@@ -14,8 +13,6 @@ namespace Sample.Shell;
 /// </summary>
 public abstract partial class SampleBase : ObservableObject, IDisposable
 {
-    private readonly Func<Strings, string> _title;
-    private readonly Func<Strings, string> _description;
     private readonly List<SampleDocument> _tabs = [];
 
     /// <param name="title">The sample's name in the pane.</param>
@@ -25,16 +22,10 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
     /// The file in <c>Samples/Summaries</c> that the last tab shows: how the sample uses the editor, in short C#.
     /// </param>
     /// <param name="panels">The tabs of the panel below the editor; none for no panel.</param>
-    protected SampleBase(
-        Func<Strings, string> title,
-        Func<Strings, string> description,
-        string codeFile,
-        string summary,
-        SamplePanels panels
-    )
+    protected SampleBase(string title, string description, string codeFile, string summary, SamplePanels panels)
     {
-        _title = title;
-        _description = description;
+        Title = title;
+        Description = description;
         Panels = panels;
         PanelTab = Enum.GetValues<SamplePanels>()
             .FirstOrDefault(panel => panel != SamplePanels.None && panels.HasFlag(panel));
@@ -50,17 +41,11 @@ public abstract partial class SampleBase : ObservableObject, IDisposable
         };
         _tabs.Add(code);
         Current = code;
-        // Samples and strings last as long as the app.
-        Strings.Default.PropertyChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(Title));
-            OnPropertyChanged(nameof(Description));
-        };
     }
 
-    public string Title => _title(Strings.Default);
+    public string Title { get; }
 
-    public string Description => _description(Strings.Default);
+    public string Description { get; }
 
     /// <summary>The sample's documents, and last how the app uses the editor for them.</summary>
     public IReadOnlyList<SampleDocument> Tabs => _tabs;

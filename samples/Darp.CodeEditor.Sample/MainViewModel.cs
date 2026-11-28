@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Sample.Localization;
 using Sample.Samples;
 using Sample.Settings;
 using Sample.Shell;
@@ -9,7 +8,7 @@ using Sample.Shell;
 namespace Sample;
 
 /// <summary>
-/// What the main window shows: the samples, in three groups, and one of them or the settings, in the app's language.
+/// What the main window shows: the samples, in three groups, and one of them or the settings.
 /// It owns the samples, and disposes them when the app exits.
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
@@ -22,35 +21,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Servers = servers;
         Settings = settings;
         SampleGroup editing = new(
-            strings => strings.GroupEditing,
+            "Editing",
             [new FilesSample(servers.Json), new LanguagesSample(), new ReadOnlyViewerSample()]
         );
         SampleGroup languageServers = new(
-            strings => strings.GroupLanguageServers,
+            "Language servers",
             [new SchemasSample(servers.Yaml, servers.Json), new PythonSample(servers.Python)]
         );
         SampleGroup scripts = new(
-            strings => strings.GroupScripts,
+            "C# scripts",
             [
                 new ScriptSample(
-                    strings => strings.SampleTypedGlobals,
-                    strings => strings.SampleTypedGlobalsDescription,
+                    "Typed globals",
+                    "The app's script API, Entries and Report, without a using.",
                     "TypedGlobals.cs.txt",
                     SamplePanels.Problems,
                     servers,
                     "Report.csx"
                 ),
                 new ScriptSample(
-                    strings => strings.SampleTalkToApp,
-                    strings => strings.SampleTalkToAppDescription,
+                    "Talk to the app",
+                    "A script asks the app a question and reports its progress.",
                     "TalkToTheApp.cs.txt",
                     SamplePanels.Bridge,
                     servers,
                     "Greet.csx"
                 ),
                 new ScriptSample(
-                    strings => strings.SampleFailures,
-                    strings => strings.SampleFailuresDescription,
+                    "Failures",
+                    "One script throws; one ignores Stop, so only a forced stop ends it.",
                     "Failures.cs.txt",
                     SamplePanels.None,
                     servers,
@@ -78,8 +77,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public LanguageServers Servers { get; }
 
     public AppSettings Settings { get; }
-
-    public Strings Strings => Strings.Default;
 
     /// <summary>The samples, in groups.</summary>
     public IReadOnlyList<SampleGroup> Groups { get; }

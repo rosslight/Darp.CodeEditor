@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using Avalonia.Threading;
 using Darp.CodeEditor;
-using Sample.Localization;
 using Sample.Shell;
 
 namespace Sample.Samples;
@@ -32,8 +31,8 @@ public sealed partial class FilesSample : SampleBase
 
     public FilesSample(AppServer json)
         : base(
-            strings => strings.SampleFiles,
-            strings => strings.SampleFilesDescription,
+            "Files",
+            "A document saved to a file: unsaved changes, saving, and reloading when another program changes the file.",
             "FilesSample.cs",
             "Files.cs.txt",
             SamplePanels.None
@@ -73,17 +72,17 @@ public sealed partial class FilesSample : SampleBase
         };
     }
 
-    public override string? CommandsCaption => Strings.Default.AsAnotherProgram;
+    public override string? CommandsCaption => "As another program would:";
 
     /// <summary>What another program might do to the file, to try what the app does then.</summary>
     public override IReadOnlyList<SampleCommand> Commands =>
         File.Exists(_path)
             ?
             [
-                new(Strings.Default.FormatChangeOnDisk(FileName), ChangeFontSizeOnDisk),
-                new(Strings.Default.FormatDeleteOnDisk(FileName), () => File.Delete(_path)),
+                new($"Change {FileName} on disk", ChangeFontSizeOnDisk),
+                new($"Delete {FileName} on disk", () => File.Delete(_path)),
             ]
-            : [new(Strings.Default.FormatCreateOnDisk(FileName), () => File.WriteAllText(_path, _diskText))];
+            : [new($"Create {FileName} on disk again", () => File.WriteAllText(_path, _diskText))];
 
     /// <summary>
     /// Writes the text as it is now, then makes it the unmodified point. Typing during the write keeps the document
@@ -122,7 +121,7 @@ public sealed partial class FilesSample : SampleBase
         if (!File.Exists(_path))
         {
             _settings.IsDeletedOnDisk = true;
-            Bar = new SampleBar(Strings.Default.FormatFileDeleted(FileName), []);
+            Bar = new SampleBar($"{FileName} was deleted on disk. Save to create it again.", []);
             return;
         }
         string text;
@@ -152,14 +151,14 @@ public sealed partial class FilesSample : SampleBase
         {
             // The user decides which text wins.
             Bar = new SampleBar(
-                Strings.Default.FormatFileChanged(FileName),
-                [new(Strings.Default.Reload, () => Reload(_diskText)), new(Strings.Default.KeepMine, () => Bar = null)]
+                $"{FileName} changed on disk, and you have unsaved changes.",
+                [new("Reload", () => Reload(_diskText)), new("Keep mine", () => Bar = null)]
             );
         }
         else
         {
             Reload(text);
-            Notify(Strings.Default.FormatReloaded(FileName));
+            Notify($"Reloaded: another program changed {FileName}");
         }
     }
 

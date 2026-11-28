@@ -4,7 +4,6 @@
     xmlns:windowing="using:FluentAvalonia.UI.Windowing"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
     xmlns:local="using:Sample"
-    xmlns:loc="using:Sample.Localization"
     xmlns:settings="using:Sample.Settings"
     xmlns:shell="using:Sample.Shell"
     x:Class="Sample.MainWindow"
@@ -248,15 +247,13 @@
             <StackPanel Orientation="Horizontal" Spacing="2">
                 <!-- Shows or hides the pane, in narrow windows. -->
                 <Button Name="PaneButton" Classes="command" IsVisible="False" Click="OnPaneButtonClick">
-                    <ToolTip.Tip>
-                        <TextBlock Text="{Binding Strings.Samples}" />
-                    </ToolTip.Tip>
+                    <ToolTip.Tip>Samples</ToolTip.Tip>
                     <fa:FASymbolIcon Symbol="GlobalNavigationButton" />
                 </Button>
                 <Button
                     Name="UndoButton"
                     Classes="command wide"
-                    ToolTip.Tip="{Binding Strings.Undo}"
+                    ToolTip.Tip="Undo"
                     IsEnabled="{Binding ShownDocument?.Document.CanUndo, TargetNullValue=False}"
                     Click="OnUndo"
                 >
@@ -264,7 +261,7 @@
                 </Button>
                 <Button
                     Classes="command wide"
-                    ToolTip.Tip="{Binding Strings.Redo}"
+                    ToolTip.Tip="Redo"
                     IsEnabled="{Binding ShownDocument?.Document.CanRedo, TargetNullValue=False}"
                     Click="OnRedo"
                 >
@@ -272,7 +269,7 @@
                 </Button>
                 <Button
                     Classes="command wide"
-                    ToolTip.Tip="{Binding Strings.Find}"
+                    ToolTip.Tip="Find"
                     IsEnabled="{Binding ShownDocument, Converter={x:Static ObjectConverters.IsNotNull}}"
                     Click="OnFind"
                 >
@@ -280,12 +277,12 @@
                 </Button>
                 <!-- Only documents with a file save. The panel hides it then, so that narrow windows still can. -->
                 <Panel IsVisible="{Binding ShownDocument?.File, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <Button Classes="command wide" ToolTip.Tip="{Binding Strings.Save}" Click="OnSave">
+                    <Button Classes="command wide" ToolTip.Tip="Save" Click="OnSave">
                         <fa:FASymbolIcon Symbol="Save" />
                     </Button>
                 </Panel>
                 <Rectangle Classes="divider wide" />
-                <Button Classes="command wide" ToolTip.Tip="{Binding Strings.View}" Click="OnView">
+                <Button Classes="command wide" ToolTip.Tip="View" Click="OnView">
                     <FlyoutBase.AttachedFlyout>
                         <!-- Word wrap, line numbers and the font size, from the code when it opens. -->
                         <fa:FAMenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnViewMenuOpening" />
@@ -306,11 +303,7 @@
               the commands and the run button, and shortened with "…" where that space runs out.
             -->
             <Panel Grid.Column="1" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False">
-                <TextBlock
-                    HorizontalAlignment="Center"
-                    Text="{Binding Strings.Settings}"
-                    IsVisible="{Binding ShowsSettings}"
-                />
+                <TextBlock HorizontalAlignment="Center" Text="Settings" IsVisible="{Binding ShowsSettings}" />
                 <!-- The line break between the runs is the space between them. -->
                 <TextBlock
                     HorizontalAlignment="Center"
@@ -318,14 +311,10 @@
                     IsVisible="{Binding ShownDocument, Converter={x:Static ObjectConverters.IsNotNull}}"
                 >
                     <Run Text="{Binding ShownDocument?.Name}" />
-                    <Run Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                        <Run.Text>
-                            <MultiBinding Converter="{x:Static local:MainWindow.StateText}">
-                                <Binding Path="ShownDocument?.State" />
-                                <Binding Path="Strings.Culture" />
-                            </MultiBinding>
-                        </Run.Text>
-                    </Run>
+                    <Run
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        Text="{Binding ShownDocument?.StateText, StringFormat='· {0}'}"
+                    />
                 </TextBlock>
             </Panel>
 
@@ -339,14 +328,7 @@
                 Click="OnRun"
             >
                 <ToolTip.Tip>
-                    <TextBlock>
-                        <TextBlock.Text>
-                            <MultiBinding Converter="{x:Static local:MainWindow.RunTip}">
-                                <Binding Path="ShownDocument?.RunState" />
-                                <Binding Path="Strings.Culture" />
-                            </MultiBinding>
-                        </TextBlock.Text>
-                    </TextBlock>
+                    <TextBlock Text="{Binding ShownDocument?.RunState, Converter={x:Static local:MainWindow.RunTip}}" />
                 </ToolTip.Tip>
                 <Border Name="RunFill">
                     <Panel>
@@ -378,7 +360,7 @@
                     >
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <fa:FASymbolIcon Symbol="Settings" FontSize="14" />
-                            <TextBlock Text="{Binding Strings.Settings}" VerticalAlignment="Center" />
+                            <TextBlock Text="Settings" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </Border>
@@ -460,7 +442,7 @@
             <Panel IsVisible="{Binding ShownDocument, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <TextBlock
                     Classes="plain"
-                    Text="{Binding Strings.NoFile}"
+                    Text="No file"
                     IsVisible="{Binding ShownDocument?.File, Converter={x:Static ObjectConverters.IsNull}}"
                 />
                 <TextBlock
@@ -479,10 +461,7 @@
                 <Button.Flyout>
                     <Flyout Placement="TopEdgeAlignedRight" Opened="OnGoToLineOpened">
                         <StackPanel Width="220" Spacing="8">
-                            <TextBlock
-                                Text="{Binding Strings.GoToLine}"
-                                Theme="{StaticResource BodyStrongTextBlockStyle}"
-                            />
+                            <TextBlock Text="Go to line" Theme="{StaticResource BodyStrongTextBlockStyle}" />
                             <fa:FANumberBox
                                 Name="LineNumber"
                                 HorizontalAlignment="Stretch"
@@ -494,8 +473,7 @@
                 </Button.Flyout>
                 <TextBlock>
                     <TextBlock.Text>
-                        <MultiBinding Converter="{x:Static loc:FormatConverter.Instance}">
-                            <Binding Path="Strings.CaretPosition" />
+                        <MultiBinding StringFormat="Ln {0}, Col {1}">
                             <Binding Path="#Page.CaretPosition.Line" />
                             <Binding Path="#Page.CaretPosition.Column" />
                         </MultiBinding>
@@ -511,14 +489,7 @@
                     <!-- The choices, from the code when it opens. -->
                     <fa:FAMenuFlyout Placement="TopEdgeAlignedRight" Opening="OnIndentationMenuOpening" />
                 </DropDownButton.Flyout>
-                <TextBlock>
-                    <TextBlock.Text>
-                        <MultiBinding Converter="{x:Static local:MainWindow.IndentationText}">
-                            <Binding Path="ShownDocument?.Document.Indentation" />
-                            <Binding Path="Strings.Culture" />
-                        </MultiBinding>
-                    </TextBlock.Text>
-                </TextBlock>
+                <TextBlock Text="{Binding ShownDocument?.Document.Indentation, Converter={x:Static local:MainWindow.IndentationText}}" />
             </DropDownButton>
 
             <TextBlock Grid.Column="3" Classes="plain" Text="{Binding ShownDocument?.LanguageName}" />
@@ -535,7 +506,7 @@
                         IsVisible="{Binding ShownDocument?.Server, Converter={x:Static ObjectConverters.IsNotNull}}"
                     />
                     <TextBlock
-                        Text="{Binding Strings.NoServer}"
+                        Text="No language server"
                         IsVisible="{Binding ShownDocument?.Server, Converter={x:Static ObjectConverters.IsNull}}"
                     />
                 </Panel>

@@ -16,15 +16,19 @@ namespace Sample.Samples;
 public sealed class SchemasSample : SampleBase
 {
     /// <summary>The file of the schema, next to the app.</summary>
-    private static readonly string s_schemaPath = Path.Combine(AppContext.BaseDirectory, "Schemas", "Pipeline.schema.json");
+    private static readonly string s_schemaPath = Path.Combine(
+        AppContext.BaseDirectory,
+        "Schemas",
+        "Pipeline.schema.json"
+    );
 
     private readonly AppServer _yaml;
     private readonly SampleDocument _schema;
 
     public SchemasSample(AppServer yaml, AppServer json)
         : base(
-            strings => strings.SampleSchemas,
-            strings => strings.SampleSchemasDescription,
+            "Schemas",
+            "The YAML server checks Pipeline.yaml against the JSON schema next to it.",
             "SchemasSample.cs",
             "Schemas.cs.txt",
             SamplePanels.Problems

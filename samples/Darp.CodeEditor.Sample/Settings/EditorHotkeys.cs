@@ -1,7 +1,6 @@
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Darp.CodeEditor;
-using Sample.Localization;
 
 namespace Sample.Settings;
 
@@ -13,49 +12,41 @@ public sealed partial class EditorHotkeys : ObservableObject
 {
     public EditorHotkeys() =>
         Commands = [
-            new(CodeEditorCommands.Undo, strings => strings.Undo),
-            new(CodeEditorCommands.Redo, strings => strings.Redo),
-            Cut,
-            Copy,
-            Paste,
-            SelectAll,
-            new(CodeEditorCommands.Find, strings => strings.Find),
-            new(CodeEditorCommands.Replace, strings => strings.Replace),
-            new(CodeEditorCommands.FindNext, strings => strings.CommandFindNext),
-            new(CodeEditorCommands.FindPrevious, strings => strings.CommandFindPrevious),
-            new(CodeEditorCommands.CommentLine, strings => strings.CommandCommentLine),
-            new(CodeEditorCommands.MoveLinesUp, strings => strings.CommandMoveLinesUp),
-            new(CodeEditorCommands.MoveLinesDown, strings => strings.CommandMoveLinesDown),
-            new(CodeEditorCommands.CopyLinesUp, strings => strings.CommandCopyLinesUp),
-            new(CodeEditorCommands.CopyLinesDown, strings => strings.CommandCopyLinesDown),
-            new(CodeEditorCommands.DeleteLines, strings => strings.CommandDeleteLines),
-            new(CodeEditorCommands.InsertLineAfter, strings => strings.CommandInsertLineAfter),
-            new(CodeEditorCommands.InsertLineBefore, strings => strings.CommandInsertLineBefore),
-            new(CodeEditorCommands.IndentLines, strings => strings.CommandIndentLines),
-            new(CodeEditorCommands.OutdentLines, strings => strings.CommandOutdentLines),
-            new(CodeEditorCommands.ExpandLineSelection, strings => strings.CommandExpandLineSelection),
-            new(CodeEditorCommands.TriggerSuggest, strings => strings.CommandTriggerSuggest),
-            new(CodeEditorCommands.ToggleSuggestionDetails, strings => strings.CommandToggleSuggestionDetails),
-            new(CodeEditorCommands.AcceptSelectedSuggestion, strings => strings.CommandAcceptSuggestion),
-            new(CodeEditorCommands.AcceptAlternativeSelectedSuggestion, strings => strings.CommandAcceptAlternative),
-            new(CodeEditorCommands.TriggerParameterHints, strings => strings.CommandTriggerParameterHints),
-            new(CodeEditorCommands.ShowPrevParameterHint, strings => strings.CommandPreviousSignature),
-            new(CodeEditorCommands.ShowNextParameterHint, strings => strings.CommandNextSignature),
-            new(CodeEditorCommands.ShowHover, strings => strings.CommandShowHover),
-            new(CodeEditorCommands.NextMarker, strings => strings.CommandNextProblem),
-            new(CodeEditorCommands.PreviousMarker, strings => strings.CommandPreviousProblem),
+            new(CodeEditorCommands.Undo, "Undo"),
+            new(CodeEditorCommands.Redo, "Redo"),
+            new(CodeEditorCommands.Cut, "Cut"),
+            new(CodeEditorCommands.Copy, "Copy"),
+            new(CodeEditorCommands.Paste, "Paste"),
+            new(CodeEditorCommands.SelectAll, "Select All"),
+            new(CodeEditorCommands.Find, "Find"),
+            new(CodeEditorCommands.Replace, "Replace"),
+            new(CodeEditorCommands.FindNext, "Find next"),
+            new(CodeEditorCommands.FindPrevious, "Find previous"),
+            new(CodeEditorCommands.CommentLine, "Toggle comment"),
+            new(CodeEditorCommands.MoveLinesUp, "Move lines up"),
+            new(CodeEditorCommands.MoveLinesDown, "Move lines down"),
+            new(CodeEditorCommands.CopyLinesUp, "Copy lines up"),
+            new(CodeEditorCommands.CopyLinesDown, "Copy lines down"),
+            new(CodeEditorCommands.DeleteLines, "Delete lines"),
+            new(CodeEditorCommands.InsertLineAfter, "Insert line below"),
+            new(CodeEditorCommands.InsertLineBefore, "Insert line above"),
+            new(CodeEditorCommands.IndentLines, "Indent lines"),
+            new(CodeEditorCommands.OutdentLines, "Outdent lines"),
+            new(CodeEditorCommands.ExpandLineSelection, "Select line"),
+            new(CodeEditorCommands.TriggerSuggest, "Show suggestions"),
+            new(CodeEditorCommands.ToggleSuggestionDetails, "Toggle suggestion details"),
+            new(CodeEditorCommands.AcceptSelectedSuggestion, "Accept suggestion (insert)"),
+            new(CodeEditorCommands.AcceptAlternativeSelectedSuggestion, "Accept suggestion (replace)"),
+            new(CodeEditorCommands.TriggerParameterHints, "Show parameter hints"),
+            new(CodeEditorCommands.ShowPrevParameterHint, "Previous signature"),
+            new(CodeEditorCommands.ShowNextParameterHint, "Next signature"),
+            new(CodeEditorCommands.ShowHover, "Show hover"),
+            new(CodeEditorCommands.NextMarker, "Next problem"),
+            new(CodeEditorCommands.PreviousMarker, "Previous problem"),
         ];
 
     /// <summary>Every command, in the order the settings page lists them.</summary>
     public IReadOnlyList<CommandHotkey> Commands { get; }
-
-    public CommandHotkey Cut { get; } = new(CodeEditorCommands.Cut, strings => strings.Cut);
-
-    public CommandHotkey Copy { get; } = new(CodeEditorCommands.Copy, strings => strings.Copy);
-
-    public CommandHotkey Paste { get; } = new(CodeEditorCommands.Paste, strings => strings.Paste);
-
-    public CommandHotkey SelectAll { get; } = new(CodeEditorCommands.SelectAll, strings => strings.SelectAll);
 
     /// <summary>The command waiting for its new key; null for none.</summary>
     [ObservableProperty]
@@ -120,34 +111,28 @@ public sealed partial class EditorHotkeys : ObservableObject
 public sealed partial class CommandHotkey : ObservableObject
 {
     private readonly string _id;
-    private readonly Func<Strings, string> _name;
     private KeyBinding[] _bindings = [];
 
-    public CommandHotkey(string id, Func<Strings, string> name)
+    public CommandHotkey(string id, string name)
     {
         _id = id;
-        _name = name;
-        // Commands last as long as the app, as the strings do.
-        Strings.Default.PropertyChanged += (_, _) => OnPropertyChanged(string.Empty);
+        Name = name;
     }
 
-    public string Name => _name(Strings.Default);
+    public string Name { get; }
 
     /// <summary>Whether the next key pressed becomes the command's.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(KeyText))]
     public partial bool IsRecording { get; set; }
 
-    /// <summary>The command's first key, for a menu; null without one.</summary>
-    public KeyGesture? Gesture => _bindings.FirstOrDefault(binding => binding.Gesture is not null)?.Gesture;
-
-    public bool HasKey => Gesture is not null;
+    public bool HasKey => _bindings.Any(binding => binding.Gesture is not null);
 
     public bool IsChanged => !_bindings.Select(binding => binding.Gesture).SequenceEqual(Defaults);
 
     /// <summary>The command's keys in words, or what it waits for. Ctrl+/ and the number pad's read as one.</summary>
     public string KeyText =>
-        IsRecording ? Strings.Default.PressKey
+        IsRecording ? "Press a key…"
         : HasKey
             ? string.Join(
                 ", ",
@@ -156,7 +141,7 @@ public sealed partial class CommandHotkey : ObservableObject
                     .Select(binding => Describe(binding.Gesture))
                     .Distinct()
             )
-        : Strings.Default.NoKey;
+        : "No key";
 
     internal KeyGesture[] Defaults { get; private set; } = [];
 

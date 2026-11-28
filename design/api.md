@@ -1416,7 +1416,7 @@ Still open:
   on a blank line going to the expected level, re-indenting moved lines, and a typed closing bracket lining up with its
   opener without a decrease pattern;
 - the editor's own text, before v1: its context menu and its search bar are in English only, also in an app that
-  shows another language, such as the sample app in German. How apps get them in their language is not decided yet.
+  shows another language. How apps get them in their language is not decided yet.
 
 ## 10. Open questions
 

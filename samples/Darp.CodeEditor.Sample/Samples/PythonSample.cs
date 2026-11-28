@@ -19,8 +19,8 @@ public sealed class PythonSample : SampleBase
 
     public PythonSample(AppServer pyright)
         : base(
-            strings => strings.SamplePython,
-            strings => strings.SamplePythonDescription,
+            "Python",
+            "Python as a language of the app's own, served by Pyright.",
             "PythonSample.cs",
             "Python.cs.txt",
             SamplePanels.Problems

@@ -11,8 +11,8 @@ public sealed class ReadOnlyViewerSample : SampleBase
 {
     public ReadOnlyViewerSample()
         : base(
-            strings => strings.SampleReadOnlyViewer,
-            strings => strings.SampleReadOnlyViewerDescription,
+            "Read-only viewer",
+            "JSON that the app produced: colored and searchable, not editable.",
             "ReadOnlyViewerSample.cs",
             "ReadOnlyViewer.cs.txt",
             SamplePanels.None

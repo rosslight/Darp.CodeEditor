@@ -5,7 +5,6 @@ using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
 using Darp.CodeEditor.CSharpScript.Runner;
 using FluentAvalonia.UI.Controls;
-using Sample.Localization;
 using Sample.ScriptApi;
 using Sample.Shell;
 using StreamJsonRpc;
@@ -52,8 +51,8 @@ public sealed class ScriptSample : SampleBase
     /// <param name="servers">The C# script server, which creates and compiles the scripts.</param>
     /// <param name="scripts">The file names of the sample's scripts, in <c>Samples/Texts</c>.</param>
     public ScriptSample(
-        Func<Strings, string> title,
-        Func<Strings, string> description,
+        string title,
+        string description,
         string summary,
         SamplePanels panels,
         LanguageServers servers,
@@ -81,7 +80,7 @@ public sealed class ScriptSample : SampleBase
         _stops[tab] = stop;
         SetRunState(tab, RunState.Running);
         PanelTab = SamplePanels.Output;
-        Write(tab, Strings.Default.RunStarted, OutputKind.Info);
+        Write(tab, "started", OutputKind.Info);
         long started = Stopwatch.GetTimestamp();
         ReportScriptSession? session = null;
         try
@@ -92,7 +91,7 @@ public sealed class ScriptSample : SampleBase
             {
                 foreach (Diagnostic error in compilation.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
                     Write(tab, error.Message, OutputKind.Error, LinkTo(tab, error.Snapshot, error.Range));
-                Write(tab, Strings.Default.RunNotCompiled, OutputKind.Error);
+                Write(tab, "not run: the script has errors", OutputKind.Error);
                 return;
             }
             session = await SessionAsync().WaitAsync(stop.Token);
@@ -100,11 +99,11 @@ public sealed class ScriptSample : SampleBase
             // Stop cancels the script's token, and the run ends once the script returns. The app kills no script that
             // ignores its token: a force stop is the user's choice.
             await run.RunToEndAsync(stop.Token);
-            Write(tab, Strings.Default.FormatRunCompleted(Seconds(started)), OutputKind.Info);
+            Write(tab, $"completed in {Seconds(started):0.0} s", OutputKind.Info);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            Write(tab, Strings.Default.FormatRunStopped(Seconds(started)), OutputKind.Info);
+            Write(tab, $"stopped after {Seconds(started):0.0} s", OutputKind.Info);
         }
         catch (CSharpScriptException failure)
         {
@@ -113,7 +112,7 @@ public sealed class ScriptSample : SampleBase
                 ? LinkTo(tab, text, LineAt(text, position.Line))
                 : null;
             Write(tab, $"{failure.ScriptExceptionType}: {failure.Message}", OutputKind.Error, link);
-            Write(tab, Strings.Default.FormatRunFailed(Seconds(started)), OutputKind.Error);
+            Write(tab, $"failed after {Seconds(started):0.0} s", OutputKind.Error);
         }
         catch (ConnectionLostException) when (session is not null)
         {
@@ -122,8 +121,8 @@ public sealed class ScriptSample : SampleBase
             Write(
                 tab,
                 exit.Reason == CSharpScriptSessionExitReason.Killed
-                    ? Strings.Default.RunKilled
-                    : Strings.Default.FormatRunLost(exit.ExitCode),
+                    ? "killed with its session"
+                    : $"ended with its session, which exited with code {exit.ExitCode}",
                 OutputKind.Error
             );
         }
@@ -145,7 +144,7 @@ public sealed class ScriptSample : SampleBase
         if (tab.RunState != RunState.Running)
             return;
         SetRunState(tab, RunState.Stopping);
-        Write(tab, Strings.Default.StopRequested, OutputKind.Info);
+        Write(tab, "Stop: the script's stop token is cancelled.", OutputKind.Info);
         _stops[tab].Cancel();
     }
 
@@ -157,7 +156,11 @@ public sealed class ScriptSample : SampleBase
     {
         if (_session is not { IsCompletedSuccessfully: true } started)
             return;
-        Write(null, Strings.Default.ForceStopping, OutputKind.Error);
+        Write(
+            null,
+            "Forced stop: the session is killed, with every run in it. The next run starts a new one.",
+            OutputKind.Error
+        );
         await started.Result.KillAsync();
     }
 
@@ -203,11 +206,7 @@ public sealed class ScriptSample : SampleBase
                     ),
             }
         );
-        Write(
-            null,
-            Strings.Default.FormatSessionStarted(Stopwatch.GetElapsedTime(started).TotalMilliseconds),
-            OutputKind.Info
-        );
+        Write(null, $"Session started in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms.", OutputKind.Info);
         return session;
     }
 
@@ -233,7 +232,7 @@ public sealed class ScriptSample : SampleBase
     }
 
     private static SourceLink LinkTo(SampleDocument tab, TextSnapshot text, TextRange range) =>
-        new(Strings.Default.FormatAtLine(tab.Name, text.GetPosition(range.Start).Line), tab, text, range);
+        new($"{tab.Name}, line {text.GetPosition(range.Start).Line}", tab, text, range);
 
     /// <summary>The whole of line <paramref name="line"/> in <paramref name="text"/>.</summary>
     private static TextRange LineAt(TextSnapshot text, int line) =>
@@ -261,8 +260,8 @@ public sealed class ScriptSample : SampleBase
         public Task<string?> AskAsync(string question, CancellationToken cancellationToken) =>
             Dispatcher.UIThread.InvokeAsync(async () =>
             {
-                BridgeCall call = _sample.Log(Strings.Default.BridgeCall, $"AskAsync(\"{question}\")");
-                call.Answer = Strings.Default.BridgeWaiting;
+                BridgeCall call = _sample.Log("call", $"AskAsync(\"{question}\")");
+                call.Answer = "waiting for the user";
                 try
                 {
                     string? answer = await AskUserAsync(question, cancellationToken);
@@ -271,7 +270,7 @@ public sealed class ScriptSample : SampleBase
                 }
                 catch (OperationCanceledException)
                 {
-                    call.Answer = Strings.Default.BridgeCancelled;
+                    call.Answer = "cancelled: the run stopped";
                     throw;
                 }
             });
@@ -281,21 +280,21 @@ public sealed class ScriptSample : SampleBase
             Dispatcher
                 .UIThread.InvokeAsync(() =>
                 {
-                    _sample.Log(Strings.Default.BridgeNotification, $"NotifyAsync(\"{message}\")");
-                    _sample.Write(null, Strings.Default.FormatNotified(message), OutputKind.Info);
+                    _sample.Log("notification", $"NotifyAsync(\"{message}\")");
+                    _sample.Write(null, $"Notification: {message}", OutputKind.Info);
                 })
                 .GetTask();
 
         /// <summary>A small dialog with the question and a text box: OK answers the text, Cancel null.</summary>
         private static async Task<string?> AskUserAsync(string question, CancellationToken cancellationToken)
         {
-            var answer = new TextBox { PlaceholderText = Strings.Default.YourAnswer };
+            var answer = new TextBox { PlaceholderText = "Your answer" };
             var dialog = new FAContentDialog
             {
                 Title = question,
                 Content = answer,
-                PrimaryButtonText = Strings.Default.Ok,
-                CloseButtonText = Strings.Default.Cancel,
+                PrimaryButtonText = "OK",
+                CloseButtonText = "Cancel",
                 DefaultButton = FAContentDialogButton.Primary,
             };
             dialog.Opened += (_, _) => answer.Focus();
