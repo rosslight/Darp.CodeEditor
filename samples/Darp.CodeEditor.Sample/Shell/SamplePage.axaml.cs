@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Darp.CodeEditor;
+using Sample.Settings;
 
 namespace Sample.Shell;
 
@@ -81,9 +82,12 @@ public sealed partial class SamplePage : UserControl
         if (_viewModel is not null)
             _viewModel.PropertyChanged -= OnViewModelChanged;
         _viewModel = DataContext as MainViewModel;
-        _viewModel?.Settings.Hotkeys.Use(Editor.KeyBindings);
         if (_viewModel is not null)
+        {
+            // The settings page lists the keys of this editor, the app's only one.
+            _viewModel.EditorKeys = EditorKey.List(Editor.KeyBindings);
             _viewModel.PropertyChanged += OnViewModelChanged;
+        }
         Follow(_viewModel?.Selected);
         Show(_viewModel?.PageDocument);
     }

@@ -4,8 +4,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Sample.Settings;
 
 /// <summary>
-/// The user's choices: the theme and the editor's keys on the settings page, and the view's options in the title bar.
-/// They last as long as the app runs.
+/// The user's choices: the theme on the settings page, and the view's options in the title bar. They last as long as
+/// the app runs.
 /// </summary>
 public sealed partial class AppSettings : ObservableObject
 {
@@ -17,9 +17,6 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>The theme variant of the whole app. Editors follow it with Light+ or Dark+.</summary>
     [ObservableProperty]
     public partial ThemeChoice AppTheme { get; set; }
-
-    /// <summary>The keys of the editor's commands.</summary>
-    public EditorHotkeys Hotkeys { get; } = new();
 
     [ObservableProperty]
     public partial bool WordWrap { get; set; }

@@ -343,23 +343,10 @@ public sealed partial class MainWindow : FAAppWindow
         indentation.UseTabs ? $"Tab size: {indentation.Size}" : $"Spaces: {indentation.Size}";
 
     private void AddShortcut(string gesture, Action action) =>
-        KeyBindings.Add(
-            new KeyBinding
-            {
-                Gesture = KeyGesture.Parse(gesture),
-                Command = new RelayCommand(action, IsNotRecordingKey),
-            }
-        );
+        KeyBindings.Add(new KeyBinding { Gesture = KeyGesture.Parse(gesture), Command = new RelayCommand(action) });
 
     private void AddShortcut(string gesture, Func<Task> action) =>
         KeyBindings.Add(
-            new KeyBinding
-            {
-                Gesture = KeyGesture.Parse(gesture),
-                Command = new AsyncRelayCommand(action, IsNotRecordingKey),
-            }
+            new KeyBinding { Gesture = KeyGesture.Parse(gesture), Command = new AsyncRelayCommand(action) }
         );
-
-    /// <summary>Key bindings run before key events, so a key being recorded on the settings page must pass them.</summary>
-    private bool IsNotRecordingKey() => Settings?.Hotkeys.Recording is null;
 }

@@ -31,7 +31,7 @@ The shell, in `Shell/` and the window, shows what every sample shares:
 | `Shell/LanguageServers.cs` | `LanguageServer` and its `LanguageServerOptions`: VS Code's JSON server, the YAML server and Pyright, found on `PATH`, with `StandardError` into the app's log; the C# script server; each server's `State` for the status bar and the settings |
 | `Shell/SamplePage.axaml.cs` | one editor for every tab, with `SaveViewState` and `RestoreViewState`; the Problems panel from `Diagnostics`, selected with `MapToCurrent`; `Undo` and `Redo`; `OpenSearch`; go to line with `GetOffset`, `Selection` and `ScrollTo`; `Replace` at the selection; `CaretPosition` for the status bar |
 | `MainWindow.axaml.cs` | the title bar, with `CanUndo` and `CanRedo`, Save for documents with a file, and the run button: Run, Stop, and a forced stop while stopping; the status bar, with the document's `Indentation` and its server's state |
-| `Settings/EditorHotkeys.cs`, `Settings/SettingsView.axaml` | the editor's `KeyBindings`: a command's key by its `CommandParameter`, changed by setting `Gesture`, on the settings page |
+| `Settings/EditorKeys.cs`, `Settings/SettingsView.axaml` | the editor's `KeyBindings`, each naming its command in `CommandParameter`, listed with their keys on the settings page; the Languages sample's last tab shows how an app changes a key by setting a binding's `Gesture` |
 | `Shell/SamplePage.axaml`, `Settings/` | `WordWrap`, `ShowLineNumbers` and `FontSize`, from the title bar's View menu; the app's theme variant, which editors follow |
 
 The Files sample keeps its `settings.json` in the app's folder of the local application data, such as

@@ -16,12 +16,6 @@
         <Style Selector="TextBlock.section.first">
             <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
-        <Style Selector="Button.key-action">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="6" />
-            <Setter Property="Margin" Value="4,0,0,0" />
-        </Style>
         <Style Selector="fa|FASettingsExpander ComboBox">
             <Setter Property="MinWidth" Value="200" />
         </Style>
@@ -109,45 +103,22 @@
                 </fa:FASettingsExpander>
 
                 <TextBlock Classes="section" Text="Keyboard shortcuts" />
+                <!-- The editor's own keys. The Languages sample's code shows how an app changes one. -->
                 <fa:FASettingsExpander
                     IconSource="Keyboard"
                     Header="Editor commands"
-                    Description="Click a key, then press the new one. A key already in use moves to the new command."
-                    ItemsSource="{Binding Settings.Hotkeys.Commands}"
+                    Description="The keys of the editor's KeyBindings"
+                    ItemsSource="{Binding EditorKeys}"
                 >
-                    <fa:FASettingsExpander.Footer>
-                        <Button Content="Reset all" Click="OnResetAllKeys" />
-                    </fa:FASettingsExpander.Footer>
                     <fa:FASettingsExpander.ItemTemplate>
-                        <DataTemplate x:DataType="settings:CommandHotkey">
-                            <Grid ColumnDefinitions="*,Auto,36,36">
-                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                <Button
+                        <DataTemplate x:DataType="settings:EditorKey">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="{Binding Command}" />
+                                <TextBlock
                                     Grid.Column="1"
-                                    MinWidth="220"
-                                    Content="{Binding KeyText}"
-                                    Classes.accent="{Binding IsRecording}"
-                                    Click="OnRecordKey"
-                                    LostFocus="OnRecordKeyLostFocus"
+                                    Text="{Binding Keys}"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 />
-                                <Button
-                                    Grid.Column="2"
-                                    Classes="key-action"
-                                    IsVisible="{Binding HasKey}"
-                                    ToolTip.Tip="Remove key"
-                                    Click="OnRemoveKey"
-                                >
-                                    <fa:FASymbolIcon Symbol="Dismiss" />
-                                </Button>
-                                <Button
-                                    Grid.Column="3"
-                                    Classes="key-action"
-                                    IsVisible="{Binding IsChanged}"
-                                    ToolTip.Tip="Reset to default"
-                                    Click="OnResetKey"
-                                >
-                                    <fa:FASymbolIcon Symbol="Refresh" />
-                                </Button>
                             </Grid>
                         </DataTemplate>
                     </fa:FASettingsExpander.ItemTemplate>

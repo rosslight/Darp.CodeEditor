@@ -120,6 +120,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public SampleDocument? ShownDocument => ShowsSettings ? null : Selected.Current;
 
+    /// <summary>The editor's commands with their keys, for the settings page.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<EditorKey> EditorKeys { get; set; } = [];
+
     /// <summary>Whether the panel below the editor shows its content, or only its tabs.</summary>
     [ObservableProperty]
     public partial bool IsPanelOpen { get; set; } = true;

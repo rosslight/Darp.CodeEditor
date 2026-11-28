@@ -1,4 +1,4 @@
-// Samples/LanguagesSample.cs, in short: languages without a server, built in or the app's own.
+// Samples/LanguagesSample.cs, in short: languages without a server, built in or the app's own, and keys.
 
 // A built-in language needs nothing but its name.
 CodeDocument notes = CodeDocument.Create(CodeLanguage.PlainText, ReadText("Notes.txt"));
@@ -23,3 +23,11 @@ shownTab.ViewState = editor.SaveViewState();
 editor.Document = settings;
 if (settingsTab.ViewState is { } state)
     editor.RestoreViewState(state);
+
+// The editor's keys are ordinary KeyBindings, each of which names its command in CommandParameter.
+// The settings page lists them. An app changes a key by setting the binding's Gesture: here, Ctrl+D
+// deletes lines instead of Ctrl+Shift+K.
+KeyBinding deleteLines = editor.KeyBindings.First(binding =>
+    Equals(binding.CommandParameter, CodeEditorCommands.DeleteLines)
+);
+deleteLines.Gesture = new KeyGesture(Key.D, KeyModifiers.Control);
