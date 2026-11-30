@@ -2,10 +2,14 @@
   <!-- An app that uses the packages as a customer does. prove.sh publishes it in each way an app can ship. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- prove.sh builds it for a newer .NET once, where that SDK is installed. -->
     <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework Condition="'$(ConsumerFramework)' != ''">$(ConsumerFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- prove.sh gives it a name with dots once. -->
+    <AssemblyName Condition="'$(ConsumerName)' != ''">$(ConsumerName)</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.CSharpScript" Version="$(DarpCodeEditorVersion)" />

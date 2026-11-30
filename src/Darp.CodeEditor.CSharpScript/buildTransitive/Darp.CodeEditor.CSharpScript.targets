@@ -89,13 +89,8 @@
     </MSBuild>
   </Target>
 
-  <!--
-    The references the app marked: project references as they are written and packages by ID. What they depend on is
-    not listed: it binds their signatures, and scripts can't name it. A marked package without assemblies of its own,
-    such as Microsoft.Data.Sqlite, stands for the packages it depends on directly. Native libraries, which a publish for
-    a RuntimeIdentifier puts next to the assemblies, are no references.
-  -->
-  <Target Name="_WriteCSharpScriptLists" DependsOnTargets="ResolveReferences">
+  <!-- The app's graph of package dependencies, for this build's target only: the assets hold one for each runtime. -->
+  <Target Name="_ResolveCSharpScriptPackages">
     <ResolvePackageDependencies
       ProjectPath="$(MSBuildProjectFullPath)"
       ProjectAssetsFile="$(ProjectAssetsFile)"
@@ -105,22 +100,71 @@
       <Output TaskParameter="PackageDefinitions" ItemName="_CSharpScriptPackageDefinition" />
       <Output TaskParameter="PackageDependencies" ItemName="_CSharpScriptPackageEdge" />
     </ResolvePackageDependencies>
+    <PropertyGroup>
+      <_CSharpScriptGraph>$(TargetFramework)</_CSharpScriptGraph>
+      <_CSharpScriptGraph Condition="'$(RuntimeIdentifier)' != ''"
+        >$(TargetFramework)/$(RuntimeIdentifier)</_CSharpScriptGraph>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CSharpScriptEdge
+        Include="@(_CSharpScriptPackageEdge->WithMetadataValue('ParentTarget', '$(_CSharpScriptGraph)'))"
+        Parent="$([System.String]::Copy('%(_CSharpScriptPackageEdge.ParentPackage)').Split('/')[0])"
+        Child="$([System.String]::Copy('%(_CSharpScriptPackageEdge.Identity)').Split('/')[0])"
+      />
+      <_CSharpScriptOtherDefinition Include="@(_CSharpScriptPackageDefinition)" Exclude="@(_CSharpScriptEdge)" />
+      <_CSharpScriptPackageDefinition Remove="@(_CSharpScriptOtherDefinition)" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The references the app marked: project references as they are written and packages by ID. What they depend on is
+    not listed: it binds their signatures, and scripts can't name it. A marked package without assemblies of its own,
+    such as Microsoft.Data.Sqlite, stands for the packages it depends on directly. Native libraries, which a publish for
+    a RuntimeIdentifier puts next to the assemblies, are no references. An app on another shared framework too gets no
+    package that the framework also has, which the helpers on the base runtime still need: the restore of the marked
+    references has them, and they go next to the app, outside its manifest.
+  -->
+  <Target Name="_WriteCSharpScriptLists" DependsOnTargets="ResolveReferences;_ResolveCSharpScriptPackages">
+    <ItemGroup>
+      <_CSharpScriptOtherRuntime
+        Include="@(RuntimeFramework)"
+        Exclude="Microsoft.NETCore.App"
+        Condition="'$(_CSharpScriptIsApp)' == 'true'"
+      />
+    </ItemGroup>
+    <CallTarget Targets="_RestoreCSharpScriptApi" Condition="'@(_CSharpScriptOtherRuntime)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_CSharpScriptApiFile" />
+    </CallTarget>
     <ItemGroup>
       <_CSharpScriptMarked Include="@(ProjectReference->WithMetadataValue('CSharpScriptReference', 'true'))" />
       <_CSharpScriptMarked Include="@(PackageReference->WithMetadataValue('CSharpScriptReference', 'true'))" />
+      <_CSharpScriptFramework
+        Include="@(ReferencePath)"
+        Condition="'%(ReferencePath.FrameworkReferenceName)' == 'Microsoft.NETCore.App'"
+      />
+      <_CSharpScriptApiFileName
+        Include="@(_CSharpScriptApiFile->'%(Filename)%(Extension)')"
+        Condition="'%(Extension)' == '.dll' and '%(_CSharpScriptApiFile.DestinationSubDirectory)' == '' and '%(_CSharpScriptApiFile.AssetType)' != 'native'"
+        Source="%(FullPath)"
+      />
+      <_CSharpScriptShadowedFile
+        Include="@(_CSharpScriptApiFileName)"
+        Exclude="@(ReferenceCopyLocalPaths->'%(Filename)%(Extension)');@(_CSharpScriptFramework->'%(Filename).dll')"
+      />
+      <_CSharpScriptShadowed Include="@(_CSharpScriptShadowedFile->'%(Source)')" />
       <_CSharpScriptCandidate
         Include="@(ReferenceCopyLocalPaths)"
         Condition="'%(Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == '' and '%(ReferenceCopyLocalPaths.AssetType)' != 'native'"
         SourcePath="%(FullPath)"
         Key="%(ReferenceCopyLocalPaths.ProjectReferenceOriginalItemSpec)%(ReferenceCopyLocalPaths.NuGetPackageId)"
       />
+      <_CSharpScriptCandidate
+        Include="@(_CSharpScriptShadowed)"
+        SourcePath="%(FullPath)"
+        Key="%(_CSharpScriptShadowed.NuGetPackageId)"
+      />
       <_CSharpScriptByKey Include="@(_CSharpScriptCandidate->'%(Key)')" />
       <_CSharpScriptFacade Include="@(_CSharpScriptMarked)" Exclude="@(_CSharpScriptByKey)" />
-      <_CSharpScriptEdge
-        Include="@(_CSharpScriptPackageEdge)"
-        Parent="$([System.String]::Copy('%(_CSharpScriptPackageEdge.ParentPackage)').Split('/')[0])"
-        Child="$([System.String]::Copy('%(_CSharpScriptPackageEdge.Identity)').Split('/')[0])"
-      />
       <_CSharpScriptFacadeEdge Include="@(_CSharpScriptEdge->'%(Parent)')" />
       <_CSharpScriptOtherEdge Include="@(_CSharpScriptFacadeEdge)" Exclude="@(_CSharpScriptFacade)" />
       <_CSharpScriptFacadeEdge Remove="@(_CSharpScriptOtherEdge)" />
@@ -128,10 +172,6 @@
       <_CSharpScriptUnmarked Include="@(_CSharpScriptByKey)" Exclude="@(_CSharpScriptMarked)" />
       <_CSharpScriptReference Include="@(_CSharpScriptByKey)" Exclude="@(_CSharpScriptUnmarked)" />
       <_CSharpScriptReferencePath Include="@(_CSharpScriptReference->'%(SourcePath)'->Distinct())" />
-      <_CSharpScriptFramework
-        Include="@(ReferencePath)"
-        Condition="'%(ReferencePath.FrameworkReferenceName)' == 'Microsoft.NETCore.App'"
-      />
       <_CSharpScriptXmlDoc
         Include="@(_CSharpScriptReferencePath->'%(RootDir)%(Directory)%(Filename).xml')"
         Condition="Exists('%(RootDir)%(Directory)%(Filename).xml')"
@@ -187,9 +227,9 @@
         Link="$(_CSharpScriptHelpers)%(_CSharpScriptHelperFile.Helper)/%(_CSharpScriptHelperFile.HelperPath)"
       />
       <_CSharpScriptOutputFile
-        Include="@(_CSharpScriptXmlDoc)"
+        Include="@(_CSharpScriptXmlDoc);@(_CSharpScriptShadowed)"
         Exclude="@(ReferenceCopyLocalPaths)"
-        Link="%(_CSharpScriptXmlDoc.Filename)%(_CSharpScriptXmlDoc.Extension)"
+        Link="%(Filename)%(Extension)"
       />
       <_CSharpScriptList Include="$(IntermediateOutputPath)script-*.txt" />
       <_CSharpScriptOutputFile
@@ -216,11 +256,12 @@
   <Target
     Name="_RestoreCSharpScriptApi"
     BeforeTargets="PrepareForPublish"
-    DependsOnTargets="_WriteCSharpScriptLists"
+    DependsOnTargets="_ResolveCSharpScriptPackages"
     Condition="'$(_CSharpScriptIsApp)' == 'true'"
+    Returns="@(_CSharpScriptApiFile)"
   >
     <Error
-      Condition="'$(_CSharpScriptSharedDotNet)' == 'true' and '$(PublishSingleFile)' == 'true' and '$(EnableCompressionInSingleFile)' == 'true'"
+      Condition="'$(_IsPublishing)' == 'true' and '$(_CSharpScriptSharedDotNet)' == 'true' and '$(PublishSingleFile)' == 'true' and '$(EnableCompressionInSingleFile)' == 'true'"
       Text="EnableCompressionInSingleFile doesn't work in an app with C# scripts: it shares its runtime in dotnet/ with the C# helpers, so it is published framework-dependent, and .NET compresses only self-contained bundles."
     />
     <ItemGroup>
@@ -288,20 +329,24 @@
     />
     <MSBuild
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
-      Targets="ResolveFrameworkReferences"
+      Targets="_GetCSharpScriptApiFiles"
       RemoveProperties="TargetFramework;NoBuild"
-    />
+    >
+      <Output TaskParameter="TargetOutputs" ItemName="_CSharpScriptApiFile" />
+    </MSBuild>
   </Target>
 
   <!--
-    The runner starts on the base .NET runtime, so nothing that needs another shared framework can load in it. The Windows
-    API projection of a versioned Windows target is no shared framework: its assemblies are published with the reference.
-    On Windows the bridge's threading library names WPF, but only in a copy that the runner replaces with its own.
+    In the script API's project: the files of the marked references and what they need, as a build resolves them for
+    its publish, with their XML docs. The runner starts on the base .NET runtime, so nothing that needs another shared
+    framework can load in it. The Windows API projection of a versioned Windows target is no shared framework: its
+    assemblies are published with the reference. On Windows the bridge's threading library names WPF, but only in a copy
+    that the runner replaces with its own.
   -->
   <Target
-    Name="_CheckCSharpScriptFrameworks"
-    AfterTargets="ResolveFrameworkReferences"
-    Condition="'$(_CSharpScriptIsApiRoot)' == 'true'"
+    Name="_GetCSharpScriptApiFiles"
+    DependsOnTargets="BuildOnlySettings;ResolveFrameworkReferences;ResolveReferences"
+    Returns="@(ReferenceCopyLocalPaths)"
   >
     <ItemGroup>
       <_CSharpScriptOtherFramework
@@ -316,9 +361,9 @@
   </Target>
 
   <!--
-    The files of the libraries that Marked, the marked projects and packages, reach in the app's resolved graph of
-    package dependencies, Edges, among Files, the app's copy-local files. A project is known by its path, which
-    Definitions maps to its name in the graph.
+    Of Files, the app's published files, those of the libraries that Marked, the marked projects and packages, reach in
+    the app's graph of dependencies, Edges, and those of the Windows API projection, which a runtime pack copies.
+    Definitions names each project of the graph by its path.
   -->
   <UsingTask
     TaskName="_FindCSharpScriptApiFiles"
@@ -330,7 +375,6 @@
       <Edges ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <Definitions ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
       <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
-      <ProjectDirectory Required="true" />
       <ApiFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
     </ParameterGroup>
     <Task>
@@ -338,11 +382,7 @@
         <![CDATA[
         var projects = Definitions
             .Where(d => d.GetMetadata("Type") == "project")
-            .ToDictionary(
-                d => Path.GetFullPath(Path.Combine(ProjectDirectory, d.GetMetadata("Path"))),
-                d => d.GetMetadata("Name"),
-                StringComparer.OrdinalIgnoreCase
-            );
+            .ToDictionary(d => d.GetMetadata("ResolvedPath"), d => d.GetMetadata("Name"), StringComparer.OrdinalIgnoreCase);
         Func<string, string> library = path => projects.TryGetValue(path, out string found) ? found : null;
         var children = Edges.ToLookup(e => e.GetMetadata("Parent"), e => e.GetMetadata("Child"), StringComparer.OrdinalIgnoreCase);
         var reached = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -355,7 +395,10 @@
                     next.Push(child);
         }
         ApiFiles = Files
-            .Where(f => reached.Contains(library(f.GetMetadata("MSBuildSourceProjectFile")) ?? f.GetMetadata("NuGetPackageId")))
+            .Where(f =>
+                f.GetMetadata("RuntimePackAlwaysCopyLocal") == "true"
+                || reached.Contains(library(f.GetMetadata("MSBuildSourceProjectFile")) ?? f.GetMetadata("NuGetPackageId"))
+            )
             .ToArray();
         ]]>
       </Code>
@@ -373,20 +416,13 @@
       Marked="@(_CSharpScriptMarked)"
       Edges="@(_CSharpScriptEdge)"
       Definitions="@(_CSharpScriptPackageDefinition)"
-      Files="@(ReferenceCopyLocalPaths)"
-      ProjectDirectory="$(MSBuildProjectDirectory)"
+      Files="@(ResolvedFileToPublish)"
     >
-      <Output TaskParameter="ApiFiles" ItemName="_CSharpScriptApiFile" />
+      <Output TaskParameter="ApiFiles" ItemName="_CSharpScriptLooseFile" />
     </_FindCSharpScriptApiFiles>
     <ItemGroup>
-      <_CSharpScriptPublished Include="@(ResolvedFileToPublish->'%(RelativePath)')" Source="%(Identity)" />
-      <_CSharpScriptBundled
-        Include="@(_CSharpScriptPublished)"
-        Exclude="@(_CSharpScriptApiFile->'%(DestinationSubDirectory)%(Filename)%(Extension)')"
-      />
-      <_CSharpScriptPublished Remove="@(_CSharpScriptBundled)" />
-      <ResolvedFileToPublish Remove="@(_CSharpScriptPublished->'%(Source)')" />
-      <ResolvedFileToPublish Include="@(_CSharpScriptPublished->'%(Source)')" ExcludeFromSingleFile="true" />
+      <ResolvedFileToPublish Remove="@(_CSharpScriptLooseFile)" />
+      <ResolvedFileToPublish Include="@(_CSharpScriptLooseFile)" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
 
@@ -635,7 +671,7 @@
     <Copy SourceFiles="@(_CSharpScriptFrameworkDoc)" DestinationFolder="$(_CSharpScriptPublishHelpers)framework-docs" />
     <Copy
       Condition="'$(_CSharpScriptOwnRuntime)' != 'true'"
-      SourceFiles="@(_CSharpScriptXmlDoc)"
+      SourceFiles="@(_CSharpScriptXmlDoc);@(_CSharpScriptShadowed)"
       DestinationFolder="$(_CSharpScriptPublishDir)"
     />
     <!-- The deps.json of a single-file app, which the runner reads, next to the bundle that has the original. -->

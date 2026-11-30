@@ -137,10 +137,19 @@ expect_layout out/single-file 1 shared
     fail "The single-file app bundled what the app's version of a marked reference's package needs."
 "out/probe/PayloadProbe$extension" "out/single-file/Consumer$extension"
 
-echo "=== A single file that extracts all its content still finds the helpers and the script API next to it"
+echo "=== A single file with dots in its name that extracts all its content finds the helpers and script API next to it"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true \
-    -p:IncludeAllContentForSelfExtract=true -o out/extracting
-without_dotnet "$PWD/out/extracting/Consumer$extension"
+    -p:IncludeAllContentForSelfExtract=true -p:ConsumerName=Company.Consumer -o out/extracting
+without_dotnet "$PWD/out/extracting/Company.Consumer$extension"
+
+# A cross-publish wherever this runs: the Windows API projection that a runtime pack copies stays next to the bundle.
+echo "=== A Windows single file keeps the Windows API projection that its script API needs next to its bundle"
+dotnet publish WindowsRuntime/App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true \
+    -p:EnableWindowsTargeting=true -o out/windows-single-file
+for file in App.exe App.deps.json Api.dll Microsoft.Windows.SDK.NET.dll WinRT.Runtime.dll; do
+    [[ -f out/windows-single-file/$file ]] || fail "The Windows single file bundled $file."
+done
+"out/probe/PayloadProbe$extension" out/windows-single-file/App.exe Api Microsoft.Windows.SDK.NET WinRT.Runtime
 
 echo "=== Trimmed: the app keeps its own runtime, and the helpers get one with an untrimmed script API"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishTrimmed=true -o out/trimmed
@@ -182,6 +191,26 @@ if [[ -e out/aot/helpers/script-api ]] || grep -q script-api out/aot/helpers/scr
 fi
 without_dotnet "$PWD/out/aot/Consumer$extension"
 
+echo "=== An app that runs on ASP.NET Core too has it in dotnet/, and scripts use the packages that it also has"
+# A script uses a type of such a package, runs, and completes its members; the app's own output has no copy of it.
+expect_shadowed_package() {
+    grep -q Microsoft.Extensions.Logging.Abstractions.dll "$1/helpers/script-references.txt" &&
+        [[ -f $1/Microsoft.Extensions.Logging.Abstractions.dll ]] ||
+        fail "$1 has no script reference to the package that ASP.NET Core also has."
+}
+dotnet build WebHost/App -c Debug
+"WebHost/App/bin/Debug/net10.0/App$extension"
+expect_shadowed_package WebHost/App/bin/Debug/net10.0
+dotnet publish WebHost/App -c Release -r "$rid" --self-contained -o out/webhost
+for framework in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
+    compgen -G "out/webhost/dotnet/shared/$framework/*" >/dev/null || fail "out/webhost/dotnet has no $framework."
+done
+without_dotnet "$PWD/out/webhost/App$extension"
+expect_shadowed_package out/webhost
+dotnet publish WebHost/App -c Release -r "$rid" -o out/webhost-framework-dependent
+DOTNET_ROOT=$dotnet_root "out/webhost-framework-dependent/App$extension"
+expect_shadowed_package out/webhost-framework-dependent
+
 echo "=== What must fail"
 expect_failure Incompatible/App NU1107
 expect_failure SharedFramework/App Microsoft.AspNetCore.App
@@ -196,6 +225,15 @@ dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishReadyToR
     "-p:RestoreSources=$work/feed" -o out/offline
 without_dotnet "$PWD/out/offline/Consumer$extension"
 unset NUGET_PACKAGES
+
+# Only where an SDK for .NET 11 is installed: from the root folder, outside the consumer's global.json.
+if dotnet --list-sdks | grep -q '^11\.'; then
+    echo "=== A self-contained app for a newer .NET runs its helpers on the runtime of its dotnet/"
+    (cd / && dotnet publish "$work/Consumer" -c Release -r "$rid" --self-contained -p:ConsumerFramework=net11.0 \
+        -o "$work/out/net11")
+    compgen -G "out/net11/dotnet/shared/Microsoft.NETCore.App/11.*" >/dev/null || fail "The app has no .NET 11 in dotnet/."
+    without_dotnet "$PWD/out/net11/Consumer$extension"
+fi
 
 if [[ $rid == win-* ]]; then
     echo "=== A script calls a Windows Runtime API"
