@@ -564,6 +564,44 @@ public sealed class CompletionBehaviorTests(UiFixture ui)
         });
 
     [Fact]
+    public Task An_items_command_waits_for_the_additional_edits_that_its_resolve_brings_after_the_commit() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // As a call from a namespace that the document does not import: the call names nothing before its using.
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "call", "insertText": "call($0)", "insertTextFormat": 2,
+                      "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" },
+                      "data": { "additionalTextEdits": [
+                        { "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                          "newText": "using System;\n" } ] } } ] }
+                    """
+                )
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve"))
+            {
+                await OpenAsync(window, 2);
+                await fake.WaitForAsync("resolve ");
+                window.Press(Key.Enter);
+                document.Text.ShouldBe("call()");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
+            {
+                // Asked for once the using went in before the call.
+                (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith(" 1 - False - 19");
+                document.Text.ShouldBe("using System;\ncall()");
+            }
+        });
+
+    [Fact]
     public Task The_arrow_keys_keep_the_list_on_its_word() =>
         _ui.Run(async () =>
         {

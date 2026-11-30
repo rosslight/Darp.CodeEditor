@@ -529,7 +529,8 @@ How the client talks to a server, where the protocol leaves a choice:
     Code. Its `additionalTextEdits`, such as an import, apply with it, as one step that the user undoes; ones that
     overlap another edit are left out. Then an item's `editor.action.triggerSuggest` command asks for completion again,
     such as for a property's value, and its `editor.action.triggerParameterHints` command asks for signature help as
-    its key does, such as in a call that the item put in. No other command of an item runs. An empty pair of single
+    its key does, such as in a call that the item put in. With additional edits that a resolve still brings, the command
+    runs once they went in, and not once the user typed on. No other command of an item runs. An empty pair of single
     characters among the language's auto-closing pairs that a snippet's first stop is between, as `Name(|)`, steps
     over and deletes as one that typing closed, while auto-closing is on.
   - **Resolving:** the selected item is resolved when it is selected, and the resolve of an item that is no longer

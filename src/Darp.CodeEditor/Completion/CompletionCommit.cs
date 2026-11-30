@@ -67,7 +67,8 @@ internal sealed class CompletionCommit : IDisposable
     /// further, and its additional edits, in one step that the user undoes; the caret goes after the item's text. A
     /// snippet goes in as its text, and its first stop is selected. Additional edits that overlap others are left out,
     /// and stay plain text. Additional edits that a resolve still under way brings come later. Once the item went in,
-    /// and the key that committed it is handled, its command runs.
+    /// and the key that committed it is handled, its command runs; with a resolve still under way, once that resolve's
+    /// edits went in too, as a call's parameter hints need the import that names the method.
     /// </summary>
     /// <param name="item">The item, as it was resolved.</param>
     /// <param name="answer">The answer that its list is.</param>
@@ -126,16 +127,20 @@ internal sealed class CompletionCommit : IDisposable
                 _pairs.TakeAroundCaret();
         }
         if (late is not null)
-            ApplyLateEdits(late, step, request.Snapshot);
-        if (item.Command is { } command)
-        {
-            _textArea.Dispatcher.Post(() =>
-            {
-                if (!_disposed)
-                    _runCommand(command);
-            });
-        }
+            ApplyLateEdits(late, step, request.Snapshot, item.Command);
+        else if (item.Command is { } command)
+            PostCommand(command);
     }
+
+    /// <summary>
+    /// Runs a committed item's command once the key that committed it is handled, unless the view ended meanwhile.
+    /// </summary>
+    private void PostCommand(string command) =>
+        _textArea.Dispatcher.Post(() =>
+        {
+            if (!_disposed)
+                _runCommand(command);
+        });
 
     public void Dispose()
     {
@@ -146,23 +151,26 @@ internal sealed class CompletionCommit : IDisposable
 
     /// <summary>
     /// Applies the additional edits that a committed item's resolve brings: in the commit's undo step while that is the
-    /// last one, and otherwise, as the user typed on, in a step of their own.
+    /// last one, and otherwise, as the user typed on, in a step of their own. Then the item's
+    /// <paramref name="command"/> runs, while the commit's step is still the last one: once the user typed on, what it
+    /// would do is no longer about what the item put in.
     /// </summary>
-    private async void ApplyLateEdits(ItemResolve late, object step, TextSnapshot snapshot)
+    private async void ApplyLateEdits(ItemResolve late, object step, TextSnapshot snapshot, string? command)
     {
         try
         {
             CompletionItem? item = await late.Task;
-            if (
-                late.Cancellation.IsCancellationRequested
-                || item?.AdditionalEdits is not { Count: > 0 } additional
-                || Mapped(snapshot, additional) is not { } mapped
-            )
+            if (late.Cancellation.IsCancellationRequested)
                 return;
-            List<CompletionEdit> edits = WithoutOverlaps([], mapped);
             bool last = _buffer.UndoStack.LastGroupDescriptor == step;
-            if (edits.TrueForAll(CanChange))
-                Apply(last ? step : new object(), continued: last, edits, []);
+            if (item?.AdditionalEdits is { Count: > 0 } additional && Mapped(snapshot, additional) is { } mapped)
+            {
+                List<CompletionEdit> edits = WithoutOverlaps([], mapped);
+                if (edits.TrueForAll(CanChange))
+                    Apply(last ? step : new object(), continued: last, edits, []);
+            }
+            if (last && command is not null)
+                PostCommand(command);
         }
         catch (Exception e)
         {
