@@ -1056,7 +1056,8 @@ public sealed class ScriptSessionTests
         await messages.WaitForAsync("asking: The answer was yes.");
         await messages.WaitForAsync("ticking: tick 0");
 
-        // The app's three seconds, which started before the ticking run, pass: it stops the run.
+        // The app's three seconds, which start once the ticking run has started, pass: it stops the run.
+        await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromSeconds(3));
         clock.Advance(TimeSpan.FromSeconds(3));
 
         await Wait.ForAsync(running);
@@ -1079,7 +1080,8 @@ public sealed class ScriptSessionTests
         );
         await Wait.ForAsync(received.Task);
 
-        // The duration, which started before the runs, passes: the app stops both.
+        // The duration, which starts once both runs have started, passes: the app stops both.
+        await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromSeconds(1));
         clock.Advance(TimeSpan.FromSeconds(1));
 
         await Wait.ForAsync(running);

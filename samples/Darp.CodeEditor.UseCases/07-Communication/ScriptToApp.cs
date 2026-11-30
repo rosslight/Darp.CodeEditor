@@ -75,14 +75,13 @@ public sealed class ScriptToApp
         await RunToEndAsync(session, Asks, "asking", cancellationToken);
 
         // Notifications, until the app stops the run after three seconds. RunToEndAsync reports how it ended.
-        CSharpScriptAssembly<ScriptGlobals> ticks = await CompileAsync(Ticks, cancellationToken);
-        using var threeSeconds = new CancellationTokenSource(TimeSpan.FromSeconds(3), _time);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(threeSeconds.Token, cancellationToken);
         CSharpScriptRun ticking = await session.StartScriptAsync(
-            ticks,
+            await CompileAsync(Ticks, cancellationToken),
             new RunInput("ticking", "none"),
             cancellationToken
         );
+        using var threeSeconds = new CancellationTokenSource(TimeSpan.FromSeconds(3), _time);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(threeSeconds.Token, cancellationToken);
         try
         {
             await ticking.RunToEndAsync(stop.Token, killSessionAfter: TimeSpan.FromSeconds(2));

@@ -75,8 +75,6 @@ public sealed class ScriptToScript
             Reader,
             cancellationToken
         );
-        // The duration starts with the runs.
-        Task elapsed = Task.Delay(duration, _time, cancellationToken);
         CSharpScriptRun writer = await session.StartScriptAsync(
             writerScript,
             new RunInput("writer", "none"),
@@ -87,7 +85,7 @@ public sealed class ScriptToScript
         {
             reader = await session.StartScriptAsync(readerScript, cancellationToken);
             // Until the duration has passed, or one of them has ended early, for example because it failed.
-            await Task.WhenAny(writer.Completion, reader.Completion, elapsed);
+            await Task.WhenAny(writer.Completion, reader.Completion, Task.Delay(duration, _time, cancellationToken));
         }
         finally
         {
