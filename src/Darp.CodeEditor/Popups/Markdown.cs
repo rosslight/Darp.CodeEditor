@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Globalization;
+using System.Net;
 using System.Text;
 
 namespace Darp.CodeEditor.Popups;
@@ -138,6 +140,43 @@ internal static class Markdown
     }
 
     /// <summary>
+    /// The character that a reference at <paramref name="start"/> stands for, such as <c>&amp;lt;</c>, <c>&amp;#65;</c>
+    /// or <c>&amp;#x42;</c>, as CommonMark reads them outside code; null for an ampersand that starts none, which stays
+    /// text. A number that is no Unicode character stands for U+FFFD. Names are those of HTML 4, which .NET knows.
+    /// </summary>
+    private static (string Text, int End)? CharacterReference(string text, int start)
+    {
+        int end = text.IndexOf(';', start + 1, Math.Min(text.Length - start - 1, 33));
+        if (end < 0)
+            return null;
+        ReadOnlySpan<char> name = text.AsSpan(start + 1, end - start - 1);
+        int? number = name switch
+        {
+            ['#', 'x' or 'X', .. var hex] when hex.Length is >= 1 and <= 6 && !hex.ContainsAnyExcept(s_hexDigits) =>
+                int.Parse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture),
+            ['#', .. var digits] when digits.Length is >= 1 and <= 7 && !digits.ContainsAnyExceptInRange('0', '9') =>
+                int.Parse(digits, CultureInfo.InvariantCulture),
+            _ => null,
+        };
+        if (number is { } code)
+        {
+            bool isCharacter = code is > 0 and <= 0x10FFFF && code is < 0xD800 or > 0xDFFF;
+            return (isCharacter ? char.ConvertFromUtf32(code) : "\uFFFD", end + 1);
+        }
+        if (name.Length == 0 || !char.IsAsciiLetter(name[0]) || name.ContainsAnyExcept(s_asciiLettersAndDigits))
+            return null;
+        string reference = text[start..(end + 1)];
+        string decoded = WebUtility.HtmlDecode(reference);
+        return decoded == reference ? null : (decoded, end + 1);
+    }
+
+    private static readonly SearchValues<char> s_hexDigits = SearchValues.Create("0123456789abcdefABCDEF");
+
+    private static readonly SearchValues<char> s_asciiLettersAndDigits = SearchValues.Create(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    );
+
+    /// <summary>
     /// Appends the spans of <paramref name="text"/>, all with <paramref name="link"/>. Code spans, escapes, links and
     /// autolinks are read first, and runs of <c>*</c> and <c>_</c> kept as delimiters; then emphasis pairs them, as
     /// CommonMark does, in time that grows with the square of the delimiters at most. Only a link's text is read again, by
@@ -184,6 +223,11 @@ internal static class Markdown
                 AppendInline(found.Label, WebPage(found.Target), label);
                 parts.AddRange(label.Select(span => new Part(span.Text, span.Style, span.Link)));
                 i = found.End;
+            }
+            else if (c == '&' && CharacterReference(text, i) is { } reference)
+            {
+                plain.Append(reference.Text);
+                i = reference.End;
             }
             else if (c == '<' && link is null && Autolink(text, i) is { } autolink)
             {
@@ -348,7 +392,24 @@ internal static class Markdown
             destination.StartsWith('<') && destination.IndexOf('>') is var close and > 0
                 ? destination[1..close]
                 : destination.Split(' ', 2)[0];
-        return (text[(start + 1)..labelEnd], target, i + 1);
+        return (text[(start + 1)..labelEnd], WithCharacters(target), i + 1);
+    }
+
+    /// <summary>The text with each character reference as the character it stands for, as in a link's destination.</summary>
+    private static string WithCharacters(string text)
+    {
+        var result = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; )
+        {
+            if (text[i] == '&' && CharacterReference(text, i) is { } reference)
+            {
+                result.Append(reference.Text);
+                i = reference.End;
+            }
+            else
+                result.Append(text[i++]);
+        }
+        return result.ToString();
     }
 
     /// <summary>An autolink, <c>&lt;https://…&gt;</c>, to a web page; null for none.</summary>

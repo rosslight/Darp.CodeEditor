@@ -38,6 +38,18 @@ public sealed class MarkdownTests
             ]);
     }
 
+    /// <summary>Servers write characters that Markdown would read otherwise as references, as in a schema's descriptions.</summary>
+    [Fact]
+    public void Character_references_stand_for_their_characters_outside_code()
+    {
+        Spans("Syntax: &lt;color&gt; &amp; &quot;&#65;&#x42;&quot; `&lt;` &nope; AT&T &#xZZ; &#0;&#x110000;&#xD800;")
+            .ShouldBe([
+                new("Syntax: <color> & \"AB\" "),
+                new("&lt;", SpanStyle.Code),
+                new(" &nope; AT&T &#xZZ; \uFFFD\uFFFD\uFFFD"),
+            ]);
+    }
+
     [Fact]
     public async Task Emphasis_that_never_closes_stays_text_however_much_there_is()
     {
@@ -195,6 +207,13 @@ public sealed class MarkdownTests
             .ShouldBe(expected);
         TextOf(HoverBlocks.Of(Hover(text, true), null, new HoverBudget(), TestContext.Current.CancellationToken))
             .ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_links_destination_has_the_characters_of_its_references()
+    {
+        var search = new Uri("https://example.com/search?a=1&b=2");
+        Spans("[open](https://example.com/search?a=1&amp;b=2)").ShouldBe([new("open", Link: search)]);
     }
 
     [Fact]
