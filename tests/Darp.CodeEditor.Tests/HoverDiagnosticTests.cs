@@ -2,6 +2,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using Darp.CodeEditor.Highlighting;
+using Darp.CodeEditor.Loading;
 using Darp.CodeEditor.Popups;
 using static Darp.CodeEditor.Tests.Hovers;
 
@@ -42,6 +44,40 @@ public sealed class HoverDiagnosticTests(UiFixture ui)
             code.Foreground.ShouldBeAssignableTo<ISolidColorBrush>().ShouldNotBeNull().Opacity.ShouldBe(0.6);
             runs.Single(run => run.Text == " fake(").Foreground.ShouldNotBeNull().Opacity.ShouldBe(0.6);
         });
+
+    [Fact]
+    public Task The_source_and_code_are_dimmed_from_the_hover_colors_of_a_dark_theme() =>
+        _ui.Run(async () =>
+        {
+            ColorThemeFile theme = (await CodeEditorColorTheme.DarkPlus.Loaded).ShouldNotBeNull();
+            PopupColors colors = PopupColors.From(theme, TextAreaColors.From(theme));
+            var look = new CodeLook(new FontFamily("DejaVu Sans Mono"), 14, colors);
+            var diagnostic = new Diagnostic(
+                TextSnapshot.FromString("x"),
+                new TextRange(0, 1),
+                DiagnosticSeverity.Error,
+                "CS0103",
+                "message"
+            )
+            {
+                Source = "csharp",
+                CodeDescription = new Uri("https://example.com/code"),
+            };
+
+            PopupStack panel = HoverView.Create(HoverBlocks.Of([diagnostic], new HoverBudget()), look);
+
+            Run[] runs = [.. panel.GetVisualDescendants().OfType<TextBlock>().Single().Inlines!.OfType<Run>()];
+            ShouldBeDimmed(runs.Single(run => run.Text == " csharp(").Foreground, colors.HoverForeground);
+            ShouldBeDimmed(runs.Single(run => run.Text == "CS0103").Foreground, colors.Link);
+        });
+
+    /// <summary>That <paramref name="shown"/> is <paramref name="color"/> at the 60% opacity of dimmed parts.</summary>
+    private static void ShouldBeDimmed(IBrush? shown, IBrush color)
+    {
+        var brush = shown.ShouldBeAssignableTo<ISolidColorBrush>().ShouldNotBeNull();
+        brush.Color.ShouldBe(((ISolidColorBrush)color).Color);
+        brush.Opacity.ShouldBe(0.6);
+    }
 
     [Theory]
     [InlineData(DiagnosticSeverity.Error)]
