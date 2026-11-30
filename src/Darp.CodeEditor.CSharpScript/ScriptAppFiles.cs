@@ -26,39 +26,43 @@ internal sealed class ScriptAppFiles
         _framework = framework;
     }
 
-    /// <summary>How to start the server, with the folder of .NET's XML docs that a development build names.</summary>
-    public static (string FileName, string[] Arguments) ServerCommand() =>
-        ServerCommand(Lines("script-framework-docs.txt") is [string folder] ? folder : null);
-
     /// <summary>
-    /// How to start the server with .NET's XML docs from <paramref name="frameworkDocs"/>. Without it, the server reads
-    /// them next to its runtime, where a published app has them.
+    /// How to start the server, with .NET's XML docs from the folder that a development build names, or from
+    /// <c>helpers/framework-docs</c>, where a published app has them.
     /// </summary>
-    internal static (string FileName, string[] Arguments) ServerCommand(string? frameworkDocs)
+    public static (string FileName, string[] Arguments) ServerCommand() =>
+        ServerCommand(
+            Lines("script-framework-docs.txt") is [string folder] ? folder : Path.Combine(s_helpers, "framework-docs")
+        );
+
+    /// <summary>How to start the server with .NET's XML docs from <paramref name="frameworkDocs"/>.</summary>
+    internal static (string FileName, string[] Arguments) ServerCommand(string frameworkDocs)
     {
         (string fileName, string[] arguments) = HelperCommand("csharp-server", ServerName);
-        return (fileName, frameworkDocs is null ? arguments : [.. arguments, frameworkDocs]);
+        return (fileName, [.. arguments, frameworkDocs]);
     }
 
     /// <summary>How to start a session's runner.</summary>
     public static (string FileName, string[] Arguments) RunnerCommand() => HelperCommand("csharp-runner", RunnerName);
 
     /// <summary>
-    /// The assembly whose dependency manifest describes what a runner loads: the publish of the marked references, or
-    /// in development the app itself, whose output holds them.
+    /// The assembly whose dependency manifest describes what a runner loads: the untrimmed publish of the marked
+    /// references next to a NativeAOT or trimmed app, or else the app itself, which holds them. A single-file app has
+    /// no assembly of its own on disk: its bundle stands for it, next to a copy of its manifest.
     /// </summary>
     public static string ScriptApiRoot()
     {
         string published = Path.Combine(s_helpers, "script-api", "CSharpScriptApiRoot.dll");
-        return File.Exists(published)
-            ? published
-            : Path.Combine(AppContext.BaseDirectory, Assembly.GetEntryAssembly()?.GetName().Name + ".dll");
+        string app = Path.Combine(AppContext.BaseDirectory, Assembly.GetEntryAssembly()?.GetName().Name + ".dll");
+        return File.Exists(published) ? published
+            : File.Exists(app) ? app
+            : Environment.ProcessPath ?? app;
     }
 
     /// <summary>
-    /// How to start a helper. A published app has its app host, which runs on the runtime in <c>helpers/dotnet</c>. In
-    /// development the helper runs on the <c>dotnet</c> host of the installation whose runtime runs the app, never on
-    /// one from <c>PATH</c>, which may lack that runtime.
+    /// How to start a helper. A published app with a <c>dotnet</c> folder has the helper's app host, which runs on the
+    /// runtime there. Otherwise the helper runs on the <c>dotnet</c> host of the installation whose runtime runs the app,
+    /// never on one from <c>PATH</c>, which may lack that runtime.
     /// </summary>
     private static (string FileName, string[] Arguments) HelperCommand(string folder, string name)
     {

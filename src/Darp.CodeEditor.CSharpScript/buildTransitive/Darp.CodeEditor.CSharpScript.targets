@@ -1,20 +1,27 @@
-<Project>
+<Project TreatAsLocalProperty="SelfContained">
   <!--
     What an app needs for C# scripts, next to it. The package imports this file into every project that references it, and
     it acts in apps (OutputType Exe or WinExe); projects in this repository import it from source.
 
-      dotnet build    helpers/csharp-server/  portable IL, on the dotnet host of the runtime that runs the app
-                      helpers/script-*.txt    the marked assemblies, relative to the app, the names of .NET's, and
-                                              the folder of their XML docs in the SDK's reference pack
-      dotnet publish  helpers/dotnet/         one .NET runtime for the app's RID, from the runtime pack, with the
-                                              reference pack's XML docs, unless PublishCSharpScriptFrameworkDocs=false
-                      helpers/csharp-server/  ReadyToRun, with an app host that looks only in ../dotnet
-                      helpers/script-api/     all marked references, untrimmed, with one deps.json
-                      helpers/script-*.txt    the lists again, for what was published, without the folder of docs
+      dotnet build    helpers/csharp-server/   portable IL, on the dotnet host of the runtime that runs the app
+                      helpers/script-*.txt     the marked assemblies, relative to the app, the names of .NET's, and
+                                               the folder of their XML docs in the SDK's reference pack
 
-    Publishing needs a RuntimeIdentifier and PublishReadyToRun=true, NativeAOT apps included: restore then fetches the
-    runtime pack and the ReadyToRun compiler. The helpers join after the app's publish, out of reach of its trimming,
-    NativeAOT and single-file steps. An app marks what scripts may use, and their XML docs come along:
+    A published app ships one .NET runtime wherever it can. Scripts share the app's runtime and DLLs, unless the app's own
+    code is cut down: then they get a full runtime and an untrimmed script API of their own.
+
+      framework-dependent       the installed .NET runs the app and the helpers; scripts use the app's DLLs
+      SelfContained=true        published framework-dependent on dotnet/, with an app host that looks only there; the
+                                helpers run on dotnet/ too. A single-file app keeps the marked references and what they
+                                need outside its bundle, next to a copy of its deps.json.
+      PublishTrimmed=true or    the app as it is; the helpers run on dotnet/, and helpers/script-api/ has the marked
+      PublishAot=true           references, untrimmed, with one deps.json
+
+    Every publish has helpers/csharp-server/ and helpers/csharp-runner/, ReadyToRun when there is a RuntimeIdentifier
+    unless PublishReadyToRun=false, with app hosts that look only in ../../dotnet when there is one. .NET's XML docs go to
+    helpers/framework-docs/, unless PublishCSharpScriptFrameworkDocs=false. The helpers join after the app's publish, out
+    of reach of its trimming, NativeAOT and single-file steps. An app marks what scripts may use, and their XML docs come
+    along:
 
       <ProjectReference Include="..\MyApp.ScriptApi\MyApp.ScriptApi.csproj" CSharpScriptReference="true" />
       <PackageReference Include="MyApp.Devices" CSharpScriptReference="true" />
@@ -29,6 +36,24 @@
     <!-- .NET's XML docs, which hover, completion and signature help show, take 31 MB of a published app. -->
     <PublishCSharpScriptFrameworkDocs Condition="'$(PublishCSharpScriptFrameworkDocs)' == ''"
       >true</PublishCSharpScriptFrameworkDocs>
+  </PropertyGroup>
+
+  <!--
+    Which .NET the helpers run on. NativeAOT and trimming cut the app's own runtime down, so the helpers get one of their
+    own in dotnet/. Any other self-contained app is published framework-dependent on that folder instead, so that it
+    shares it with the helpers.
+  -->
+  <PropertyGroup Condition="'$(_CSharpScriptIsApp)' == 'true'">
+    <_CSharpScriptOwnRuntime Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'"
+      >true</_CSharpScriptOwnRuntime>
+    <_CSharpScriptSharedDotNet Condition="'$(SelfContained)' == 'true' and '$(_CSharpScriptOwnRuntime)' != 'true'"
+      >true</_CSharpScriptSharedDotNet>
+    <_CSharpScriptDotNet Condition="'$(_CSharpScriptOwnRuntime)' == 'true' or '$(_CSharpScriptSharedDotNet)' == 'true'"
+      >true</_CSharpScriptDotNet>
+    <_CSharpScriptReadyToRun Condition="'$(RuntimeIdentifier)' != '' and '$(PublishReadyToRun)' != 'false'"
+      >true</_CSharpScriptReadyToRun>
+    <SelfContained Condition="'$(_CSharpScriptSharedDotNet)' == 'true'">false</SelfContained>
+    <AppHostRelativeDotNet Condition="'$(_CSharpScriptSharedDotNet)' == 'true'">dotnet</AppHostRelativeDotNet>
   </PropertyGroup>
 
   <!-- The helpers an app gets. Each is a project in this repository and a folder of portable files in its package. -->
@@ -71,8 +96,12 @@
     </MSBuild>
   </Target>
 
-  <!-- The restored packages with their versions, and who depends on whom. -->
-  <Target Name="_ResolveCSharpScriptPackages">
+  <!--
+    The references the app marked: project references as they are written and packages by ID. What they depend on is
+    not listed: it binds their signatures, and scripts can't name it. A marked package without assemblies of its own,
+    such as Microsoft.Data.Sqlite, stands for the packages it depends on directly.
+  -->
+  <Target Name="_WriteCSharpScriptLists" DependsOnTargets="ResolveReferences">
     <ResolvePackageDependencies
       ProjectPath="$(MSBuildProjectFullPath)"
       ProjectAssetsFile="$(ProjectAssetsFile)"
@@ -82,14 +111,6 @@
       <Output TaskParameter="PackageDefinitions" ItemName="_CSharpScriptPackageDefinition" />
       <Output TaskParameter="PackageDependencies" ItemName="_CSharpScriptPackageEdge" />
     </ResolvePackageDependencies>
-  </Target>
-
-  <!--
-    The references the app marked: project references as they are written and packages by ID. What they depend on is
-    not listed: it binds their signatures, and scripts can't name it. A marked package without assemblies of its own,
-    such as Microsoft.Data.Sqlite, stands for the packages it depends on directly.
-  -->
-  <Target Name="_WriteCSharpScriptLists" DependsOnTargets="ResolveReferences;_ResolveCSharpScriptPackages">
     <ItemGroup>
       <_CSharpScriptMarked Include="@(ProjectReference->WithMetadataValue('CSharpScriptReference', 'true'))" />
       <_CSharpScriptMarked Include="@(PackageReference->WithMetadataValue('CSharpScriptReference', 'true'))" />
@@ -161,13 +182,21 @@
     </ItemGroup>
   </Target>
 
-  <!-- As ordinary items to copy, so that they also reach the output of a project that references this one. -->
+  <!--
+    As ordinary items to copy, so that they also reach the output of a project that references this one. An app that
+    shares its DLLs with scripts publishes the lists and the marked references' XML docs with them.
+  -->
   <Target
     Name="_AddCSharpScriptFiles"
     BeforeTargets="AssignTargetPaths"
     DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists"
     Condition="'$(_CSharpScriptIsApp)' == 'true'"
   >
+    <PropertyGroup>
+      <_CSharpScriptPublishWithApp>PreserveNewest</_CSharpScriptPublishWithApp>
+      <_CSharpScriptPublishWithApp Condition="'$(_CSharpScriptOwnRuntime)' == 'true'"
+        >Never</_CSharpScriptPublishWithApp>
+    </PropertyGroup>
     <ItemGroup>
       <None
         Include="@(_CSharpScriptHelperFile)"
@@ -180,82 +209,38 @@
         Include="@(_CSharpScriptXmlDoc)"
         Link="%(_CSharpScriptXmlDoc.Filename)%(_CSharpScriptXmlDoc.Extension)"
         CopyToOutputDirectory="PreserveNewest"
-        CopyToPublishDirectory="Never"
+        CopyToPublishDirectory="$(_CSharpScriptPublishWithApp)"
         Visible="false"
       />
-      <_CSharpScriptList Include="$(IntermediateOutputPath)script-references.txt;$(IntermediateOutputPath)script-framework.txt;$(IntermediateOutputPath)script-framework-docs.txt" />
+      <_CSharpScriptList
+        Include="$(IntermediateOutputPath)script-references.txt;$(IntermediateOutputPath)script-framework.txt"
+        Publish="$(_CSharpScriptPublishWithApp)"
+      />
+      <_CSharpScriptList Include="$(IntermediateOutputPath)script-framework-docs.txt" Publish="Never" />
       <None
         Include="@(_CSharpScriptList)"
         Link="$(_CSharpScriptHelpers)%(_CSharpScriptList.Filename)%(_CSharpScriptList.Extension)"
         CopyToOutputDirectory="PreserveNewest"
-        CopyToPublishDirectory="Never"
+        CopyToPublishDirectory="%(_CSharpScriptList.Publish)"
         Visible="false"
       />
     </ItemGroup>
   </Target>
 
-  <!-- Before the app's own publish, which can take minutes. -->
-  <Target
-    Name="_CheckCSharpScriptPublish"
-    BeforeTargets="PrepareForPublish"
-    Condition="'$(_CSharpScriptIsApp)' == 'true'"
-  >
-    <Error
-      Condition="'$(RuntimeIdentifier)' == '' or '$(PublishReadyToRun)' != 'true'"
-      Text="Publishing an app with C# scripts needs a RuntimeIdentifier and PublishReadyToRun=true, also in a NativeAOT app: the C# helpers run on a .NET runtime for that RID, compiled with ReadyToRun."
-    />
-  </Target>
-
-  <!--
-    Publishing: every helper folder is replaced, so that a republish leaves nothing of an earlier one. .NET's XML docs go
-    next to its runtime, in English, from the reference pack that the lists of the app's build came from.
-  -->
-  <Target
-    Name="_PublishCSharpScriptHelpers"
-    AfterTargets="Publish"
-    DependsOnTargets="_PublishCSharpScriptApi;_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_ResolveCSharpScriptRuntime;_CompileCSharpScriptHelpers;_CreateCSharpScriptAppHosts"
-    Condition="'$(_CSharpScriptIsApp)' == 'true'"
-  >
-    <ItemGroup>
-      <_CSharpScriptFrameworkDoc
-        Include="@(_CSharpScriptFramework->'%(RootDir)%(Directory)%(Filename).xml')"
-        Condition="'$(PublishCSharpScriptFrameworkDocs)' == 'true' and Exists('%(RootDir)%(Directory)%(Filename).xml')"
-      />
-      <_CSharpScriptPublishFile Include="@(_CSharpScriptHelperFile)" />
-      <_CSharpScriptPublishFile Remove="@(_CSharpScriptReadyToRunCompile)" />
-      <_CSharpScriptPublishFile Include="@(_CSharpScriptReadyToRunFile);@(_CSharpScriptAppHost)" />
-      <_CSharpScriptPublishPath
-        Include="@(_CSharpScriptPublishFile)"
-        PublishedPath="$(_CSharpScriptPublishHelpers)%(_CSharpScriptPublishFile.Helper)/%(_CSharpScriptPublishFile.HelperPath)"
-      />
-      <_CSharpScriptPublishPath
-        Include="@(_CSharpScriptRuntimeFile)"
-        PublishedPath="$(_CSharpScriptPublishHelpers)dotnet/shared/Microsoft.NETCore.App/$(_CSharpScriptRuntimeVersion)/%(_CSharpScriptRuntimeFile.DestinationSubPath)"
-      />
-      <_CSharpScriptPublishPath
-        Include="@(_CSharpScriptFrameworkDoc)"
-        PublishedPath="$(_CSharpScriptPublishHelpers)dotnet/shared/Microsoft.NETCore.App/$(_CSharpScriptRuntimeVersion)/%(Filename)%(Extension)"
-      />
-      <_CSharpScriptPublishPath
-        Include="@(_CSharpScriptHostFxr)"
-        PublishedPath="$(_CSharpScriptPublishHelpers)dotnet/host/fxr/$(_CSharpScriptRuntimeVersion)/%(_CSharpScriptHostFxr.Filename)%(_CSharpScriptHostFxr.Extension)"
-      />
-    </ItemGroup>
-    <RemoveDir Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishHelpers)%(Identity)');$(_CSharpScriptPublishHelpers)dotnet" />
-    <Copy
-      SourceFiles="@(_CSharpScriptPublishPath)"
-      DestinationFiles="@(_CSharpScriptPublishPath->'%(PublishedPath)')"
-    />
-  </Target>
-
   <!--
     One project in obj/ references every marked reference, at the version the app resolved, for the app's framework and
-    runtime, so that NuGet resolves one version of each dependency or fails with its error. It stays outside the
-    repository's package settings and the app's publish settings; those pass through it to the marked projects unchanged,
-    so that a parallel build makes one copy of each. The runner loads its own copies of the bridge, so the runner's package
-    pins them with _CSharpScriptBridgePin items: a marked reference that needs a newer one fails with NuGet's error.
+    runtime. Its restore fails with NuGet's error when they can't share a version of a dependency, or when one needs a
+    newer package of the bridge than the runner loads: the runner's package pins those with _CSharpScriptBridgePin items.
+    It stays outside the repository's package settings and the app's publish settings; those pass through it to the
+    marked projects unchanged, so that a parallel build makes one copy of each. An app that cuts its own code down
+    publishes it as the script API. Before the app's own publish, which can take minutes.
   -->
-  <Target Name="_PublishCSharpScriptApi" DependsOnTargets="_ResolveCSharpScriptPackages">
+  <Target
+    Name="_RestoreCSharpScriptApi"
+    BeforeTargets="PrepareForPublish"
+    DependsOnTargets="_WriteCSharpScriptLists"
+    Condition="'$(_CSharpScriptIsApp)' == 'true'"
+  >
     <ItemGroup>
       <_CSharpScriptApiProject Include="@(ProjectReference->WithMetadataValue('CSharpScriptReference', 'true')->'%(FullPath)')" />
       <_CSharpScriptApiMarked Include="@(PackageReference->WithMetadataValue('CSharpScriptReference', 'true'))" />
@@ -267,7 +252,7 @@
       <_CSharpScriptApiPackage Include="@(_CSharpScriptApiKnown)" Exclude="@(_CSharpScriptApiOther)" />
     </ItemGroup>
     <PropertyGroup>
-      <_CSharpScriptApiRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'csharp-script-api'))</_CSharpScriptApiRoot>
+      <_CSharpScriptApi>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'csharp-script-api', 'CSharpScriptApiRoot.csproj'))</_CSharpScriptApi>
       <_CSharpScriptPublishHelpers>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(_CSharpScriptHelpers)'))</_CSharpScriptPublishHelpers>
       <_CSharpScriptApiText>
         <![CDATA[<Project TreatAsLocalProperty="SelfContained%3BPublishDir%3BPublishAot%3BPublishTrimmed%3BPublishSingleFile%3BPublishReadyToRun%3BUseAppHost">
@@ -307,34 +292,37 @@
       </_CSharpScriptApiText>
     </PropertyGroup>
     <WriteLinesToFile
-      File="$(_CSharpScriptApiRoot)CSharpScriptApiRoot.csproj"
+      File="$(_CSharpScriptApi)"
       Lines="$(_CSharpScriptApiText)"
       Overwrite="true"
       WriteOnlyWhenDifferent="true"
     />
-    <RemoveDir Directories="$(_CSharpScriptPublishHelpers)script-api" />
     <MSBuild
-      Projects="$(_CSharpScriptApiRoot)CSharpScriptApiRoot.csproj"
+      Projects="$(_CSharpScriptApi)"
       Targets="Restore"
       Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())"
       RemoveProperties="TargetFramework;NoBuild"
     />
     <MSBuild
-      Projects="$(_CSharpScriptApiRoot)CSharpScriptApiRoot.csproj"
-      Targets="Publish;_WriteCSharpScriptLists"
+      Projects="$(_CSharpScriptApi)"
+      Targets="_GetCSharpScriptApiFiles"
       RemoveProperties="TargetFramework;NoBuild"
-    />
+    >
+      <Output TaskParameter="TargetOutputs" ItemName="_CSharpScriptApiFile" />
+    </MSBuild>
   </Target>
 
   <!--
-    The runner starts on the base .NET runtime, so nothing that needs another shared framework can load in it. The Windows
-    API projection of a versioned Windows target is no shared framework: its assemblies are published with the reference.
-    On Windows the bridge's threading library names WPF, but only in a copy that the runner replaces with its own.
+    In the script API's project: the files of the marked references and of what they need, with their XML docs, as a
+    build resolves them for its publish. The runner starts on the base .NET runtime, so nothing that needs another shared
+    framework can load in it. The Windows API projection of a versioned Windows target is no shared framework: its
+    assemblies are published with the reference. On Windows the bridge's threading library names WPF, but only in a copy
+    that the runner replaces with its own.
   -->
   <Target
-    Name="_CheckCSharpScriptFrameworks"
-    AfterTargets="ResolveFrameworkReferences"
-    Condition="'$(_CSharpScriptIsApiRoot)' == 'true'"
+    Name="_GetCSharpScriptApiFiles"
+    DependsOnTargets="BuildOnlySettings;ResolveFrameworkReferences;ResolveReferences"
+    Returns="@(ReferenceCopyLocalPaths)"
   >
     <ItemGroup>
       <_CSharpScriptOtherFramework
@@ -348,41 +336,140 @@
     />
   </Target>
 
-  <!-- The .NET runtime the helpers share, by each file's path in a shared framework folder, and its hostfxr. -->
-  <Target Name="_ResolveCSharpScriptRuntime" DependsOnTargets="ResolveFrameworkReferences;ResolveRuntimePackAssets">
+  <!-- A single-file app keeps the marked references and what they need next to its bundle, where the runner finds them. -->
+  <Target
+    Name="_KeepCSharpScriptApiLoose"
+    BeforeTargets="_ComputeFilesToBundle"
+    Condition="'$(_CSharpScriptIsApp)' == 'true' and '$(PublishSingleFile)' == 'true' and '$(_CSharpScriptOwnRuntime)' != 'true'"
+  >
     <ItemGroup>
-      <_CSharpScriptRuntimePack
-        Include="@(ResolvedRuntimePack)"
-        Condition="'%(FrameworkName)' == 'Microsoft.NETCore.App'"
+      <_CSharpScriptPublished Include="@(ResolvedFileToPublish->'%(RelativePath)')" Source="%(Identity)" />
+      <_CSharpScriptBundled
+        Include="@(_CSharpScriptPublished)"
+        Exclude="@(_CSharpScriptApiFile->'%(DestinationSubDirectory)%(Filename)%(Extension)')"
+      />
+      <_CSharpScriptPublished Remove="@(_CSharpScriptBundled)" />
+      <ResolvedFileToPublish Remove="@(_CSharpScriptPublished->'%(Source)')" />
+      <ResolvedFileToPublish Include="@(_CSharpScriptPublished->'%(Source)')" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The .NET runtime, its ReadyToRun compiler and app host for the app's RuntimeIdentifier, from a project of their own in
+    obj/: its restore fetches them whatever the app's settings. A self-contained app that runs on dotnet/ gets every
+    shared framework it needs there.
+  -->
+  <Target
+    Name="_ResolveCSharpScriptRuntime"
+    BeforeTargets="PrepareForPublish"
+    DependsOnTargets="ResolveFrameworkReferences"
+    Condition="'$(_CSharpScriptIsApp)' == 'true' and ('$(_CSharpScriptReadyToRun)' == 'true' or '$(_CSharpScriptDotNet)' == 'true')"
+  >
+    <ItemGroup>
+      <_CSharpScriptSharedFramework
+        Include="@(RuntimeFramework)"
+        Exclude="Microsoft.NETCore.App"
+        Condition="'$(_CSharpScriptSharedDotNet)' == 'true'"
       />
     </ItemGroup>
     <PropertyGroup>
-      <_CSharpScriptRuntimePackId>@(_CSharpScriptRuntimePack->'%(NuGetPackageId)')</_CSharpScriptRuntimePackId>
-      <_CSharpScriptRuntimePackDirectory>@(_CSharpScriptRuntimePack->'%(PackageDirectory)')</_CSharpScriptRuntimePackDirectory>
-      <_CSharpScriptRuntimeVersion>@(_CSharpScriptRuntimePack->'%(NuGetPackageVersion)')</_CSharpScriptRuntimeVersion>
+      <_CSharpScriptRuntime>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'csharp-script-runtime', 'CSharpScriptRuntime.csproj'))</_CSharpScriptRuntime>
+      <_CSharpScriptRuntimeText>
+        <![CDATA[<Project TreatAsLocalProperty="SelfContained%3BPublishAot%3BPublishTrimmed%3BPublishSingleFile%3BPublishReadyToRun%3BUseAppHost">
+  <PropertyGroup>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <TargetFramework>net$(_TargetFrameworkVersionWithoutV)</TargetFramework>
+    <RuntimeIdentifier>$(RuntimeIdentifier)</RuntimeIdentifier>
+    <RuntimeFrameworkVersion>$(RuntimeFrameworkVersion)</RuntimeFrameworkVersion>
+    <SelfContained>true</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <UseAppHost>true</UseAppHost>
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+@(_CSharpScriptSharedFramework->'    <FrameworkReference Include="%(Identity)" />', '%0A')
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="$(MSBuildThisFileFullPath.Replace('&', '&amp;'))" />
+</Project>]]>
+      </_CSharpScriptRuntimeText>
     </PropertyGroup>
+    <WriteLinesToFile
+      File="$(_CSharpScriptRuntime)"
+      Lines="$(_CSharpScriptRuntimeText)"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <MSBuild
+      Projects="$(_CSharpScriptRuntime)"
+      Targets="Restore"
+      Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())"
+      RemoveProperties="TargetFramework;NoBuild"
+    />
+    <MSBuild
+      Projects="$(_CSharpScriptRuntime)"
+      Targets="_GetCSharpScriptRuntime"
+      RemoveProperties="TargetFramework;NoBuild"
+    >
+      <Output TaskParameter="TargetOutputs" ItemName="_CSharpScriptRuntimeItem" />
+    </MSBuild>
     <ItemGroup>
-      <_CSharpScriptRuntimeFile
-        Include="@(RuntimePackAsset)"
-        Condition="'%(RuntimePackAsset.NuGetPackageId)' == '$(_CSharpScriptRuntimePackId)' and '%(RuntimePackAsset.AssetType)' != 'pgodata'"
-      />
-      <_CSharpScriptRuntimeJson Include="$(_CSharpScriptRuntimePackDirectory)/runtimes/*/lib/*/Microsoft.NETCore.App.*.json" />
-      <_CSharpScriptRuntimeFile
-        Include="@(_CSharpScriptRuntimeJson)"
-        DestinationSubPath="%(_CSharpScriptRuntimeJson.Filename)%(_CSharpScriptRuntimeJson.Extension)"
-      />
-      <_CSharpScriptHostFxr
-        Include="@(_CSharpScriptRuntimeFile)"
-        Condition="'%(Filename)' == 'hostfxr' or '%(Filename)' == 'libhostfxr'"
-      />
-      <_CSharpScriptRuntimeFile Remove="@(_CSharpScriptHostFxr)" />
+      <_CSharpScriptCompiler Include="@(_CSharpScriptRuntimeItem->WithMetadataValue('Kind', 'Compiler'))" />
+      <_CSharpScriptRuntimeFile Include="@(_CSharpScriptRuntimeItem->HasMetadata('Framework'))" />
       <_CSharpScriptRuntimeAssembly
         Include="@(_CSharpScriptRuntimeFile)"
-        Condition="'%(_CSharpScriptRuntimeFile.AssetType)' == 'runtime' and '%(Extension)' == '.dll'"
+        Condition="'%(_CSharpScriptRuntimeFile.Kind)' == 'Managed' and '%(_CSharpScriptRuntimeFile.Framework)' == 'Microsoft.NETCore.App' and '%(_CSharpScriptRuntimeFile.Extension)' == '.dll'"
       />
-      <_CSharpScriptPgoData
-        Include="@(RuntimePackAsset)"
-        Condition="'%(RuntimePackAsset.NuGetPackageId)' == '$(_CSharpScriptRuntimePackId)' and '%(RuntimePackAsset.AssetType)' == 'pgodata' and '%(Extension)' == '.mibc'"
+      <!-- Each shared framework in its folder by version, and .NET's host resolver in its own. -->
+      <_CSharpScriptDotNetFile
+        Include="@(_CSharpScriptRuntimeFile)"
+        Condition="'$(_CSharpScriptDotNet)' == 'true' and '%(_CSharpScriptRuntimeFile.Filename)' != 'hostfxr' and '%(_CSharpScriptRuntimeFile.Filename)' != 'libhostfxr'"
+        DotNetPath="shared/%(_CSharpScriptRuntimeFile.Framework)/%(_CSharpScriptRuntimeFile.Version)/%(_CSharpScriptRuntimeFile.Filename)%(_CSharpScriptRuntimeFile.Extension)"
+      />
+      <_CSharpScriptDotNetFile
+        Include="@(_CSharpScriptRuntimeFile)"
+        Condition="'$(_CSharpScriptDotNet)' == 'true' and ('%(_CSharpScriptRuntimeFile.Filename)' == 'hostfxr' or '%(_CSharpScriptRuntimeFile.Filename)' == 'libhostfxr')"
+        DotNetPath="host/fxr/%(_CSharpScriptRuntimeFile.Version)/%(_CSharpScriptRuntimeFile.Filename)%(_CSharpScriptRuntimeFile.Extension)"
+      />
+    </ItemGroup>
+    <PropertyGroup>
+      <_CSharpScriptAppHostSource>@(_CSharpScriptRuntimeItem->WithMetadataValue('Kind', 'AppHost'))</_CSharpScriptAppHostSource>
+    </PropertyGroup>
+  </Target>
+
+  <!-- In the runtime's project: the compiler, the app host and the files of each shared framework that restore fetched. -->
+  <Target
+    Name="_GetCSharpScriptRuntime"
+    DependsOnTargets="ResolveFrameworkReferences;ResolveReadyToRunCompilers"
+    Returns="@(_CSharpScriptRuntimeItem)"
+  >
+    <ItemGroup>
+      <_CSharpScriptRuntimeItem Include="@(Crossgen2Tool)" Kind="Compiler" />
+      <_CSharpScriptRuntimeItem Include="$(AppHostSourcePath)" Kind="AppHost" />
+      <!-- The SDK also resolves the packs of frameworks that a transitive reference might need: those stay out. -->
+      <_CSharpScriptPack Include="@(ResolvedRuntimePack->'%(FrameworkName)')" />
+      <_CSharpScriptUnreferencedPack Include="@(_CSharpScriptPack)" Exclude="@(FrameworkReference)" />
+      <_CSharpScriptPack Remove="@(_CSharpScriptUnreferencedPack)" />
+      <_CSharpScriptRuntimeItem
+        Include="%(_CSharpScriptPack.PackageDirectory)/runtimes/$(RuntimeIdentifier)/lib/*/*"
+        Kind="Managed"
+        Framework="%(_CSharpScriptPack.Identity)"
+        Version="%(_CSharpScriptPack.NuGetPackageVersion)"
+      />
+      <_CSharpScriptRuntimeItem
+        Include="%(_CSharpScriptPack.PackageDirectory)/runtimes/$(RuntimeIdentifier)/native/*"
+        Kind="Native"
+        Framework="%(_CSharpScriptPack.Identity)"
+        Version="%(_CSharpScriptPack.NuGetPackageVersion)"
       />
     </ItemGroup>
   </Target>
@@ -390,7 +477,7 @@
   <!-- Each helper's own assemblies compile against its closure and that runtime. Assemblies under runtimes/ stay IL. -->
   <Target
     Name="_PrepareCSharpScriptReadyToRun"
-    DependsOnTargets="ResolveReadyToRunCompilers;_GetCSharpScriptHelperFiles;_ResolveCSharpScriptRuntime"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_ResolveCSharpScriptRuntime"
   >
     <ItemGroup>
       <_CSharpScriptReadyToRunInput
@@ -405,7 +492,7 @@
       />
     </ItemGroup>
     <PrepareForReadyToRunCompilation
-      Crossgen2Tool="@(Crossgen2Tool)"
+      Crossgen2Tool="@(_CSharpScriptCompiler)"
       OutputPath="$(IntermediateOutputPath)csharp-script-r2r"
       MainAssembly="@(_CSharpScriptReadyToRunInput->WithMetadataValue('Filename', 'Darp.CodeEditor.CSharpScript.Server'))"
       Assemblies="@(_CSharpScriptReadyToRunInput)"
@@ -423,7 +510,8 @@
   <Target
     Name="_CompileCSharpScriptHelpers"
     DependsOnTargets="_PrepareCSharpScriptReadyToRun"
-    Inputs="@(_CSharpScriptReadyToRunCompile);@(_CSharpScriptPgoData)"
+    Condition="'$(_CSharpScriptReadyToRun)' == 'true'"
+    Inputs="@(_CSharpScriptReadyToRunCompile)"
     Outputs="%(_CSharpScriptReadyToRunCompile.OutputR2RImage)"
   >
     <PropertyGroup>
@@ -437,9 +525,8 @@
       />
     </ItemGroup>
     <RunReadyToRunCompiler
-      Crossgen2Tool="@(Crossgen2Tool)"
+      Crossgen2Tool="@(_CSharpScriptCompiler)"
       UseCrossgen2="true"
-      Crossgen2PgoFiles="@(_CSharpScriptPgoData)"
       ImplementationAssemblyReferences="@(_CSharpScriptHelperReference)"
       ShowCompilerWarnings="false"
       CompilationEntry="@(_CSharpScriptReadyToRunCompile)"
@@ -447,45 +534,105 @@
   </Target>
 
   <!--
-    App hosts that run the helpers on the runtime in ../dotnet and never on another one. A NativeAOT app has none of its
-    own to start from: the SDK ships the one of its own platform, and restore fetches another for UseAppHost=true.
+    The SDK makes the app host that looks in dotnet/ once for each obj/ folder, and keeps it when only the path it looks
+    in changes: the host of an earlier publish must not ship with an old path.
   -->
-  <Target Name="_CreateCSharpScriptAppHosts" DependsOnTargets="_GetCSharpScriptHelperFiles;ResolveFrameworkReferences">
+  <Target
+    Name="_UpdateCSharpScriptAppHostSearch"
+    BeforeTargets="_CreateAppHostForPublish"
+    Condition="'$(AppHostRelativeDotNet)' != ''"
+  >
     <PropertyGroup>
-      <_CSharpScriptAppHostSource>$(AppHostSourcePath)</_CSharpScriptAppHostSource>
-      <_CSharpScriptAppHostSource
-        Condition="'$(_CSharpScriptAppHostSource)' == '' or !Exists('$(_CSharpScriptAppHostSource)')"
-        >$([MSBuild]::NormalizePath('$(NetCoreTargetingPackRoot)', 'Microsoft.NETCore.App.Host.$(RuntimeIdentifier)', '$(BundledNETCoreAppPackageVersion)', 'runtimes', '$(RuntimeIdentifier)', 'native', 'apphost$(_NativeExecutableExtension)'))</_CSharpScriptAppHostSource>
+      <_CSharpScriptSearch>$(AppHostDotNetSearch) $(AppHostRelativeDotNet)</_CSharpScriptSearch>
+      <_CSharpScriptSearchFile>$(IntermediateOutputPath)apphost_publish.search</_CSharpScriptSearchFile>
     </PropertyGroup>
-    <Error
-      Condition="!Exists('$(_CSharpScriptAppHostSource)')"
-      Text="The .NET app host for $(RuntimeIdentifier) is missing, so the C# helpers cannot start. An app without an app host of its own that publishes for another platform than the SDK's sets UseAppHost=true, so that restore fetches it."
+    <ReadLinesFromFile File="$(_CSharpScriptSearchFile)">
+      <Output TaskParameter="Lines" PropertyName="_CSharpScriptSearchBefore" />
+    </ReadLinesFromFile>
+    <Delete
+      Files="$(AppHostForPublishIntermediatePath)"
+      Condition="'$(_CSharpScriptSearchBefore)' != '$(_CSharpScriptSearch)'"
     />
+    <WriteLinesToFile
+      File="$(_CSharpScriptSearchFile)"
+      Lines="$(_CSharpScriptSearch)"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+  </Target>
+
+  <!--
+    Publishing: every folder of the helpers and dotnet/ are replaced, so that a republish leaves nothing of an earlier
+    one. .NET's XML docs come in English, from the reference pack that the lists of the app's build came from. A
+    helper's entry assembly is the one with a runtime configuration; its app host looks in ../../dotnet only.
+  -->
+  <Target
+    Name="_PublishCSharpScriptHelpers"
+    AfterTargets="Publish"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_RestoreCSharpScriptApi;_ResolveCSharpScriptRuntime;_CompileCSharpScriptHelpers"
+    Condition="'$(_CSharpScriptIsApp)' == 'true'"
+  >
+    <PropertyGroup>
+      <_CSharpScriptPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_CSharpScriptPublishDir>
+    </PropertyGroup>
     <ItemGroup>
-      <!-- A helper's entry assembly is the one with a runtime configuration. -->
+      <_CSharpScriptFrameworkDoc
+        Include="@(_CSharpScriptFramework->'%(RootDir)%(Directory)%(Filename).xml')"
+        Condition="'$(PublishCSharpScriptFrameworkDocs)' == 'true' and Exists('%(RootDir)%(Directory)%(Filename).xml')"
+      />
+      <_CSharpScriptPublishFile Include="@(_CSharpScriptHelperFile)" />
+      <_CSharpScriptPublishFile Remove="@(_CSharpScriptReadyToRunCompile)" />
+      <_CSharpScriptPublishFile Include="@(_CSharpScriptReadyToRunFile)" />
+      <_CSharpScriptPublishPath
+        Include="@(_CSharpScriptPublishFile)"
+        PublishedPath="$(_CSharpScriptPublishHelpers)%(_CSharpScriptPublishFile.Helper)/%(_CSharpScriptPublishFile.HelperPath)"
+      />
+      <_CSharpScriptPublishPath
+        Include="@(_CSharpScriptDotNetFile)"
+        PublishedPath="$(_CSharpScriptPublishDir)dotnet/%(_CSharpScriptDotNetFile.DotNetPath)"
+      />
+      <_CSharpScriptPublishPath
+        Include="@(_CSharpScriptFrameworkDoc)"
+        PublishedPath="$(_CSharpScriptPublishHelpers)framework-docs/%(_CSharpScriptFrameworkDoc.Filename)%(_CSharpScriptFrameworkDoc.Extension)"
+      />
+      <!-- The deps.json of a single-file app, which the runner reads, next to the bundle that has the original. -->
+      <_CSharpScriptPublishPath
+        Include="$(IntermediateOutputPath)$(ProjectDepsFileName)"
+        Condition="'$(PublishSingleFile)' == 'true' and '$(_CSharpScriptOwnRuntime)' != 'true'"
+        PublishedPath="$(_CSharpScriptPublishDir)$(ProjectDepsFileName)"
+      />
       <_CSharpScriptHelperConfig
         Include="@(_CSharpScriptHelperFile)"
-        Condition="$([System.String]::Copy('%(Filename)').EndsWith('.runtimeconfig'))"
+        Condition="'$(_CSharpScriptDotNet)' == 'true' and $([System.String]::Copy('%(Filename)').EndsWith('.runtimeconfig'))"
         MainName="$([System.IO.Path]::GetFileNameWithoutExtension('%(Filename)'))"
       />
       <_CSharpScriptHelperMain Include="@(_CSharpScriptHelperConfig->'%(RootDir)%(Directory)%(MainName).dll')" />
       <_CSharpScriptAppHost
-        Include="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)/%(Filename)$(_NativeExecutableExtension)')"
-        HelperPath="%(_CSharpScriptHelperMain.Filename)$(_NativeExecutableExtension)"
+        Include="@(_CSharpScriptHelperMain->'$(_CSharpScriptPublishHelpers)%(Helper)/%(Filename)$(_NativeExecutableExtension)')"
         AppBinaryName="%(_CSharpScriptHelperMain.Filename)%(_CSharpScriptHelperMain.Extension)"
         MainAssembly="%(_CSharpScriptHelperMain.FullPath)"
       />
-      <FileWrites Include="@(_CSharpScriptAppHost)" />
     </ItemGroup>
-    <MakeDir Directories="@(_CSharpScriptAppHost->'%(RootDir)%(Directory)')" />
+    <RemoveDir Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishHelpers)%(Identity)');$(_CSharpScriptPublishHelpers)framework-docs;$(_CSharpScriptPublishHelpers)script-api;$(_CSharpScriptPublishDir)dotnet" />
+    <MSBuild
+      Condition="'$(_CSharpScriptOwnRuntime)' == 'true'"
+      Projects="$(_CSharpScriptApi)"
+      Targets="Publish;_WriteCSharpScriptLists"
+      RemoveProperties="TargetFramework;NoBuild"
+    />
+    <Copy
+      SourceFiles="@(_CSharpScriptPublishPath)"
+      DestinationFiles="@(_CSharpScriptPublishPath->'%(PublishedPath)')"
+    />
     <CreateAppHost
+      Condition="'@(_CSharpScriptAppHost)' != ''"
       AppHostSourcePath="$(_CSharpScriptAppHostSource)"
       AppHostDestinationPath="%(_CSharpScriptAppHost.FullPath)"
       AppBinaryName="%(_CSharpScriptAppHost.AppBinaryName)"
       IntermediateAssembly="%(_CSharpScriptAppHost.MainAssembly)"
       EnableMacOSCodeSign="$(RuntimeIdentifier.StartsWith('osx'))"
       DotNetSearchLocations="AppRelative"
-      AppRelativeDotNet="../dotnet"
+      AppRelativeDotNet="../../dotnet"
     />
   </Target>
 </Project>

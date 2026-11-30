@@ -125,8 +125,18 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # prove.sh hides the installed .NET from the published apps in a mount namespace of bubblewrap's, which Ubuntu's
+      # AppArmor may forbid an unprivileged user.
+      - name: Install bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       # In a temporary folder, outside the repository's MSBuild imports.
-      - name: Pack, publish and run the consumer as JIT and NativeAOT
+      - name: Pack, publish and run the consumer in each way an app ships
         shell: bash
         run: |
           work=$(mktemp -d "${RUNNER_TEMP//\\//}/consumer.XXXXXX")

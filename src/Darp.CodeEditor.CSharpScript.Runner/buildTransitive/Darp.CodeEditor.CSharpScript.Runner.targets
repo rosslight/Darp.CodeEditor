@@ -11,11 +11,12 @@
     />
   </ItemGroup>
 
-  <!-- The bridge loads once, from the runner: the publish of the marked references must resolve the runner's versions. -->
+  <!-- The bridge loads once, from the runner: the marked references must not need newer versions of its packages. -->
   <Target
     Name="_ReadCSharpScriptBridgePins"
-    BeforeTargets="_PublishCSharpScriptApi"
+    BeforeTargets="_RestoreCSharpScriptApi"
     DependsOnTargets="_GetCSharpScriptHelperFiles"
+    Condition="'$(_CSharpScriptIsApp)' == 'true'"
   >
     <ReadLinesFromFile File="@(_CSharpScriptHelperFile->WithMetadataValue('HelperPath', 'bridge-pins.txt'))">
       <Output TaskParameter="Lines" ItemName="_CSharpScriptBridgePinLine" />
