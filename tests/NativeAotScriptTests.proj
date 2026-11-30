@@ -1,0 +1,10 @@
+<!--
+  The C# script tests and their fixture, published in parallel into one folder for the Native AOT run:
+  dotnet publish tests/NativeAotScriptTests.proj -c Release -r <rid> -o <folder>
+-->
+<Project Sdk="Microsoft.Build.Traversal">
+  <ItemGroup>
+    <ProjectReference Include="Darp.CodeEditor.CSharpScript.Tests/Darp.CodeEditor.CSharpScript.Tests.csproj" />
+    <ProjectReference Include="Darp.CodeEditor.CSharpScript.Tests.BeforeSetup/Darp.CodeEditor.CSharpScript.Tests.BeforeSetup.csproj" />
+  </ItemGroup>
+</Project>
