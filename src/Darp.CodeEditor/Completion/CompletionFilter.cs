@@ -192,10 +192,11 @@ internal sealed class CompletionFilter
 
     /// <summary>
     /// Hides the list, as completion waits for an answer or ends: the filter under way stops, and an accept that waits
-    /// for it is dropped.
+    /// for it is dropped. Only what the filter showed goes: "Loading…" stays while a newer request waits.
     /// </summary>
     public void Hide()
     {
+        bool showed = IsShowing || ShowsNoMatch;
         ShowsNoMatch = false;
         _frozenAt = null;
         _filtering?.Cancellation.Cancel();
@@ -204,7 +205,8 @@ internal sealed class CompletionFilter
         _shown = null;
         Items = [];
         _resolver.Hide();
-        _view.Hide();
+        if (showed)
+            _view.Hide();
     }
 
     /// <summary>
@@ -243,7 +245,8 @@ internal sealed class CompletionFilter
         {
             KeyGesture? pressed = _waiting is { } waiting && waiting.At == key ? waiting.Key : null;
             // An incomplete list may have more for what is typed, and a newer request, as for a trigger character typed
-            // while the list showed, brings a list of its own: its answer shows, or ends completion when it has nothing.
+            // while the list showed, brings a list of its own, also asked for by key: its answer shows, or ends
+            // completion when it has nothing and completion was opened by typing.
             bool byKey = _owner.ByKey;
             bool more = key.Answer.List.IsIncomplete || _owner.Asking;
             if (byKey && _shown?.Answer != key.Answer)
@@ -258,7 +261,7 @@ internal sealed class CompletionFilter
                 Freeze(key);
                 return;
             }
-            else if (!byKey && more)
+            else if (_owner.Asking || (!byKey && more))
                 Hide();
             else
                 _owner.Close();

@@ -511,8 +511,11 @@ How the client talks to a server, where the protocol leaves a choice:
     the server preselects among those that match best. Up to 2,000 items tolerate a typo of two neighbouring
     characters, and typing on ranks only what shows, so a longer list tolerates one once typing has shortened it. When
     nothing matches a list asked for by key or still being asked for again, it freezes: it keeps its rows, without bold
-    characters, while the caret is in a word. Asked for by key with nothing at all, it says "No suggestions." until the
-    next key or caret move. Matching runs off the UI thread,
+    characters, while the caret is in a word. Asked for by key with nothing at all, it says "No suggestions." until
+    completion ends or a newer answer has items; a word that typing starts after where it was asked asks again, where
+    typing opens completion. Asked for by key, a request that has waited 50 ms on the document's clock while the list
+    shows nothing says "Loading…" until its answer shows, as in VS Code; completion opened by typing shows neither
+    message. Matching runs off the UI thread,
     whatever the list's length and the typed text's: each change cancels the filter under way, and the list shows the
     newest result, the previous one meanwhile. The UI thread reads no text for it, and matching reads the first 128
     characters of an item's typed text, as VS Code's does: an edit that starts further before the caret, also when
@@ -520,11 +523,12 @@ How the client talks to a server, where the protocol leaves a choice:
   - **Asking again:** a list marked `isIncomplete` is asked for again on each character that the user types on in a
     word, for incomplete completions, and shows meanwhile. Moving back before where completion was asked asks again
     while a word is left, as invoked, as VS Code does, and so does an edit before it, as by another editor of the
-    document: the list's positions no longer fit the text. A newer request cancels the one under way with
-    `$/cancelRequest`, and so does ending completion; the answer of a request that is no longer the latest is
-    dropped. An answer that comes after typing is filtered with what was typed since. A trigger character asks again
-    also while a list shows, as in VS Code, and the new answer's list replaces it; meanwhile the list shows what still
-    matches, and nothing left to show ends completion only once the new answer has nothing either.
+    document: the list's positions no longer fit the text. These requests are asked for by key when completion was. A
+    newer request cancels the one under way with `$/cancelRequest`, and so does ending completion; the answer of a
+    request that is no longer the latest is dropped. An answer that comes after typing is filtered with what was typed
+    since. A trigger character asks again also while a list shows, as in VS Code, also one asked for by key, and the
+    new answer's list replaces it; meanwhile the list shows what still matches, and nothing left to show ends
+    completion only once the new answer has nothing either, or, asked for by key, says "No suggestions." then.
   - **Committing:** Enter inserts, Tab and Shift+Enter replace, and a click or one of the item's commit characters, or
     the server's `allCommitCharacters` for an item that names none, insert; a commit character then goes in, and asks
     again if it is a trigger character, as in VS Code, unless the item put it in right before where the caret lands, as
@@ -1315,6 +1319,11 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
   inside a small window, and above its line when there is no room below;
 - completion ends on Escape, on leaving the word, on focus loss, when its line scrolls out of view, and when the
   server stops serving the document;
+- asked for by key, "Loading…" shows once the request has waited 50 ms, with a clock that the test advances, not a
+  millisecond before, and stays while the user types and while moving back asks again, until the answer's list shows;
+  typing that opens completion shows no such message. An empty answer says "No suggestions." while the user types on
+  in the word and moves on in the line, until Escape, and a word typed after it asks again and its list shows. A
+  trigger character typed while a list asked for by key shows asks again, and the new list shows;
 - signature help opens on "(" with the active parameter in bold and its Markdown, moves the parameter at once on ",",
   asks again only after 120 ms without an edit, with a clock that the test advances, also after an edit that leaves
   the caret where it was, shows the other signatures on

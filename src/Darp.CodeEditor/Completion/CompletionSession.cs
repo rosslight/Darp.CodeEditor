@@ -73,6 +73,20 @@ internal sealed class CompletionSession
     /// <summary>Whether the user asked by key: when nothing matches, the list freezes or says so.</summary>
     public bool ByKey { get; set; }
 
+    /// <summary>
+    /// The wait before "Loading…" shows for the request under way, asked by key; null for none. Setting it ends the
+    /// wait before.
+    /// </summary>
+    public ITimer? LoadingDelay
+    {
+        get;
+        set
+        {
+            field?.Dispose();
+            field = value;
+        }
+    }
+
     /// <summary>The request asked last: the one under way, or the one whose answer shows.</summary>
     public CompletionRequest Latest =>
         Pending ?? Answer?.Request ?? throw new InvalidOperationException("Completion was not asked for.");

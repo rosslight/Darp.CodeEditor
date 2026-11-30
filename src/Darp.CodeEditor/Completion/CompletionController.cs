@@ -1,6 +1,7 @@
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Logging;
+using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using Darp.CodeEditor.Commands;
@@ -20,13 +21,19 @@ namespace Darp.CodeEditor.Completion;
 /// <remarks>
 /// <para>
 /// Completion opens on Ctrl+Space, also on macOS, on the server's trigger characters, and on a word that typing ends or
-/// starts, where the language's quick suggestions say (<see cref="QuickSuggest"/>). Until the server answers, nothing
+/// starts, where the language's quick suggestions say (<see cref="QuickSuggest"/>). Until the server answers, no list
 /// shows; what is typed meanwhile filters its answer, and so does what is typed while the list shows
 /// (<see cref="CompletionFilter"/>). Opened by typing, an answer with nothing ends completion, and typing on in its word
 /// opens nothing. A list that the server marks incomplete is asked for again as the user types on, and shows meanwhile.
 /// Moving back before where completion was asked, and any edit before it, as by another editor of the document, asks
 /// again while a word is left, as VS Code does when the caret moves back: the list's positions no longer fit the text.
-/// Asked for by key, an empty answer says "No suggestions." until the next key or caret move.
+/// </para>
+/// <para>
+/// Asked for by key, completion says what it waits for or lacks, as VS Code's suggest widget: a request that has waited
+/// 50 ms for its answer while the list shows nothing says "Loading…", and an answer with nothing says
+/// "No suggestions.", until completion ends or a newer answer has items. That goes on for the requests that completion
+/// asks after the key until it ends, as when the caret moves back. While it says "No suggestions.", a word that typing
+/// starts after where completion was asked asks again, where typing opens completion.
 /// </para>
 /// <para>
 /// Up, Down, Page Up and Page Down select among the rows that show, while there is more than one item; with one, they
@@ -42,13 +49,17 @@ namespace Darp.CodeEditor.Completion;
 /// the keyboard's (<see cref="CaretMoves"/>), as by a click, an undo, code or another editor's edit before the caret, the
 /// editor becoming read-only, the list scrolling out of view, the text losing the keyboard focus, also to the search
 /// bar, which ends an accept that waits for the filter, a server that starts or stops serving the document, new colors,
-/// the list running out of matches, and the editor no longer showing the document. Ending it hides "No suggestions."
-/// too, and cancels the request still under way with <c>$/cancelRequest</c>, and so does a newer request; a late answer
-/// is dropped.
+/// the list running out of matches, and the editor no longer showing the document. Ending it hides its message too,
+/// and cancels the request still under way with <c>$/cancelRequest</c>, and so does a newer request; a late answer is
+/// dropped.
 /// </para>
 /// </remarks>
 internal sealed class CompletionController : IEditorFeature
 {
+    /// <summary>How long a request asked for by key waits before "Loading…" shows, as in VS Code.</summary>
+    private static readonly TimeSpan s_loadingDelay = TimeSpan.FromMilliseconds(50);
+
+    private readonly Dispatcher _dispatcher;
     private readonly TextArea _textArea;
     private readonly TextDocument _buffer;
     private readonly CodeDocument _document;
@@ -80,6 +91,7 @@ internal sealed class CompletionController : IEditorFeature
         Action<KeyGesture> performKey
     )
     {
+        _dispatcher = editor.Dispatcher;
         _textArea = textArea;
         _buffer = textArea.Document;
         _document = document;
@@ -173,15 +185,11 @@ internal sealed class CompletionController : IEditorFeature
 
     /// <summary>
     /// The keys of completion's list while it shows more than one item, from the editor's key handler while the text area
-    /// has the keyboard: those that select. Any key ends "No suggestions." of an empty answer.
+    /// has the keyboard: those that select.
     /// </summary>
     /// <returns>Whether the key was completion's.</returns>
-    public bool OnKeyDown(KeyEventArgs e)
-    {
-        if (_session is null)
-            _view.HideNoSuggestions();
-        return _session is not null && e.KeyModifiers == KeyModifiers.None && _filter.SelectByKey(e.Key);
-    }
+    public bool OnKeyDown(KeyEventArgs e) =>
+        _session is not null && e.KeyModifiers == KeyModifiers.None && _filter.SelectByKey(e.Key);
 
     /// <summary>
     /// Text the user types, before it goes in: one of the selected item's commit characters commits it, and then goes in
@@ -226,22 +234,20 @@ internal sealed class CompletionController : IEditorFeature
     /// <summary>Does the normal action of a key whose accept waited for the filter and found nothing to commit.</summary>
     public void PerformKey(KeyGesture key) => _performKey(key);
 
-    /// <summary>Ends "No suggestions." of an empty answer, as any key does.</summary>
-    public void HideNoSuggestions() => _view.HideNoSuggestions();
-
     /// <summary>
     /// Ends completion: closes the list, cancels the server's requests still under way, and drops what they would show.
     /// </summary>
     /// <returns>Whether the list or a message showed.</returns>
     public bool Close()
     {
-        bool showedEmpty = _view.HideNoSuggestions();
         if (_session is not { } session)
-            return showedEmpty;
-        bool showed = _filter.IsShowing || _filter.ShowsNoMatch;
+            return false;
+        bool showed = _view.IsOpen;
         _session = null;
         session.Pending?.Cancellation.Cancel();
+        session.LoadingDelay = null;
         _filter.Hide();
+        _view.Hide();
         _resolver.Clear();
         return showed;
     }
@@ -264,7 +270,8 @@ internal sealed class CompletionController : IEditorFeature
 
     /// <summary>
     /// Asks the server for completion at the caret. While completion is open, the request replaces the one under way,
-    /// and the items that show stay until it answers. Asked <paramref name="byKey"/>, it says when nothing matches.
+    /// and what shows stays until it answers. Asked <paramref name="byKey"/>, it says when it is loading and when
+    /// nothing matches.
     /// </summary>
     private void Ask(CompletionTrigger trigger, bool byKey = false)
     {
@@ -272,13 +279,30 @@ internal sealed class CompletionController : IEditorFeature
         if (!_textArea.ReadOnlySectionProvider.CanInsert(caret))
             return;
         var request = new CompletionRequest(_document.CurrentSnapshot, WordBefore(caret));
-        _view.HideNoSuggestions();
         CompletionSession session = _session ??= new CompletionSession();
         session.ByKey |= byKey;
         session.Pending?.Cancellation.Cancel();
         session.Pending = request;
+        session.LoadingDelay = session.ByKey ? ShowLoadingLater(session, request) : null;
         AskAsync(session, request, trigger);
     }
+
+    /// <summary>
+    /// Says "Loading…" once <paramref name="request"/> has waited for its answer for the delay, while it is still the
+    /// one under way and the list shows nothing, so that an answer that comes soon shows without it.
+    /// </summary>
+    private ITimer ShowLoadingLater(CompletionSession session, CompletionRequest request) =>
+        _document.TimeProvider.CreateTimer(
+            _ =>
+                _dispatcher.Post(() =>
+                {
+                    if (_session == session && session.Pending == request && !_view.IsOpen)
+                        _view.ShowLoading(request.Word.Start);
+                }),
+            null,
+            s_loadingDelay,
+            Timeout.InfiniteTimeSpan
+        );
 
     /// <summary>Shows the server's answer, unless completion ended or asked again meanwhile.</summary>
     private async void AskAsync(CompletionSession session, CompletionRequest request, CompletionTrigger trigger)
@@ -294,16 +318,11 @@ internal sealed class CompletionController : IEditorFeature
             if (_session != session || session.Pending != request)
                 return;
             session.Pending = null;
+            session.LoadingDelay = null;
             if (list is null || list.Items.Count == 0)
             {
-                // Asked by key, the user learns that there is nothing; once a list showed, it says that nothing
-                // matches. Otherwise a complete list without items ends completion.
-                if (session is { ByKey: true, Answer: null })
-                {
-                    Close();
-                    _view.ShowNoSuggestions(request.Word.Start);
-                    return;
-                }
+                // Asked by key, the list says that nothing matches, as the filter finds. Otherwise a complete list
+                // without items ends completion.
                 if (!session.ByKey)
                 {
                     // An accept that waits for the text and caret that this answer is for does its key's normal
@@ -332,11 +351,7 @@ internal sealed class CompletionController : IEditorFeature
     private void Update()
     {
         if (_session is not { } session)
-        {
-            // "No suggestions." of an empty answer shows until the caret moves.
-            _view.HideNoSuggestions();
             return;
-        }
         int caret = _textArea.Caret.Offset;
         CompletionRequest latest = session.Latest;
         if (
@@ -414,7 +429,11 @@ internal sealed class CompletionController : IEditorFeature
         }
     }
 
-    /// <summary>Opens completion on the server's trigger characters, and where typing opens it.</summary>
+    /// <summary>
+    /// Opens completion on the server's trigger characters, and where typing opens it: also while the list says
+    /// "No suggestions.", in a word that starts after where completion was asked, as VS Code asks again on heading into
+    /// a new word while it has nothing to show.
+    /// </summary>
     private void OnTextEntered(object? sender, TextInputEventArgs e)
     {
         if (e.Text is not { Length: > 0 } text || _document.Features?.Completion is not { } provider)
@@ -422,9 +441,16 @@ internal sealed class CompletionController : IEditorFeature
         char typed = text[^1];
         if (provider.TriggerCharacters.Contains(typed))
             Ask(new CompletionTrigger(CompletionTriggerKind.TriggerCharacter, typed));
-        else if (_session is null && _quickSuggest.Opens(typed))
+        else if ((_session is null || IsInNewWordWithoutSuggestions(_session)) && _quickSuggest.Opens(typed))
             Ask(new CompletionTrigger(CompletionTriggerKind.Invoked));
     }
+
+    /// <summary>
+    /// Whether the list says "No suggestions." while the caret is in a word that starts after where completion was
+    /// asked.
+    /// </summary>
+    private bool IsInNewWordWithoutSuggestions(CompletionSession session) =>
+        _filter.ShowsNoMatch && WordBefore(_textArea.Caret.Offset).Start > session.Latest.Offset;
 
     /// <summary>
     /// A caret that the keyboard moves filters, asks again or ends completion; any other move ends it.

@@ -65,16 +65,21 @@ public sealed class CompletionTests(UiFixture ui)
             (await fake.WaitForAsync("completion ")).ShouldEndWith(" 2 . 6");
         });
 
-    [Fact]
-    public Task A_trigger_character_typed_while_a_list_shows_asks_again_and_its_list_shows() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_trigger_character_typed_while_a_list_shows_asks_again_and_its_list_shows(bool byKey) =>
         _ui.Run(async () =>
         {
             var fake = new FakeServer();
             await using var server = new LanguageServer(fake.Options);
             using CodeDocument words = await SetCompletionAsync(server, fake, Items("date", "datetime"));
-            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, byKey ? "da" : "");
             using var window = new EditorWindow(new CodeEditor { Document = document });
-            window.Type("da");
+            if (byKey)
+                await OpenAsync(window, 2);
+            else
+                window.Type("da");
             (await WaitForLabelsAsync(window)).ShouldBe(["date", "datetime"]);
             // The server answers the next request only once released: the word's list, filtered for the dot, has
             // nothing left by then.
@@ -2015,27 +2020,139 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
-    public Task Asked_by_key_an_empty_answer_says_No_suggestions_until_the_next_key() =>
+    public Task Asked_by_key_a_request_that_waits_says_Loading_after_50_ms_until_its_answer_shows() =>
         _ui.Run(async () =>
         {
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Math", "Console", "Convert"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = C");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            window.Editor.Selection = new TextSelection(5);
+
+            window.Press(Key.Space, KeyModifiers.Control);
+
+            await fake.WaitForAsync("completion ");
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(49));
+            List(window).ShouldBeNull();
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+            // What is typed meanwhile filters the answer once it comes.
+            window.Type("o");
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+            using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
+            await WaitForLabelsAsync(window, ["Console", "Convert"]);
+        });
+
+    [Fact]
+    public Task Opened_by_typing_a_request_that_waits_shows_nothing() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Count", "Length"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+
+            // A word that typing starts, and a trigger character.
+            window.Type("x");
+            await fake.WaitForAsync("completion ");
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldBeNull();
+            window.Type(".");
+            await fake.WaitForAsync("completion ", 2);
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldBeNull();
+
+            using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
+            await WaitForLabelsAsync(window, ["Count", "Length"]);
+        });
+
+    [Fact]
+    public Task Asked_by_key_moving_back_asks_again_by_key_and_says_Loading_while_nothing_else_shows() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Console", "Convert"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Conv");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await OpenAsync(window, 4);
+            await WaitForLabelsAsync(window, ["Convert"]);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+
+            // The list's positions no longer fit: it closes while completion asks again.
+            window.Press(Key.Back);
+            await fake.WaitForAsync("completion ", 2);
+            List(window).ShouldBeNull();
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+            // Asked again once more, it goes on saying so.
+            window.Press(Key.Back);
+            await fake.WaitForAsync("completion ", 3);
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+
+            using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
+            await WaitForLabelsAsync(window, ["Console", "Convert"]);
+        });
+
+    [Fact]
+    public Task Asked_by_key_an_empty_answer_says_No_suggestions_until_completion_ends() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument answer = await SetCompletionAsync(server, fake, Items());
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "one two");
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
             window.Editor.Selection = new TextSelection(3);
 
             window.Press(Key.Space, KeyModifiers.Control);
 
             await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
             Labels(window).ShouldBeEmpty();
+            // The answer came first: "Loading…" does not take its place once the request would have waited long enough.
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldNotBeNull().Message.ShouldBe("No suggestions.");
+            // Typing on in the word and moving on in the line keep it, as for a list, and ask nothing more.
+            window.Type("s");
             window.Press(Key.Right);
-            List(window).ShouldBeNull();
-            // Escape closes it too, and goes no further.
-            window.Press(Key.Space, KeyModifiers.Control);
-            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            await ranking.RanAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            List(window).ShouldNotBeNull().Message.ShouldBe("No suggestions.");
+            await BarrierAsync(server, fake);
+            fake.LinesStartingWith("completion ").Count.ShouldBe(1);
+            // Escape closes it, and goes no further.
             window.Press(Key.Escape);
             List(window).ShouldBeNull();
+        });
+
+    [Fact]
+    public Task Asked_by_key_after_No_suggestions_a_word_that_typing_starts_asks_again_and_its_list_shows() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items());
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "one");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            window.Editor.Selection = new TextSelection(3);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            // As a server that has items once it has loaded.
+            using CodeDocument loaded = await SetCompletionAsync(server, fake, Items("two", "three"));
+
+            window.Type(" t");
+
+            (await fake.WaitForAsync("completion ", 2)).ShouldEndWith(" 1 - 5");
+            await WaitForLabelsAsync(window, ["three", "two"]);
         });
 
     [Fact]
