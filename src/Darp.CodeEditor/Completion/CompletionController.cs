@@ -74,7 +74,6 @@ internal sealed class CompletionController : IEditorFeature
         CodeDocument document,
         BackgroundTextMateHighlighter highlighter,
         SnippetController snippets,
-        AutoClosingPairs pairs,
         TextChanges changes,
         CaretMoves caretMoves,
         TaskScheduler background,
@@ -87,7 +86,7 @@ internal sealed class CompletionController : IEditorFeature
         _caretMoves = caretMoves;
         _performKey = performKey;
         _view = new CompletionView(editor, textArea.TextView);
-        _commit = new CompletionCommit(textArea, document, snippets, pairs, changes, RunFollowUp);
+        _commit = new CompletionCommit(textArea, document, snippets, changes, RunFollowUp);
         _resolver = new CompletionResolver(_view, highlighter);
         _filter = new CompletionFilter(
             _view,

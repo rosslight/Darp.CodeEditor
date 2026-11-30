@@ -14,10 +14,12 @@ namespace Darp.CodeEditor.Completion;
 /// and Shift+Tab select the next and the previous stop.
 /// </summary>
 /// <remarks>
-/// The stops follow the edits, and the selected stop grows as the user types at its edges. The session ends at the final
-/// stop, on <see cref="End"/>, as for Escape, when the selection leaves the stops, when the step that inserted the snippet
-/// is undone, when a change removes all of its text, and when the editor stops showing the document. A snippet that goes
-/// in during a session replaces it. The stops show in the theme's snippet tab stop colors.
+/// The stops follow the edits, and the selected stop grows as the user types at its edges. Once selected, an empty stop
+/// between a pair, as the arguments' in <c>Name(|)</c>, steps over and deletes as a pair that typing closed
+/// (<see cref="AutoClosingPairs.TakeAroundCaret"/>). The session ends at the final stop, on <see cref="End"/>, as for
+/// Escape, when the selection leaves the stops, when the step that inserted the snippet is undone, when a change
+/// removes all of its text, and when the editor stops showing the document. A snippet that goes in during a session
+/// replaces it. The stops show in the theme's snippet tab stop colors.
 /// </remarks>
 internal sealed class SnippetController : IBackgroundRenderer, IDisposable
 {
@@ -27,17 +29,19 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
     private readonly TextArea _textArea;
     private readonly TextDocument _buffer;
     private readonly CodeDocument _document;
+    private readonly AutoClosingPairs _pairs;
     private TextAreaColors? _colors;
     private Session? _session;
 
     /// <summary>Whether the controller selects a stop: it does not follow its own selection.</summary>
     private bool _selecting;
 
-    public SnippetController(TextArea textArea, CodeDocument document)
+    public SnippetController(TextArea textArea, CodeDocument document, AutoClosingPairs pairs)
     {
         _textArea = textArea;
         _buffer = textArea.Document;
         _document = document;
+        _pairs = pairs;
         _buffer.Changing += OnBufferChanging;
         _buffer.TextChanged += OnBufferTextChanged;
         _textArea.Caret.PositionChanged += OnSelectionChanged;
@@ -190,6 +194,8 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
             _textArea.Selection = Selection.Create(_textArea, start, end);
         _textArea.Caret.Offset = end;
         _selecting = false;
+        if (start == end)
+            _pairs.TakeAroundCaret();
         _textArea.Caret.BringCaretToView();
         if (session.Current == session.Stops.Count - 1)
             End();

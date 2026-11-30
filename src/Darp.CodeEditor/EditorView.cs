@@ -74,7 +74,7 @@ internal sealed class EditorView : IDisposable
         _squiggles = new SquiggleLayer(area, document);
         SemanticHighlighter = new SemanticHighlighter(area.TextView, document, editor.Dispatcher, semanticTokens);
         _hover = new HoverController(editor, area, document, _squiggles, Highlighter);
-        _snippets = new SnippetController(area, document);
+        _snippets = new SnippetController(area, document, _pairs);
         // After typing: it sees typed text first, so that a typed "(" has its ")" when completion asks.
         _completion = new CompletionController(
             editor,
@@ -82,7 +82,6 @@ internal sealed class EditorView : IDisposable
             document,
             Highlighter,
             _snippets,
-            _pairs,
             _changes,
             _caretMoves,
             editor.BackgroundScheduler,

@@ -54,6 +54,43 @@ public sealed class CallCompletionTests(ScriptServerFixture fixture)
         toList.Command.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task A_generic_method_whose_arguments_do_not_give_its_type_arguments_goes_in_with_the_caret_between_them()
+    {
+        using var script = await _fixture.OpenAsync("using System.Linq;\nvar items = new object[] { 1 }.OfT|");
+        CompletionList list = await script.CompleteAsync();
+        // Its only parameter is the receiver, which does not name its type parameter.
+        CompletionItem ofType = list.Items.Single(item => item.Label == "OfType<>");
+        ofType.Edit.NewText.ShouldBe("OfType<$1>()$0");
+        ofType.Command.ShouldBeNull();
+        // Typed, "<" commits it and goes in once; "(" would go in between the angle brackets.
+        ofType.CommitCharacters.ShouldBe("<");
+        // The receiver gives Select's first type argument, and the lambda its second.
+        CompletionItem select = list.Items.Single(item => item.Label == "Select<>");
+        select.Edit.NewText.ShouldBe("Select($0)");
+        select.CommitCharacters.ShouldBe("(");
+
+        // Tab goes on to the arguments.
+        using var parse = await _fixture.OpenAsync("var day = System.Enum.Pars|");
+        CompletionList parseList = await parse.CompleteAsync();
+        CompletionItem generic = parseList.Items.Single(item => item.Label == "Parse<>");
+        generic.Edit.NewText.ShouldBe("Parse<$1>($0)");
+        generic.Command.ShouldBe(ParameterHints);
+        // The overloads that take a type go in as other calls.
+        parseList.Items.Single(item => item.Label == "Parse").Edit.NewText.ShouldBe("Parse($0)");
+
+        // One overload that infers them is enough, as Deserialize's of a JsonTypeInfo<TValue>.
+        using var json = await _fixture.OpenAsync("var value = System.Text.Json.JsonSerializer.Deser|");
+        (await json.CompleteAsync())
+            .Items.Single(item => item.Label == "Deserialize<>")
+            .Edit.NewText.ShouldBe("Deserialize($0)");
+
+        // Between the angle brackets, signature help shows the type parameters.
+        using var typeArguments = await _fixture.OpenAsync("var day = System.Enum.Parse<|>(\"Monday\");");
+        SignatureHelpInfo help = (await typeArguments.SignatureHelpAsync()).ShouldNotBeNull();
+        help.Signatures[help.ActiveSignature].Label.ShouldContain("Parse<");
+    }
+
     [Theory]
     // The call's arguments follow already, as when its name is typed anew.
     [InlineData("var sum = Ad|(1, 2);", "Add")]

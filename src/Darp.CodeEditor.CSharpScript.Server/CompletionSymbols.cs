@@ -113,23 +113,10 @@ internal sealed class CompletionSymbols
         Of(item).Any(symbol => symbol is IFieldSymbol { ContainingType.IsScriptClass: true });
 
     /// <summary>
-    /// Whether one of the methods that <paramref name="item"/> names takes an argument: a reduced extension method's
-    /// receiver is none. Null when it names no method.
+    /// The call of the methods that <paramref name="item"/> names (<see cref="CallCompletion.Of"/>): a reduced
+    /// extension method's receiver is no argument. Null when it names no method.
     /// </summary>
-    public bool? TakesArguments(CompletionItem item)
-    {
-        bool? takes = null;
-        foreach (ISymbol symbol in Of(item))
-        {
-            if (symbol is IMethodSymbol method)
-            {
-                if (method.Parameters.Length > 0)
-                    return true;
-                takes = false;
-            }
-        }
-        return takes;
-    }
+    public Call? CallOf(CompletionItem item) => CallCompletion.Of(Of(item), item.DisplayTextSuffix == "<>");
 
     /// <summary>Whether <paramref name="item"/> names only methods that every object has, or overrides of them.</summary>
     public bool IsObjectMethod(CompletionItem item)

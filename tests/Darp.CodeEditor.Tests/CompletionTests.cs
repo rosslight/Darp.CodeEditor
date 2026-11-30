@@ -780,6 +780,41 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_call_that_names_its_type_arguments_takes_them_first_and_then_its_arguments() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "make<>", "filterText": "make", "insertText": "make<$1>($0)",
+                      "insertTextFormat": 2, "commitCharacters": ["<"],
+                      "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" } } ] }
+                    """
+                )
+            );
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ma");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Type("<");
+            document.Text.ShouldBe("make<>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(5));
+
+            window.Type("T");
+            window.Press(Key.Tab);
+            window.Editor.Selection.ShouldBe(new TextSelection(8));
+            // The parentheses step over as those of a call without type arguments.
+            window.Type("1)");
+            document.Text.ShouldBe("make<T>(1)");
+            window.Editor.Selection.ShouldBe(new TextSelection(10));
+        });
+
+    [Fact]
     public Task A_calls_parentheses_step_over_and_delete_as_a_pair_that_the_editor_closed() =>
         _ui.Run(async () =>
         {

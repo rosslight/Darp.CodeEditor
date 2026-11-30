@@ -531,9 +531,10 @@ How the client talks to a server, where the protocol leaves a choice:
     such as for a property's value, and its `editor.action.triggerParameterHints` command asks for signature help as
     its key does, such as in a call that the item put in. With additional edits that a resolve still brings, asking for
     signature help runs once they went in, as they may be the import that names the call, and not once the user typed
-    on; a commit character that went in after the item is part of the commit. No other command of an item runs. An empty pair of single
-    characters among the language's auto-closing pairs that a snippet's first stop is between, as `Name(|)`, steps
-    over and deletes as one that typing closed, while auto-closing is on.
+    on; a commit character that went in after the item is part of the commit. No other command of an item runs. An
+    empty pair of single characters among the language's auto-closing pairs around a snippet's empty stop, as
+    `Name(|)`, steps over and deletes as one that typing closed once the session selects that stop, while auto-closing
+    is on.
   - **Resolving:** the selected item is resolved when it is selected, and the resolve of an item that is no longer
     selected is cancelled. Its detail, as code highlighted with the document's grammar, and below a line its
     documentation show beside the list, in the look of every popup of code and docs (section 2), as much of both as a
@@ -680,7 +681,12 @@ app's script environments.
   `;` or a space would go in between its parentheses. A method's item puts in its name alone where its arguments
   follow already, inside a word, where its insert and replace ranges differ, in `nameof`, in a documentation comment,
   and as the right operand of `+=` or `-=`. Other places that take a method group, such as an argument of a delegate's
-  type, get the call too: telling them apart would take the type that the place expects.
+  type, get the call too: telling them apart would take the type that the place expects. A generic method's item,
+  `Name<>`, whose overloads all have a type parameter in none of their parameters' types, an extension method's
+  receiver counted, puts in `Name<$1>($0)`, or `Name<$1>()$0` without arguments: C# infers type arguments from
+  arguments alone, so the caret goes between the angle brackets first, and Tab goes on. Only `<` commits it, and goes
+  in once. One overload that infers them, as `JsonSerializer.Deserialize<TValue>`'s of a `JsonTypeInfo<TValue>`, makes
+  it a call as any other, which only `(` commits: a `<` typed after part of its name stays as typed.
 - **Commit characters** are Roslyn's, as its own server gives them to clients that always select an item hard: its
   defaults, which the server names as `allCommitCharacters`, as each item's rules change them. Nothing commits in a
   list that only suggests, as where a lambda's parameter may be named, or after typed punctuation; before a name is

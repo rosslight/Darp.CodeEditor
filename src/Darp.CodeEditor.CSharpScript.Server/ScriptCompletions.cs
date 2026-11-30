@@ -219,9 +219,9 @@ internal sealed class ScriptCompletions
             // Variables and members show their type; named arguments don't.
             string? type = group is VariableGroup or MemberGroup or ObjectGroup ? symbols?.TypeOf(item) : null;
             // A method whose overloads the server can't find goes in as one that takes arguments.
-            bool? call =
+            Call? call =
                 callsFit && insert == span && !isSnippet && CallCompletion.IsMethod(item)
-                    ? symbols?.TakesArguments(item) ?? true
+                    ? symbols?.CallOf(item) ?? new Call(TakesArguments: true, NamesTypeArguments: false)
                     : null;
             LspCompletionItem lsp = ToLsp(item, index, insert, span, newText, filterText, isSnippet, group, type, call);
             items.Add(
@@ -263,9 +263,9 @@ internal sealed class ScriptCompletions
                     // Roslyn's lists share these items, and each list moves them to its span: a copy keeps this one's,
                     // which resolve needs.
                     sent[index] = item.AddProperty(nameof(ScriptCompletions), "");
-                    bool? call =
-                        callsFit && insert == list.Span && overloads.Count > 0
-                            ? overloads.Any(method => method.Parameters.Length > 0)
+                    Call? call =
+                        callsFit && insert == list.Span
+                            ? CallCompletion.Of(overloads, item.DisplayTextSuffix == "<>")
                             : null;
                     items.Add(
                         ToLsp(
@@ -293,7 +293,8 @@ internal sealed class ScriptCompletions
 
         // A method's item that goes in as a call (CallCompletion), whose text is the method's name, puts in its
         // parentheses: with the caret between them and the command that opens its parameter hints when it takes
-        // arguments, and else after them. Only "(" commits it, where anything does.
+        // arguments, and else after them. Only "(" commits it, where anything does. One that names its type arguments
+        // puts in angle brackets before, with the caret between them first, and only "<" commits it.
         LspCompletionItem ToLsp(
             CompletionItem item,
             int index,
@@ -304,18 +305,28 @@ internal sealed class ScriptCompletions
             bool isSnippet,
             char group,
             string? type,
-            bool? call
+            Call? call
         )
         {
             if (last.Edit is null || last.Insert != insert || last.Replace != replace)
                 last = (insert, replace, Edit(insert, replace));
             string[]? commitCharacters = commit.Of(item);
-            if (call is { } takesArguments)
+            if (call is { } shape)
             {
-                newText = takesArguments ? Snippets.Escape(newText) + "($0)" : newText + "()";
-                isSnippet = takesArguments;
+                string name = Snippets.Escape(newText);
+                (newText, isSnippet) = shape switch
+                {
+                    { NamesTypeArguments: true, TakesArguments: true } => (name + "<$1>($0)", true),
+                    { NamesTypeArguments: true } => (name + "<$1>()$0", true),
+                    { TakesArguments: true } => (name + "($0)", true),
+                    _ => (newText + "()", false),
+                };
                 if (commitCharacters is not [])
-                    commitCharacters = CallCompletion.CommitCharacters;
+                {
+                    commitCharacters = shape.NamesTypeArguments
+                        ? CallCompletion.TypeArgumentCommitCharacters
+                        : CallCompletion.CommitCharacters;
+                }
             }
             LspCompletionEdit edit = last.Edit with { NewText = newText };
             string label = Label(item);
@@ -331,7 +342,7 @@ internal sealed class ScriptCompletions
                 CommitCharacters: commitCharacters,
                 InsertTextFormat: isSnippet ? Snippets.Format : null,
                 LabelDetails: type is null ? null : new LspCompletionItemLabelDetails(Description: type),
-                Command: call == true ? CallCompletion.ParameterHints : null
+                Command: call is { TakesArguments: true } ? CallCompletion.ParameterHints : null
             );
         }
     }

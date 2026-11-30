@@ -11,8 +11,8 @@ namespace Darp.CodeEditor.Editing;
 /// <see cref="CodeEditor.AutoClosing"/> is on; typing steps over, and Backspace deletes, only what the editor closed,
 /// while the caret stays inside, as VS Code's default <c>editor.autoClosingOvertype</c> and <c>autoClosingDelete</c>; an
 /// opening character typed over a selection surrounds it. A pair kept out of strings or comments closes only where the
-/// tokens, found within a short time on the UI thread, say neither. A pair that completion put in around the caret, as
-/// a call's parentheses, steps over and deletes as one that the editor closed.
+/// tokens, found within a short time on the UI thread, say neither. A pair around a snippet's empty stop, as a call's
+/// parentheses that completion put in, steps over and deletes as one that the editor closed.
 /// </summary>
 internal sealed class AutoClosingPairs : IDisposable
 {
@@ -129,9 +129,9 @@ internal sealed class AutoClosingPairs : IDisposable
     }
 
     /// <summary>
-    /// Takes the empty pair around the caret, which completion just put in, such as a call's parentheses, for one that
-    /// the editor closed, while <see cref="CodeEditor.AutoClosing"/> is on: a pair of single characters among the
-    /// language's auto-closing pairs.
+    /// Takes the empty pair around the caret, at a snippet's stop, such as a call's parentheses that completion put in,
+    /// for one that the editor closed, while <see cref="CodeEditor.AutoClosing"/> is on: a pair of single characters
+    /// among the language's auto-closing pairs.
     /// </summary>
     public void TakeAroundCaret()
     {
