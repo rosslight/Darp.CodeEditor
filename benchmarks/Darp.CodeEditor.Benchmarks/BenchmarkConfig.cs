@@ -1,6 +1,5 @@
 using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
-using BenchmarkDotNet.Diagnosers;
 using BenchmarkDotNet.Filters;
 using BenchmarkDotNet.Jobs;
 
@@ -26,7 +25,6 @@ internal static class BenchmarkConfig
             ? [$"/p:DarpCodeEditorBaselineVersion={baselineVersion}", "/p:DarpCodeEditorBenchmarkSet=Core"]
             : [$"/p:DarpCodeEditorBaselineVersion={baselineVersion}"];
         return config
-            .AddDiagnoser(MemoryDiagnoser.Default)
             .AddJob(
                 Job.Default.WithLaunchCount(3).WithMsBuildArguments(baselineArguments).WithId("Baseline").AsBaseline()
             )

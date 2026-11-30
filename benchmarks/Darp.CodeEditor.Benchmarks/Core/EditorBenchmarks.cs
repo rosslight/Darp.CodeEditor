@@ -57,9 +57,11 @@ public class FirstFrameBenchmarks
 
 /// <summary>
 /// One keystroke on the UI thread, with the layout and the frame that follow it: the cost the user feels while typing.
-/// Each call types a character or deletes it again, so the text stays the same.
+/// Each call types a character or deletes it again, so the text stays the same. Iterations of a fixed 16 keystrokes,
+/// instead of as many as BenchmarkDotNet's pilot finds for half a second, with the warmup that the pilot gave.
 /// </summary>
-[WarmupCount(2)]
+[InvocationCount(16)]
+[WarmupCount(12)]
 [IterationCount(10)]
 public class TypingBenchmarks
 {
@@ -131,11 +133,12 @@ public class TypingBenchmarks
 
 /// <summary>
 /// One page down through 5,000 lines of JSON, just opened, on the UI thread, with the layout and the frame that follow:
-/// each page shows lines that are not tokenized yet. An iteration goes through the document once.
+/// each page shows lines that are not tokenized yet. An iteration goes through the document once; five of them, 750
+/// pages, give a process mean far steadier than the comparison's margin.
 /// </summary>
 [InvocationCount(Pages)]
 [WarmupCount(2)]
-[IterationCount(10)]
+[IterationCount(5)]
 public class ScrollingBenchmarks
 {
     /// <summary>About 150 pages of 31 lines: the view shows 31 lines.</summary>
