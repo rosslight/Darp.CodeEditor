@@ -111,7 +111,9 @@ internal sealed class ServerProcess : IDisposable
     {
         try
         {
-            _process.Kill(entireProcessTree: true);
+            // On Windows a tree kill still finds the children of a process that has exited, through its handle.
+            if (!_process.HasExited)
+                _process.Kill(entireProcessTree: true);
         }
         // It exited meanwhile, or, on Windows, is exiting.
         catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
