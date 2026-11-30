@@ -922,7 +922,7 @@ public sealed class ScriptSessionTests
         await using var session = await Start(
             options: new()
             {
-                TimeProvider = clock,
+                StandardErrorClock = clock,
                 Output = line =>
                 {
                     if (line.StartsWith("pid ", StringComparison.Ordinal))
@@ -936,8 +936,7 @@ public sealed class ScriptSessionTests
         {
             await Wait.ForAsync(run.Completion);
             Task disposing = session.DisposeAsync().AsTask();
-            // The runner has exited, and the end of the log pipe that the child holds is awaited for 200 ms on the
-            // session's clock.
+            // The runner has exited, and the end of the log pipe that the child holds is awaited for 200 ms.
             await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromMilliseconds(200));
             session.Exited.IsCompleted.ShouldBeFalse();
 
