@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.2.0...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* compile C# scripts and deploy their helpers from the packages ([#61](https://github.com/rosslight/Darp.CodeEditor/issues/61)) ([4099303](https://github.com/rosslight/Darp.CodeEditor/commit/4099303a38b1d58eccfbe9bcea8797214e4352d3))
+* **csharp:** signature card, .NET docs, import completion and typed completion rows ([#64](https://github.com/rosslight/Darp.CodeEditor/issues/64)) ([e47332c](https://github.com/rosslight/Darp.CodeEditor/commit/e47332c0c5e2d064a0b2bb7859e4633f55bfd93a))
+* edit C# scripts with a Roslyn language server ([#60](https://github.com/rosslight/Darp.CodeEditor/issues/60)) ([96ea1f1](https://github.com/rosslight/Darp.CodeEditor/commit/96ea1f11f4ad209107d539d8c9870c935ced1c48))
+* run C# scripts in sessions ([#63](https://github.com/rosslight/Darp.CodeEditor/issues/63)) ([c254220](https://github.com/rosslight/Darp.CodeEditor/commit/c254220ecc47c57d43936ea8fc525c4c025ad597))
+* **sample:** turn the sample into a catalog of small samples ([#65](https://github.com/rosslight/Darp.CodeEditor/issues/65)) ([4065346](https://github.com/rosslight/Darp.CodeEditor/commit/40653464692b488d5fd3c7907bd50cec083cb7ee))
+
+
+### Bug Fixes
+
+* kill no children of a server or runner that has already exited ([#68](https://github.com/rosslight/Darp.CodeEditor/issues/68)) ([baa4f01](https://github.com/rosslight/Darp.CodeEditor/commit/baa4f01fbac277d9c67252d91c67dc88e84f6908))
+
 ## [0.2.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.1.0...v0.2.0) (2026-11-22)
 
 
