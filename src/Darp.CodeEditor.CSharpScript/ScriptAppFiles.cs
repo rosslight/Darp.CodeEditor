@@ -12,15 +12,12 @@ internal sealed class ScriptAppFiles
     private const string ServerName = "Darp.CodeEditor.CSharpScript.Server";
     private const string RunnerName = "Darp.CodeEditor.CSharpScript.Runner.Process";
 
-    /// <summary>
-    /// The app's folder: that of its own executable, next to which a single-file app keeps its helpers and loose
-    /// references even when it extracts its other files to a cache, or else that of its assemblies.
-    /// </summary>
-    private static readonly string s_app =
-        Environment.ProcessPath is { } process
-        && Path.GetFileNameWithoutExtension(process) == Assembly.GetEntryAssembly()?.GetName().Name
-            ? Path.GetDirectoryName(process)!
-            : AppContext.BaseDirectory;
+    private static readonly string s_app = AppFolder(
+        Environment.ProcessPath,
+        Assembly.GetEntryAssembly()?.GetName().Name,
+        OperatingSystem.IsWindows() ? ".exe" : "",
+        AppContext.BaseDirectory
+    );
 
     private static readonly string s_helpers = Path.Combine(s_app, "helpers");
 
@@ -100,6 +97,16 @@ internal sealed class ScriptAppFiles
             ? host
             : null;
     }
+
+    /// <summary>
+    /// The app's folder: that of <paramref name="process"/> when it is the app's own executable, next to which a
+    /// single-file app keeps its helpers and loose references even when it extracts its other files to a cache, or else
+    /// <paramref name="baseDirectory"/>, that of its assemblies. The name may have dots of its own, as Company.App does.
+    /// </summary>
+    internal static string AppFolder(string? process, string? app, string extension, string baseDirectory) =>
+        process is not null && Path.GetFileName(process) == app + extension
+            ? Path.GetDirectoryName(process) ?? baseDirectory
+            : baseDirectory;
 
     /// <summary>Reads the lists that the build wrote; without them, scripts may use only .NET's assemblies.</summary>
     public static ScriptAppFiles Read()

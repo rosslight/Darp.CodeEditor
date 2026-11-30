@@ -16,6 +16,8 @@
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
     <PublishReadyToRun>false</PublishReadyToRun>
+    <!-- Its app host starts on the runtime that an app publishes in dotnet/, also of a newer .NET than its own. -->
+    <RollForward>Major</RollForward>
     <!-- Messages in English, instead of a dozen folders of resources next to the app. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
