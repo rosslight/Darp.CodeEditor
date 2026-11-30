@@ -168,19 +168,38 @@ internal sealed class AutoClosingPairs : IDisposable
 
     /// <summary>
     /// Whether the text from <paramref name="start"/> to <paramref name="end"/> closes each <paramref name="open"/> in
-    /// it with a <paramref name="close"/>; always for a pair of one character, such as a quote.
+    /// it with a <paramref name="close"/>; always for a pair of one character, such as a quote. Those in strings and
+    /// comments don't count, as the tokens of their lines say, as they are now; without a grammar, there are none.
+    /// While a line's tokens are unknown, it does, as the closing character stepped over before it counted.
     /// </summary>
     private bool ClosesAll(int start, int end, char open, char close)
     {
         if (open == close)
             return true;
+        bool hasGrammar = _document.Language.Loaded.Result.Grammar is not null;
+        DocumentLine? line = null;
+        int[]? tokens = null;
         int unclosed = 0;
         for (int i = start; i < end; i++)
         {
             char c = Buffer.GetCharAt(i);
+            if (c != open && c != close)
+                continue;
+            if (hasGrammar)
+            {
+                if (line is null || i > line.EndOffset)
+                {
+                    line = Buffer.GetLineByOffset(i);
+                    tokens = _highlighter.ExactTokensOf(line.LineNumber, tokenizeNow: true);
+                }
+                if (tokens is null)
+                    return true;
+                if (TokenTypes.At(tokens, i - line.Offset) != TokenType.Other)
+                    continue;
+            }
             if (c == open)
                 unclosed++;
-            else if (c == close && unclosed > 0)
+            else if (unclosed > 0)
                 unclosed--;
         }
         return unclosed == 0;

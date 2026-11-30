@@ -400,6 +400,32 @@ public sealed class SnippetSessionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_bracket_in_a_string_in_a_stop_leaves_its_closing_one_to_go_on_to_the_next_stop() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Item("{\"a\": [$1], \"b\": $2}", "array")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.Json, "");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            await window.TokensKnownAsync();
+
+            await OpenAsync(window, 0);
+            window.Press(Key.Enter);
+            window.Type("\"[\"");
+            window.Type("]");
+
+            const string text = "{\"a\": [\"[\"], \"b\": }";
+            document.Text.ShouldBe(text);
+            window.Editor.Selection.ShouldBe(new TextSelection(text.Length - 1));
+        });
+
+    [Fact]
     public Task An_escaped_closing_quote_stays_in_its_stop() =>
         _ui.Run(async () =>
         {
