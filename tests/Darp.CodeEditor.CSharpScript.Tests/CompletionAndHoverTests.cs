@@ -193,6 +193,121 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
         items.Select(item => item.Label).ShouldBe(["ToString", "Equals", "ReferenceEquals"]);
     }
 
+    private const string RecordWithExtensions = """
+        using ScriptTests.Api.AnyExtensions;
+        record struct Firmware(string FwVersion, string HwVersion)
+        {
+            public string GetFirmwareVersion() => FwVersion;
+        }
+        var value = new Firmware("1", "2");
+
+        """;
+
+    [Fact]
+    public async Task Members_come_as_properties_then_own_methods_then_objects_then_extension_methods()
+    {
+        using var script = await _fixture.OpenAsync(RecordWithExtensions + "value.|");
+        CompletionList list = await script.CompleteAsync();
+
+        // The record's overrides of object's methods are its own; GetType is object's.
+        list.Items.OrderBy(item => item.SortKey)
+            .Select(item => item.Label)
+            .ShouldBe([
+                "FwVersion",
+                "HwVersion",
+                "Deconstruct",
+                "Equals",
+                "GetFirmwareVersion",
+                "GetHashCode",
+                "ToString",
+                "GetType",
+                "As<>",
+                "Awaiting<>",
+                "Invoking<>",
+            ]);
+    }
+
+    [Fact]
+    public async Task A_typed_prefix_ranks_before_the_groups()
+    {
+        using var script = await _fixture.OpenAsync(RecordWithExtensions + "value.F|");
+        CompletionItem[] items = [.. (await script.CompleteAsync()).Items.OrderBy(item => item.SortKey)];
+
+        // As the client ranks them once "F" is typed.
+        List<RankedCompletion> ranked = new CompletionMatcher().Rank(
+            [
+                .. items.Select(item => new CompletionCandidate(
+                    "F",
+                    item.Label,
+                    item.FilterText,
+                    item.FilterTextIsLabel
+                )),
+            ],
+            TestContext.Current.CancellationToken
+        );
+        items[ranked[0].Index].Label.ShouldBe("FwVersion");
+    }
+
+    [Fact]
+    public async Task Methods_of_the_receivers_type_come_before_inherited_ones_and_objects()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            class Base { public void Zoom() { } public override string ToString() => ""; }
+            class Derived : Base { public int Value; public void Move() { } }
+            new Derived().|
+            """
+        );
+        CompletionList list = await script.CompleteAsync();
+
+        // A base type's override of object's method stays with object's.
+        list.Items.OrderBy(item => item.SortKey)
+            .Select(item => item.Label)
+            .ShouldBe(["Value", "Move", "Zoom", "Equals", "GetHashCode", "GetType", "ToString"]);
+    }
+
+    [Fact]
+    public async Task An_extension_blocks_method_comes_with_the_extension_methods()
+    {
+        using var script = await _fixture.OpenAsync(
+            "using ScriptTests.Api.AnyExtensions;\nint reading = 1;\nreading.|"
+        );
+        string[] labels =
+        [
+            .. (await script.CompleteAsync()).Items.OrderBy(item => item.SortKey).Select(item => item.Label),
+        ];
+
+        labels[^4..].ShouldBe(["As<>", "Awaiting<>", "ClampToByte", "Invoking<>"]);
+        labels[^5].ShouldBe("GetType");
+    }
+
+    [Fact]
+    public async Task A_static_classs_extension_methods_are_its_own_on_the_class()
+    {
+        using var script = await _fixture.OpenAsync("System.Linq.Enumerable.|");
+        string[] labels =
+        [
+            .. (await script.CompleteAsync()).Items.OrderBy(item => item.SortKey).Select(item => item.Label),
+        ];
+
+        labels[0].ShouldBe("Aggregate<>");
+        labels[^2..].ShouldBe(["Equals", "ReferenceEquals"]);
+    }
+
+    [Fact]
+    public async Task A_collections_entry_lists_the_scripts_methods_before_the_globals()
+    {
+        using var script = await _fixture.OpenAsync(
+            "int Absolute() => 1;\nnew System.Collections.Generic.List<int> { 0, | };"
+        );
+        string[] labels =
+        [
+            .. (await script.CompleteAsync()).Items.OrderBy(item => item.SortKey).Select(item => item.Label),
+        ];
+
+        labels.IndexOf("Absolute").ShouldBeLessThan(labels.IndexOf("Add"));
+    }
+
     [Fact]
     public async Task Variables_and_members_show_their_type_and_methods_their_return_type()
     {
