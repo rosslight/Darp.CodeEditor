@@ -330,9 +330,6 @@
         Condition="'$(_CSharpScriptDotNet)' == 'true'"
       />
     </ItemGroup>
-    <PropertyGroup>
-      <_CSharpScriptAppHostSource>@(_CSharpScriptRuntimeItem->WithMetadataValue('Kind', 'AppHost'))</_CSharpScriptAppHostSource>
-    </PropertyGroup>
   </Target>
 
   <!--
@@ -452,7 +449,8 @@
 
   <!--
     The SDK keeps the app host of an earlier publish that looks for .NET next to the app, even when the place it should
-    look in has changed: a new one costs milliseconds.
+    look in has changed: a new one costs milliseconds. SDK 11 bundles a file of no known type, as that app host is on
+    Linux, only as a key output, such as the host of a self-contained single file, which this app host replaces.
   -->
   <Target
     Name="_UpdateCSharpScriptAppHostSearch"
@@ -460,6 +458,9 @@
     Condition="'$(AppHostRelativeDotNet)' != ''"
   >
     <Delete Files="$(AppHostForPublishIntermediatePath)" />
+    <PropertyGroup Condition="'$(_UpdateAppHostForPublish)' == 'true'">
+      <SingleFileHostIntermediatePath>$(AppHostForPublishIntermediatePath)</SingleFileHostIntermediatePath>
+    </PropertyGroup>
   </Target>
 
   <!--
@@ -520,7 +521,7 @@
     />
     <CreateAppHost
       Condition="'@(_CSharpScriptAppHost)' != ''"
-      AppHostSourcePath="$(_CSharpScriptAppHostSource)"
+      AppHostSourcePath="@(_CSharpScriptRuntimeItem->WithMetadataValue('Kind', 'AppHost'))"
       AppHostDestinationPath="%(_CSharpScriptAppHost.FullPath)$(_NativeExecutableExtension)"
       AppBinaryName="%(_CSharpScriptAppHost.Main).dll"
       IntermediateAssembly="%(_CSharpScriptAppHost.FullPath).dll"
