@@ -3,6 +3,14 @@
 Your app defines what its scripts can see. The editor checks scripts against that definition, the C# server compiles
 them, and a separate process runs them. This page shows how to set that up in a JIT or NativeAOT app.
 
+The examples on this page compile, but scripts run only once their parts are in the projects below. The
+[sample app](https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample) runs scripts in its
+Typed globals, Talk to the app and Failures samples:
+
+```sh
+dotnet run --project samples/Darp.CodeEditor.Sample
+```
+
 ## Set up the projects
 
 A script API has two sides. Only the bridge crosses between the app and the process that runs scripts:
@@ -16,7 +24,8 @@ A script API has two sides. Only the bridge crosses between the app and the proc
 A script API without reflection-heavy drivers may keep the bridge and the runner side in one project.
 
 The bridge references `StreamJsonRpc`. The runner side references the bridge and `Darp.CodeEditor.CSharpScript.Runner`.
-The app references the runner package and marks both projects, which is what scripts may use:
+The app references the runner package and marks what scripts may use: both projects, and any package that scripts use
+directly:
 
 ```xml
 <PropertyGroup>
@@ -27,12 +36,14 @@ The app references the runner package and marks both projects, which is what scr
   <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner" />
   <ProjectReference Include="..\MyApp.Bridge\MyApp.Bridge.csproj" CSharpScriptReference="true" />
   <ProjectReference Include="..\MyApp.RunnerSide\MyApp.RunnerSide.csproj" CSharpScriptReference="true" />
+  <PackageReference Include="Microsoft.Data.Sqlite" CSharpScriptReference="true" />
 </ItemGroup>
 ```
 
-Marked projects and packages are published once, together, so NuGet resolves one version of each dependency. A marked
-reference that needs another shared framework, such as ASP.NET Core, or a newer version of a package of the bridge than
-the runner loads, fails the publish.
+A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on
+directly. Marked projects and packages are published once, together, so NuGet resolves one version of each dependency.
+A marked reference that needs another shared framework, such as ASP.NET Core, or a newer version of a package of the
+bridge than the runner loads, fails the publish.
 
 ## Define the script API
 
@@ -52,18 +63,58 @@ globals of each run, once per kind of script. The public members of the globals 
 --8<-- "csharp-scripts.cs:runner-side"
 ```
 
+## Define what scripts see
+
+One `CSharpScriptServer` serves the whole app: one process that checks and compiles every script. An environment says
+what one kind of script sees, and its type argument, the globals type, names the kind:
+
+```csharp
+--8<-- "csharp-scripts.cs:environment"
+```
+
+A script sees:
+
+- **The globals:** their public members, without qualification.
+- **Assemblies:** .NET's, the globals type's, and those of the marked references, which `References` can narrow by
+  assembly name. What they depend on binds their signatures, but scripts can't name it. A globals type, or a name in
+  `References`, whose assembly isn't marked makes `CreateDocument` throw an `ArgumentException`.
+- **Namespaces:** the .NET SDK's implicit usings, such as `System`, `System.Linq` and `System.Threading.Tasks`, and
+  those in `Imports`.
+- **Language:** the latest C#, with nullable reference types on. `LanguageVersion` and `Nullable` change that.
+
+`#r`, `#load` and `#line` are compile errors, so a script uses only what its environment gives it.
+
+The server's process starts with the first document or compilation. Call `StartAsync` to start it earlier, and bind
+`State` for a status indicator, as for a [language server](language-servers.md).
+
 ## Edit a script
 
-One `CSharpScriptServer` serves the whole app. An environment says what a kind of script sees, and the server creates
-its documents, which editors show like any other:
+The server creates the documents of an environment, which editors show like any other:
 
 ```csharp
 --8<-- "csharp-scripts.cs:edit"
 ```
 
-Completion, hover, signature help, diagnostics and semantic colors follow the environment. They show the XML docs of
-.NET's members and of the marked references. Dispose documents when the user closes them, and the server when the app
-exits.
+Dispose documents when the user closes them, and the server when the app exits: `DisposeAsync()` in normal use,
+`Dispose()` in the app's exit handler.
+
+Completion, hover, signature help, diagnostics and semantic colors follow the environment:
+
+- **Completion** lists the script's variables first, then named arguments, members, types and keywords, with the type
+  of each variable and property and the return type of each method on the right. Once a name is typed, it also lists
+  types and extension methods from namespaces that the script doesn't import, and accepting one adds its `using`.
+- **Accepting:** Roslyn's commit characters accept the selected item, so typing `.` accepts a member and lists its
+  members. A named argument, such as `amount:`, brings its colon, and a colon typed after it stays single. In a
+  documentation comment, `<` lists the tags, and in an interpolation `:` lists formats, as in
+  `$"{DateTime.Now:yyyy}"`. Obsolete members are struck through.
+- **Signature help** shows one signature at a time, in calls and constructors, `this(` and `base(` initializers,
+  attributes with their named arguments, indexers, collection initializers and type argument lists.
+- **Docs:** hover shows the symbol as code, then its XML docs. Hover, completion's details and signature help show the
+  docs of .NET's members and of the marked references that have them, so set `GenerateDocumentationFile` to `true` in
+  the script API's projects.
+- **Occurrences** of the symbol at the caret are found by symbol, not by name, with writes apart from reads.
+- **Diagnostics** are the compiler's errors and warnings. In the hover, a compiler code, such as `CS0103`, links to
+  its page.
 
 ## Run a script
 
@@ -74,24 +125,49 @@ start the script in it:
 --8<-- "csharp-scripts.cs:run"
 ```
 
+- **What runs:** `CompileAsync` compiles the text as it is at the call. Edits after it don't change what runs, and
+  `compilation.Snapshot` is that text. To compile a string without a document, use
+  `server.CompileAsync(environment, code)`.
+- **The session side:** `session.Remote` calls the session object, such as for the script API's setup before scripts
+  run.
+- **Two kinds of token:** the token of `CompileAsync`, `StartAsync` and `StartScriptAsync` cancels only that step. Once
+  the session has started, or the runner has accepted the run, it changes nothing. `RunToEndAsync`'s token stops the
+  run: it cancels the script's stop token, then waits for the end. One Stop button may pass its token to all of them.
+- **Stopping:** with `killSessionAfter`, a script that doesn't stop in time gets the whole session killed. `StopAsync`
+  stops a run without a token.
+- **Results:** a script's return value is ignored. Results go through the bridge.
 - **Overlapping runs:** a session can run several scripts at once, each with its own input and kind of globals.
-- **Stopping:** `RunToEndAsync` cancels the run's stop token when its token is cancelled. With `killSessionAfter`, a
-  script that doesn't stop in time gets the whole session killed. `StopAsync` stops a run without a token.
 - **Starting early:** a session takes about 100 ms to answer. Start one when a page opens, to hide that wait.
 - **Isolation:** a kill or a crash takes only its own session down. A session is not a security sandbox.
 
 ## Failures and the end of a session
 
-`Completion` and `RunToEndAsync` say how a run ended:
+Each outcome other than a normal end has its own signal:
+
+| What happened | What the app gets |
+|---|---|
+| The script doesn't compile | No `compilation.Script`, and the errors in `compilation.Diagnostics` |
+| The script, its globals or the session object threw | `CSharpScriptException`, also from a callback that outlived its run |
+| The script stopped after its stop token was cancelled | `OperationCanceledException` |
+| The session's process ended first: killed, crashed or out of time | `ConnectionLostException`, and the reason in `session.Exited` |
 
 ```csharp
 --8<-- "csharp-scripts.cs:failures"
 ```
 
-A failure in a script is a `CSharpScriptException`, with the script's line, also for a callback that outlived its run.
-When the process ends, runs and calls fail with `ConnectionLostException`, and `session.Exited` already says why:
-`Disposed`, `Killed`, `StopTimedOut`, `Crashed` or `DisposeTimedOut`, with the exit code and the last 100 lines of
-standard error.
+A `CSharpScriptException` has the type, message and stack trace of the script's exception. `ScriptPosition` is the
+start of the statement that threw in the script's own code, and null for a failure outside it, such as in the session
+object.
+
+A compile error and `ScriptPosition` point into the text that was compiled: the diagnostic's `Snapshot`, and
+`ScriptSnapshot`. The user may have typed since, so map the place to the current text before you select it:
+
+```csharp
+--8<-- "csharp-scripts.cs:select"
+```
+
+`session.Exited` completes before runs and calls fail with `ConnectionLostException`. It gives the reason, `Disposed`,
+`Killed`, `StopTimedOut`, `Crashed` or `DisposeTimedOut`, with the exit code and the last 100 lines of standard error.
 
 `DisposeAsync` stops every run, waits for the calls in progress, disposes the session object and ends the process. It
 doesn't throw for failures in the runner. `KillAsync` ends the process at once. A session that has ended doesn't
@@ -115,13 +191,19 @@ the runner and the marked references. The helpers run on that runtime, so a Nati
 dotnet publish -c Release -r linux-x64 -p:PublishAot=true
 ```
 
+The helpers start from the target platform's .NET app host. The SDK brings its own platform's, and restore fetches
+another only for an app that uses one. So a NativeAOT app, or one with `UseAppHost=false`, that publishes for another
+platform than the SDK's, such as `win-arm64` on an x64 machine, also sets `UseAppHost=true`.
+
 The runtime comes with .NET's XML docs, 31 MB, which a build reads from the SDK instead. To leave them out, set
 `PublishCSharpScriptFrameworkDocs` to `false`: scripts then show docs for the marked references only.
 
 ## Rules
 
-- Mark the bridge and the runner side with `CSharpScriptReference="true"`.
+- Mark the bridge, the runner side and every package that scripts use directly with `CSharpScriptReference="true"`.
 - Add `[assembly: ExportRpcContractProxies]` to the bridge's project.
 - Pass the run's stop token to everything that waits.
+- Stop a run with `RunToEndAsync`'s token or `StopAsync`: the token of `StartScriptAsync` only cancels starting.
 - A callback that outlives its run may use only what outlives the run: the session object, not the run's globals.
+- Map a compile error or a `ScriptPosition` with `MapToCurrent` before you select it.
 - Check `session.Exited.IsCompleted` before reusing a session, and start a new one after a kill or a crash.

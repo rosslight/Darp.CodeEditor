@@ -119,18 +119,22 @@ definition, the C# server compiles them, and a runner executes them in a separat
 your app. It works in JIT and NativeAOT apps:
 
 ```csharp
-var environment = new CSharpScriptEnvironment<Globals>();
+var server = new CSharpScriptServer();
+var environment = new CSharpScriptEnvironment<Globals> { Imports = ["MyApp.ScriptApi"] };
 CSharpScriptDocument<Globals> document = server.CreateDocument(environment, """await AskAsync("Continue?");""");
 Editor.Document = document;
 
 CSharpScriptCompilation<Globals> compilation = await document.CompileAsync(stop);
-if (compilation.Script is { } script)
-{
-    await using var session = await CSharpScriptSession.StartAsync<IAppSide, ISessionSide, Session>(new AppSide(), stop);
-    CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
-    await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
-}
+if (compilation.Script is not { } script)
+    throw new InvalidOperationException("The script has errors: see compilation.Diagnostics.");
+
+await using var session = await CSharpScriptSession.StartAsync<IAppSide, ISessionSide, Session>(new AppSide(), stop);
+CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
+await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
 ```
+
+While the user types, completion lists the script's variables first, with their types, and also types from
+namespaces that the script doesn't import. Hover and signature help show the XML docs of .NET and of your script API.
 
 More information: [C# scripts](https://rosslight.github.io/Darp.CodeEditor/csharp-scripts/).
 
