@@ -7,10 +7,10 @@
 A code editor control for Avalonia desktop apps, with syntax highlighting, search, and completion, hover and
 diagnostics from any language server.
 
-Selected language servers will ship as NuGet packages. C# scripting comes first: your app defines what scripts can
-see, and the package brings the language server and a runner that executes scripts in a separate process.
+Selected language servers ship as NuGet packages. C# scripting comes first: your app defines what scripts can see,
+and the packages bring the language server and a runner that executes scripts in a separate process.
 
-![Completing and hovering Python code, then completing a value and hovering a schema error in JSON](https://raw.githubusercontent.com/rosslight/Darp.CodeEditor/main/docs/images/editor-demo.gif)
+![Completing and hovering Python code in the sample app, then completing a C# script with signature help and running it with its output](https://raw.githubusercontent.com/rosslight/Darp.CodeEditor/main/docs/images/editor-demo.gif)
 
 > **Status:** 0.x. The API may still change.
 
@@ -142,8 +142,9 @@ More information: [C# scripts](https://rosslight.github.io/Darp.CodeEditor/cshar
 
 - **[Documentation](https://rosslight.github.io/Darp.CodeEditor/):** focused guides for people and AI agents, with an
   [`llms.txt`](https://rosslight.github.io/Darp.CodeEditor/llms.txt) index.
-- **[Sample app](https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample):** documents,
-  files, language servers, themes and NativeAOT publishing in one app.
+- **[Sample app](https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample):** a catalog
+  of small samples, from files and languages to language servers and C# scripts that run:
+  `dotnet run --project samples/Darp.CodeEditor.Sample`.
 - **API documentation:** every public member is documented, and shows up in your IDE.
 - **[Design](https://github.com/rosslight/Darp.CodeEditor/blob/main/design/design.md):** goals, performance budgets and
   decisions.
