@@ -142,6 +142,10 @@ public sealed class RulerMarksTests
         marks.Select(mark => Scaled(mark.Bounds)).ShouldBe([new Rect(7, 60, 8, 60), new Rect(15, 71, 6, 9)]);
         Scaled(ruler.Caret(51).ShouldNotBeNull()).ShouldBe(new Rect(1, 74, 20, 3));
 
+        // At 125 %, 6 pixels are 7.5 device pixels: a mark takes 8, not 7, so that it is no less than 6 pixels high.
+        RulerMarks quarter = Ruler(extent: 2000, height: 200, scaling: 1.25);
+        quarter.Lay(_document, [Error(51, 51)], [], []).Single().Bounds.Height.ShouldBe(8 / 1.25, tolerance: 1e-9);
+
         static Rect Scaled(Rect rect) =>
             new(
                 Math.Round(rect.X * 1.5, 6),

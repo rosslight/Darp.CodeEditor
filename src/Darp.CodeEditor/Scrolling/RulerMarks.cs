@@ -172,7 +172,8 @@ internal sealed class RulerMarks
         [
             .. Enum.GetValues<MarkKind>().Select(_ => new List<(int, int)>()),
         ];
-        private readonly int _minHeight = Math.Max(1, (int)(MinHeight * ruler._scaling));
+        /// <summary>Whole device pixels, at least <see cref="MinHeight"/>.</summary>
+        private readonly int _minHeight = Math.Max(1, (int)Math.Ceiling(MinHeight * ruler._scaling));
 
         /// <summary>
         /// The rows of the last mark's top and bottom: marks often share their lines, and a mark's bottom is the next

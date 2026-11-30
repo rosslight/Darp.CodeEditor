@@ -371,8 +371,11 @@ internal sealed class SearchBar : UserControl
     {
         if (_shown is not { } shown || shown.Layer.Matches == matches)
             return;
+        bool wereNone = shown.Layer.Matches is not { Count: > 0 };
         shown.Layer.Matches = matches;
-        MatchesChanged?.Invoke();
+        // A search without matches after another changes no marks.
+        if (!wereNone || matches is { Count: > 0 })
+            MatchesChanged?.Invoke();
     }
 
     private void CancelSearch()
