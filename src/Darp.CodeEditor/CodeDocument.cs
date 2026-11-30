@@ -73,6 +73,9 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     /// <summary>The line break of new text. Changed and read on the UI thread.</summary>
     private string _lineBreak;
 
+    /// <summary>How often <see cref="LanguageFeaturesChanged"/> was raised, counted on any thread.</summary>
+    private int _featureChanges;
+
     private protected CodeDocument(CodeLanguage language, string text, string? filePath = null)
     {
         Language = language;
@@ -373,6 +376,12 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     internal bool IsServerStarting => Features is null && ServerBinding?.WillServe == true;
 
     /// <summary>
+    /// How often <see cref="LanguageFeaturesChanged"/> was raised so far, counted when raised, before it reaches the UI
+    /// thread: an editor that read the server's features after an event was raised knows what that event says.
+    /// </summary>
+    internal int FeatureChanges => Volatile.Read(ref _featureChanges);
+
+    /// <summary>
     /// The clock of the editors' pauses before they ask the server: its options' <c>TimeProvider</c>, so that tests can
     /// pass their own.
     /// </summary>
@@ -384,6 +393,7 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     /// </summary>
     internal void OnLanguageFeaturesChanged()
     {
+        Interlocked.Increment(ref _featureChanges);
         // Application.Current is null before setup, so reading it ties no dispatcher to this thread.
         if (Application.Current?.Dispatcher is { } dispatcher)
             dispatcher.Post(() => LanguageFeaturesChanged?.Invoke(this, EventArgs.Empty));

@@ -77,8 +77,14 @@ internal sealed class CompletionSession
     public bool WaitsForServer { get; set; }
 
     /// <summary>
-    /// The wait before "Loading…" shows for the request under way, asked by key; null for none. Setting it ends the
-    /// wait before.
+    /// How many of the document's <see cref="CodeDocument.LanguageFeaturesChanged"/> were raised when completion last
+    /// read the server's features: those events say nothing new.
+    /// </summary>
+    public int FeatureChangesSeen { get; set; }
+
+    /// <summary>
+    /// The wait before "Loading…" can show, asked for by key, from the first request that no answer followed: a newer
+    /// request goes on with it. Null while no answer is awaited. Setting it ends the wait before.
     /// </summary>
     public ITimer? LoadingDelay
     {
@@ -89,6 +95,9 @@ internal sealed class CompletionSession
             field = value;
         }
     }
+
+    /// <summary>Whether the wait has lasted the delay: "Loading…" shows whenever the list shows nothing.</summary>
+    public bool IsLoadingDue { get; set; }
 
     /// <summary>The request asked last: the one under way, or the one whose answer shows.</summary>
     public CompletionRequest Latest =>

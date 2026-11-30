@@ -512,15 +512,18 @@ How the client talks to a server, where the protocol leaves a choice:
     the server preselects among those that match best. Up to 2,000 items tolerate a typo of two neighbouring
     characters, and typing on ranks only what shows, so a longer list tolerates one once typing has shortened it. When
     nothing matches a list asked for by key or still being asked for again, it freezes: it keeps its rows, without bold
-    characters, while the caret is in a word. Asked for by key with nothing at all, it says "No suggestions." until
-    completion ends or a newer answer has items; a word that typing starts after where it was asked asks again, where
-    typing opens completion. Asked for by key, a request that has waited 50 ms on the document's clock while the list
-    shows nothing says "Loading…" until its answer shows, as in VS Code; completion opened by typing shows neither
+    characters, while the caret is in the word that it was asked for, also when typing went on into another word
+    before the filter of what came between had run. Asked for by key with nothing at all, it says "No suggestions."
+    until completion ends or a newer answer has items; a word that typing starts after where it was asked asks again,
+    where typing opens completion. Asked for by key, once completion has waited 50 ms on the document's clock for an
+    answer, from the first request that no answer followed, it says "Loading…" whenever the list shows nothing, until
+    an answer comes, as in VS Code; a newer request goes on with that wait. Completion opened by typing shows neither
     message. Ctrl+Space also applies while the server starts, restarts, or runs without having opened the document
     yet: its request waits, unsent, says "Loading…" as any other, and is asked at the caret once the server has opened
     the document; a server that opens it without completion, a process that ends first and a server that is disposed
-    answer it with nothing, so it says "No suggestions.". Without a server, or once it failed or was disposed, the key
-    does not apply. Matching runs off the UI thread,
+    answer it with nothing, so it says "No suggestions.". What the server says before completion last read its
+    features, as the end of the process before a restart or a second end, changes nothing. Without a server, or once
+    it failed or was disposed, the key does not apply. Matching runs off the UI thread,
     whatever the list's length and the typed text's: each change cancels the filter under way, and the list shows the
     newest result, the previous one meanwhile. The UI thread reads no text for it, and matching reads the first 128
     characters of an item's typed text, as VS Code's does: an edit that starts further before the caret, also when
@@ -1332,7 +1335,11 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
   the start's settings hold back the document says "Loading…" at 50 ms and asks once the server opened it, for the
   word typed meanwhile; it says "No suggestions." when the server opens it without completion, when the process does
   not answer `initialize` within its 60 s, and when the server is disposed, after which the key no longer applies, as
-  without a server;
+  without a server. "Loading…" shows 50 ms after the key also when the server opened the document before; when rows
+  that a trigger character left with nothing go only after 50 ms; and while a restart's next process starts, though
+  the end of the process before reaches the editor only after the key. "No suggestions." stays when a process's end
+  and the server's disposal reach the editor together, and rows of a word that fast typing left behind go while the
+  trigger character's request waits;
 - signature help opens on "(" with the active parameter in bold and its Markdown, moves the parameter at once on ",",
   asks again only after 120 ms without an edit, with a clock that the test advances, also after an edit that leaves
   the caret where it was, shows the other signatures on

@@ -72,10 +72,12 @@ public sealed class CompletionTests(UiFixture ui)
         _ui.Run(async () =>
         {
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument words = await SetCompletionAsync(server, fake, Items("date", "datetime"));
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, byKey ? "da" : "");
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
             if (byKey)
                 await OpenAsync(window, 2);
             else
@@ -89,6 +91,12 @@ public sealed class CompletionTests(UiFixture ui)
 
             string request = await fake.WaitForAsync("completion ", 2);
             request.ShouldEndWith(" 2 . 3");
+            // Meanwhile no rows of the word's list show; asked for by key, "Loading…" says why.
+            await ranking.RanAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            Labels(window).ShouldBeEmpty();
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window)?.Message.ShouldBe(byKey ? "Loading…" : null);
             using CodeDocument members = await SetCompletionAsync(server, fake, Items("today", "year"));
             using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
             // Ending completion would cancel the request, and its answer would never show.
@@ -2263,6 +2271,149 @@ public sealed class CompletionTests(UiFixture ui)
             window.Editor.Document = CodeDocument.Create(CodeLanguage.PlainText, "x");
             window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeFalse();
             List(window).ShouldBeNull();
+        });
+
+    [Fact]
+    public Task Asked_by_key_a_list_whose_filter_hides_its_rows_after_50_ms_says_Loading_while_its_trigger_waits() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument words = await SetCompletionAsync(server, fake, Items("date", "datetime"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "da");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 2);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            ranking.Hold();
+
+            window.Type(".");
+
+            await fake.WaitForAsync("completion ", 2);
+            // The word's rows still show when the request has waited 50 ms: their filter for the dot has not run.
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            Labels(window).ShouldBe(["date", "datetime"]);
+            await ranking.ReleaseAndWaitAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            window.Layout();
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+        });
+
+    [Fact]
+    public Task Asked_by_key_rows_of_a_word_left_behind_do_not_stay_while_a_trigger_characters_request_waits() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument words = await SetCompletionAsync(server, fake, Items("date", "datetime"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "da");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 2);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            ranking.Hold();
+
+            // "x" comes before the filter for the dot has run: the filter for ".x" runs, in a word of its own.
+            TypeAlone(window, ".");
+            TypeAlone(window, "x");
+
+            await fake.WaitForAsync("completion ", 2);
+            await ranking.ReleaseAndWaitAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            window.Render();
+            Labels(window).ShouldBeEmpty();
+            using CodeDocument members = await SetCompletionAsync(server, fake, Items("xmas", "year"));
+            using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
+            await WaitForLabelsAsync(window, ["xmas"]);
+        });
+
+    [Fact]
+    public Task Ctrl_Space_while_the_server_starts_says_Loading_50_ms_after_the_key_also_once_it_asks_the_server() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            var release = new ManualResetEventSlim();
+            await using var server = new LanguageServer(
+                fake.Options with
+                {
+                    TimeProvider = time,
+                    Settings = HoldStart(release),
+                }
+            );
+            try
+            {
+                // The server never answers completion in a document with the word "slow".
+                using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "slow x");
+                using var window = new EditorWindow(new CodeEditor { Document = document });
+                await fake.WaitForAsync("initialized");
+                window.Editor.Selection = new TextSelection(6);
+                window.Press(Key.Space, KeyModifiers.Control);
+                Hovers.Pass(window, time, TimeSpan.FromMilliseconds(49));
+
+                release.Set();
+                await fake.WaitForAsync("completion ");
+
+                Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
+                List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+            }
+            finally
+            {
+                release.Set();
+            }
+        });
+
+    [Fact]
+    public Task Ctrl_Space_during_a_restart_waits_for_the_next_process_though_the_last_ones_end_arrives_later() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer("--initialize", "never");
+            var time = new ManualTime();
+            using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await fake.WaitForAsync("initialize ");
+            window.Editor.Selection = new TextSelection(4);
+            // The process does not answer initialize within its 60 s, and ends; the server restarts.
+            time.Advance(TimeSpan.FromSeconds(60));
+            SpinWait
+                .SpinUntil(() => server.State == LanguageServerState.Restarting, TimeSpan.FromSeconds(30))
+                .ShouldBeTrue();
+
+            // Asked for before the editor has handled the end, which is about the process before.
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeTrue();
+
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            await EditorWindow.RunPostedJobsAsync();
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+        });
+
+    [Fact]
+    public Task Ctrl_Space_during_the_start_keeps_No_suggestions_when_its_end_and_the_disposal_arrive_together() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer("--initialize", "never");
+            var time = new ManualTime();
+            var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await fake.WaitForAsync("initialize ");
+            window.Editor.Selection = new TextSelection(4);
+            window.Press(Key.Space, KeyModifiers.Control);
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+
+            // The process ends, and the server is disposed, before the editor has handled either.
+            time.Advance(TimeSpan.FromSeconds(60));
+            SpinWait
+                .SpinUntil(() => server.State == LanguageServerState.Restarting, TimeSpan.FromSeconds(30))
+                .ShouldBeTrue();
+            server.Dispose();
+
+            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            await EditorWindow.RunPostedJobsAsync();
+            window.Layout();
+            List(window).ShouldNotBeNull().Message.ShouldBe("No suggestions.");
         });
 
     [Fact]

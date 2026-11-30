@@ -29,13 +29,14 @@ namespace Darp.CodeEditor.Completion;
 /// again while a word is left, as VS Code does when the caret moves back: the list's positions no longer fit the text.
 /// </para>
 /// <para>
-/// Asked for by key, completion says what it waits for or lacks, as VS Code's suggest widget: a request that has waited
-/// 50 ms for its answer while the list shows nothing says "Loading…", and an answer with nothing says
-/// "No suggestions.", until completion ends or a newer answer has items. That goes on for the requests that completion
-/// asks after the key until it ends, as when the caret moves back. While it says "No suggestions.", a word that typing
-/// starts after where completion was asked asks again, where typing opens completion. While the document's server
-/// starts, the key applies too: its request waits, unsent, until the server serves the document, and then asks at the
-/// caret; a server without completion, or a process that ends first, answers it with nothing.
+/// Asked for by key, completion says what it waits for or lacks, as VS Code's suggest widget: once it has waited 50 ms
+/// for an answer, from the first request that no answer followed, it says "Loading…" whenever the list shows nothing,
+/// and an answer with nothing says "No suggestions.", until completion ends or a newer answer has items. That goes on
+/// for the requests that completion asks after the key until it ends, as when the caret moves back. While it says
+/// "No suggestions.", a word that typing starts after where completion was asked asks again, where typing opens
+/// completion. While the document's server starts, the key applies too: its request waits, unsent, until the server
+/// serves the document, and then asks at the caret; a server without completion, or a process that ends first,
+/// answers it with nothing.
 /// </para>
 /// <para>
 /// Up, Down, Page Up and Page Down select among the rows that show, while there is more than one item; with one, they
@@ -285,29 +286,45 @@ internal sealed class CompletionController : IEditorFeature
         session.ByKey |= byKey;
         session.Pending?.Cancellation.Cancel();
         session.Pending = request;
-        session.LoadingDelay = session.ByKey ? ShowLoadingLater(session, request) : null;
-        // While the server starts, the request waits until it serves the document.
-        session.WaitsForServer = _document.IsServerStarting;
+        if (session.ByKey && session.LoadingDelay is null)
+            session.LoadingDelay = WaitToShowLoading(session);
+        // Asked for by key while the server starts, the request waits until it serves the document. Read after the
+        // count of its events, so that an event raised meanwhile is seen as news rather than missed.
+        session.FeatureChangesSeen = _document.FeatureChanges;
+        session.WaitsForServer = session.ByKey && _document.IsServerStarting;
         if (!session.WaitsForServer)
             AskAsync(session, request, trigger);
     }
 
     /// <summary>
-    /// Says "Loading…" once <paramref name="request"/> has waited for its answer for the delay, while it is still the
-    /// one under way and the list shows nothing, so that an answer that comes soon shows without it.
+    /// Starts the wait after which "Loading…" can show, so that an answer that comes soon shows without it: from then
+    /// on it shows whenever the list shows nothing, until an answer comes.
     /// </summary>
-    private ITimer ShowLoadingLater(CompletionSession session, CompletionRequest request) =>
-        _document.TimeProvider.CreateTimer(
+    private ITimer WaitToShowLoading(CompletionSession session)
+    {
+        ITimer? delay = null;
+        delay = _document.TimeProvider.CreateTimer(
             _ =>
                 _dispatcher.Post(() =>
                 {
-                    if (_session == session && session.Pending == request && !_view.IsOpen)
-                        _view.ShowLoading(request.Word.Start);
+                    if (_session != session || session.LoadingDelay != delay)
+                        return;
+                    session.IsLoadingDue = true;
+                    ShowLoadingIfDue();
                 }),
             null,
             s_loadingDelay,
             Timeout.InfiniteTimeSpan
         );
+        return delay;
+    }
+
+    /// <summary>Says "Loading…" while the list shows nothing and a request asked by key has waited the delay.</summary>
+    public void ShowLoadingIfDue()
+    {
+        if (_session is { IsLoadingDue: true, Pending: { } pending } && !_view.IsOpen)
+            _view.ShowLoading(pending.Word.Start);
+    }
 
     /// <summary>Shows the server's answer, unless completion ended or asked again meanwhile.</summary>
     private async void AskAsync(CompletionSession session, CompletionRequest request, CompletionTrigger trigger)
@@ -334,6 +351,7 @@ internal sealed class CompletionController : IEditorFeature
     {
         session.Pending = null;
         session.LoadingDelay = null;
+        session.IsLoadingDue = false;
         session.WaitsForServer = false;
         if (list is null || list.Items.Count == 0)
         {
@@ -497,13 +515,20 @@ internal sealed class CompletionController : IEditorFeature
     /// <summary>
     /// A server that starts or stops serving the document ends completion: what it asked is outdated. A request that
     /// waits for the server to start is asked now, at the caret, once the server serves the document with completion;
-    /// otherwise, as when its process ended first, it is answered with nothing.
+    /// otherwise, as when its process ended first, it is answered with nothing. Events raised before completion last
+    /// read the server's features say nothing new, as one about the process before a restart.
     /// </summary>
     private void OnLanguageFeaturesChanged(object? sender, EventArgs e)
     {
-        if (_session is not { WaitsForServer: true, Pending: { } waiting } session)
+        if (_session is not { } session || _document.FeatureChanges == session.FeatureChangesSeen)
+            return;
+        if (session is not { WaitsForServer: true, Pending: { } waiting })
+        {
             Close();
-        else if (
+            return;
+        }
+        session.FeatureChangesSeen = _document.FeatureChanges;
+        if (
             _document.Features?.Completion is not null
             && _textArea.ReadOnlySectionProvider.CanInsert(_textArea.Caret.Offset)
         )

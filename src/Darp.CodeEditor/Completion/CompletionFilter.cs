@@ -192,9 +192,20 @@ internal sealed class CompletionFilter
 
     /// <summary>
     /// Hides the list, as completion waits for an answer or ends: the filter under way stops, and an accept that waits
-    /// for it is dropped. Only what the filter showed goes: "Loading…" stays while a newer request waits.
+    /// for it is dropped. Only what the filter showed goes: "Loading…" stays while a newer request waits, and shows
+    /// once its wait is long enough.
     /// </summary>
     public void Hide()
+    {
+        if (!Forget())
+            return;
+        _view.Hide();
+        _owner.ShowLoadingIfDue();
+    }
+
+    /// <summary>Forgets what the list shows, without hiding it, as <see cref="Hide"/> does.</summary>
+    /// <returns>Whether the list showed items or said that nothing matches.</returns>
+    private bool Forget()
     {
         bool showed = IsShowing || ShowsNoMatch;
         ShowsNoMatch = false;
@@ -205,8 +216,7 @@ internal sealed class CompletionFilter
         _shown = null;
         Items = [];
         _resolver.Hide();
-        if (showed)
-            _view.Hide();
+        return showed;
     }
 
     /// <summary>
@@ -251,12 +261,14 @@ internal sealed class CompletionFilter
             bool more = key.Answer.List.IsIncomplete || _owner.Asking;
             if (byKey && _shown?.Answer != key.Answer)
             {
-                Hide();
+                Forget();
                 ShowsNoMatch = true;
                 _view.ShowNoSuggestions(key.Answer.Request.Word.Start);
             }
-            // Meanwhile, as when asked for by key, the list keeps its rows, frozen, while the caret is in a word.
-            else if (IsShowing && (byKey || more) && _wordBefore(key.Caret).Length > 0)
+            // Meanwhile, as when asked for by key, the list keeps its rows, frozen, while the caret is in the word that
+            // they were asked for: typing on into another word, also before their filter for what came between has
+            // run, leaves them behind, as typing there one key at a time does.
+            else if (IsShowing && (byKey || more) && IsInAskedWord(key))
             {
                 Freeze(key);
                 return;
@@ -312,6 +324,10 @@ internal sealed class CompletionFilter
     /// </summary>
     private bool RanksShown(FilterKey key) =>
         _shown is { } shown && shown.Answer == key.Answer && key.Caret > shown.Caret;
+
+    /// <summary>Whether the caret of <paramref name="key"/> is in the word that its answer was asked for.</summary>
+    private bool IsInAskedWord(FilterKey key) =>
+        _wordBefore(key.Caret) is { Length: > 0 } word && word.Start == key.Answer.Request.Word.Start;
 
     /// <summary>What filtering <paramref name="answer"/> now would filter for.</summary>
     private FilterKey CurrentKey(CompletionAnswer answer) =>
