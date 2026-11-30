@@ -112,10 +112,10 @@ Talk to the app and Failures samples of the sample app run scripts:
   `OperationCanceledException`, or completes normally if the script caught it. The session object's disposal failure is
   `session.Exited`'s `DisposeException`. After `ConnectionLostException`, await `session.Exited` for the reason. A
   session doesn't restart: stop using it once disposing begins, and start a new one.
-- **Publishing:** the helpers run on the app's runtime and scripts use its DLLs: the installed .NET for a
-  framework-dependent app, `dotnet/` for a self-contained one, which is published framework-dependent on it, also as a
-  single file. A trimmed or NativeAOT app gives them `dotnet/` and `helpers/script-api/` of their own. With a
-  `RuntimeIdentifier` the helpers are ReadyToRun unless `PublishReadyToRun=false`.
+- **Publishing:** the helpers run on the app's runtime: the installed .NET for a framework-dependent app, `dotnet/` for a
+  self-contained one, which is published framework-dependent on it. Scripts use the app's DLLs, except a single file's,
+  trimmed and NativeAOT ones, which get `helpers/script-api/`; a trimmed or NativeAOT app also gives the helpers
+  `dotnet/` of their own. With a `RuntimeIdentifier` the helpers are ReadyToRun unless `PublishReadyToRun=false`.
   `PublishCSharpScriptFrameworkDocs=false` leaves out .NET's XML docs, 31 MB, which scripts then don't show.
 - A callback that outlives its run may use only what outlives the run: the session object, not the run's globals.
 

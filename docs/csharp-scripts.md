@@ -41,8 +41,10 @@ The package references leave out `Version`, as under central package management.
 A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on
 directly. A publish restores the marked projects and packages together, so marked references that can't share a version
 of a dependency fail it. So does a marked reference that needs another shared framework, such as ASP.NET Core, or a
-newer version of a package of the bridge than the runner loads. The app itself may use one: a marked package that the
-framework also has, such as `Microsoft.Extensions.Logging.Abstractions`, still reaches the scripts.
+newer version of a package of the bridge than the runner loads. The app itself may run on one: scripts then use a marked
+package that the framework also has, such as `Microsoft.Extensions.Logging.Abstractions`, from the framework, as the app
+does. NuGet warns about such a reference with `NU1510`, an error under `TreatWarningsAsErrors`: add `NoWarn="NU1510"` to
+it.
 
 ## Define the script API
 
@@ -200,13 +202,14 @@ redirects it. It can't touch the connection to the app. A child that outlives th
 ## Publish
 
 A published app ships one .NET runtime wherever it can. The C# server and the runner, the helpers, run on the app's
-runtime, and scripts use the app's DLLs. Only an app whose own code is cut down gives them a full runtime and an
-untrimmed copy of the marked references:
+runtime, unless trimming or NativeAOT cut it down. Scripts use the app's DLLs where they lie loose and whole on disk, and
+otherwise an untrimmed copy of the marked references:
 
 | The app sets | The helpers run on | Scripts use |
 |---|---|---|
 | Nothing: framework-dependent | The installed .NET that runs the app | The app's DLLs |
-| `SelfContained=true`, also with `PublishSingleFile=true` | `dotnet/`, which the app runs on too | The app's DLLs |
+| `SelfContained=true` | `dotnet/`, which the app runs on too | The app's DLLs |
+| `PublishSingleFile=true` | The app's runtime, as above | `helpers/script-api/` |
 | `PublishTrimmed=true` or `PublishAot=true` | `dotnet/`, a runtime of their own | `helpers/script-api/` |
 
 ```text
@@ -215,14 +218,13 @@ MyApp/
   helpers/
     csharp-server/
     csharp-runner/
-    framework-docs/  .NET's XML docs
-    script-api/      for a trimmed or NativeAOT app
+    framework-docs/  the XML docs of .NET and its other shared frameworks
+    script-api/      for a single-file, trimmed or NativeAOT app
   dotnet/            for a self-contained, trimmed or NativeAOT app
 ```
 
 A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there, so its
-single file can't use `EnableCompressionInSingleFile`. A single-file app keeps the marked references outside its bundle,
-with every package and project they depend on, as the app resolved them.
+single file can't use `EnableCompressionInSingleFile`.
 
 A publish for a runtime identifier gets the helpers' runtime, ReadyToRun compiler and app host from NuGet. To publish
 with `--no-restore` and no package source, pass the same `-p:PublishReadyToRun=true` to the restore and the publish, or
@@ -239,8 +241,8 @@ These settings shape what a publish ships:
 - `RuntimeIdentifier`, `SelfContained`, `PublishSingleFile`, `PublishTrimmed` and `PublishAot`, as for any app.
 - `PublishReadyToRun`: with a runtime identifier the helpers are compiled ReadyToRun, which makes them start faster,
   unless it is `false`. `true` compiles the app too.
-- `PublishCSharpScriptFrameworkDocs=false` leaves out .NET's XML docs, 31 MB, which a build reads from the SDK instead.
-  Scripts then show docs for the marked references only.
+- `PublishCSharpScriptFrameworkDocs=false` leaves out the shared frameworks' XML docs, 31 MB of them .NET's, which a
+  build reads from the SDK instead. Scripts then show docs only for the marked references that the app ships.
 
 ## Rules
 
