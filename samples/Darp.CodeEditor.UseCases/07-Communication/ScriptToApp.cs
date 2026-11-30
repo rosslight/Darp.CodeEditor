@@ -40,9 +40,17 @@ public sealed class ScriptToApp
         """;
 
     private readonly CSharpScriptServer _scripts;
+    private readonly TimeProvider _time;
 
-    /// <summary>Compiles with <paramref name="scripts"/>.</summary>
-    public ScriptToApp(CSharpScriptServer scripts) => _scripts = scripts;
+    /// <summary>
+    /// Compiles with <paramref name="scripts"/>, and counts the three seconds on <paramref name="time"/>, by default
+    /// the system's clock.
+    /// </summary>
+    public ScriptToApp(CSharpScriptServer scripts, TimeProvider? time = null)
+    {
+        _scripts = scripts;
+        _time = time ?? TimeProvider.System;
+    }
 
     /// <summary>
     /// Runs the three scripts one after another in one session: questions go to <paramref name="answer"/>,
@@ -72,11 +80,11 @@ public sealed class ScriptToApp
             new RunInput("ticking", "none"),
             cancellationToken
         );
-        using var threeSeconds = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        threeSeconds.CancelAfter(TimeSpan.FromSeconds(3));
+        using var threeSeconds = new CancellationTokenSource(TimeSpan.FromSeconds(3), _time);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(threeSeconds.Token, cancellationToken);
         try
         {
-            await ticking.RunToEndAsync(threeSeconds.Token, killSessionAfter: TimeSpan.FromSeconds(2));
+            await ticking.RunToEndAsync(stop.Token, killSessionAfter: TimeSpan.FromSeconds(2));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

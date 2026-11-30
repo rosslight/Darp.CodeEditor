@@ -100,8 +100,11 @@ public sealed class CodeLanguage
     /// </summary>
     public QuickSuggestions QuickSuggestions { get; init; } = QuickSuggestions.Default;
 
-    /// <summary>The grammar and editing rules, once read; <see cref="LoadedLanguage.None"/> when a file failed.</summary>
-    internal Task<LoadedLanguage> Loaded { get; }
+    /// <summary>
+    /// The grammar and editing rules, once read; <see cref="LoadedLanguage.None"/> when a file failed. Tests may give
+    /// them instead, such as rules whose patterns have a time limit of their own.
+    /// </summary>
+    internal Task<LoadedLanguage> Loaded { get; init; }
 
     private static CodeLanguage BuiltIn(
         string id,

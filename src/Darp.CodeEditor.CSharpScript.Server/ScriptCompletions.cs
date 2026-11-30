@@ -217,7 +217,7 @@ internal sealed class ScriptCompletions
             }
             char group = Group(item, symbols);
             // Variables and members show their type; named arguments don't.
-            string? type = group is VariableGroup or MemberGroup or ObjectGroup ? symbols?.TypeOf(item) : null;
+            string? type = group is not (NamedArgumentGroup or OtherGroup) ? symbols?.TypeOf(item) : null;
             // A method whose overloads the server can't find goes in as one that takes arguments.
             Call? call =
                 callsFit && insert == span && !isSnippet && CallCompletion.IsMethod(item)
@@ -529,7 +529,8 @@ internal sealed class ScriptCompletions
     /// <summary>
     /// Where <paramref name="item"/> goes among items that match what was typed as well, and among all of them before
     /// anything is typed, as Rider orders them: the script's variables, locals and parameters first, then named
-    /// arguments, then members, as the globals', then those that every object has, then the rest, as types and
+    /// arguments, then fields, properties, events, constants and enum members, then methods (those of the receiver's
+    /// type, then inherited ones, then those that every object has), then extension methods, then the rest, as types and
     /// keywords. Roslyn's sort text orders each group. Types from namespaces that the script does not import come last
     /// (<see cref="ImportGroup"/>).
     /// </summary>
@@ -548,10 +549,19 @@ internal sealed class ScriptCompletions
                     return VariableGroup;
                 case WellKnownTags.Field:
                     return symbols?.IsScriptVariable(item) == true ? VariableGroup : MemberGroup;
-                case WellKnownTags.Method:
-                    return symbols?.IsObjectMethod(item) == true ? ObjectGroup : MemberGroup;
+                case WellKnownTags.Method or WellKnownTags.ExtensionMethod:
+                {
+                    MethodOwner? owner = symbols?.OwnerOf(item);
+                    owner ??= tag == WellKnownTags.ExtensionMethod ? MethodOwner.Extension : MethodOwner.Own;
+                    return owner switch
+                    {
+                        MethodOwner.Own => OwnMethodGroup,
+                        MethodOwner.Inherited => InheritedMethodGroup,
+                        MethodOwner.Object => ObjectGroup,
+                        _ => ExtensionGroup,
+                    };
+                }
                 case WellKnownTags.Property
-                or WellKnownTags.ExtensionMethod
                 or WellKnownTags.Event
                 or WellKnownTags.Constant
                 or WellKnownTags.EnumMember:
@@ -566,11 +576,14 @@ internal sealed class ScriptCompletions
 
     private const char NamedArgumentGroup = '1';
     private const char MemberGroup = '2';
-    private const char ObjectGroup = '3';
-    private const char OtherGroup = '4';
+    private const char OwnMethodGroup = '3';
+    private const char InheritedMethodGroup = '4';
+    private const char ObjectGroup = '5';
+    private const char ExtensionGroup = '6';
+    private const char OtherGroup = '7';
 
     /// <summary>The group of a type from a namespace that the script does not import (<see cref="Group"/>).</summary>
-    private const char ImportGroup = '5';
+    private const char ImportGroup = '8';
 
     /// <summary>The protocol's <c>CompletionItemKind</c> of Roslyn's first tag that names a kind.</summary>
     private static int Kind(CompletionItem item)

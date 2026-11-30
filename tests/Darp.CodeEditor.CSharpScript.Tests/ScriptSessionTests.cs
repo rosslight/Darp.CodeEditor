@@ -918,9 +918,11 @@ public sealed class ScriptSessionTests
             Console.WriteLine("pid " + System.Diagnostics.Process.Start(info)!.Id);
             """
         );
+        var clock = new ManualTime();
         await using var session = await Start(
             options: new()
             {
+                StandardErrorClock = clock,
                 Output = line =>
                 {
                     if (line.StartsWith("pid ", StringComparison.Ordinal))
@@ -933,7 +935,14 @@ public sealed class ScriptSessionTests
         try
         {
             await Wait.ForAsync(run.Completion);
-            await Wait.ForAsync(session.DisposeAsync().AsTask());
+            Task disposing = session.DisposeAsync().AsTask();
+            // The runner has exited, and the end of the log pipe that the child holds is awaited for 200 ms.
+            await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromMilliseconds(200));
+            session.Exited.IsCompleted.ShouldBeFalse();
+
+            clock.Advance(TimeSpan.FromMilliseconds(200));
+
+            await Wait.ForAsync(disposing);
             (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
             child.HasExited.ShouldBeFalse();
         }
@@ -1033,7 +1042,8 @@ public sealed class ScriptSessionTests
     {
         var messages = new LineLog();
         long values = 0;
-        await new ScriptToApp(_server).RunAsync(
+        var clock = new ManualTime();
+        Task running = new ScriptToApp(_server, clock).RunAsync(
             (_, _) => Task.FromResult("yes"),
             (runId, message) => messages.Add($"{runId}: {message}"),
             (runId, batch) =>
@@ -1045,6 +1055,12 @@ public sealed class ScriptSessionTests
         );
         await messages.WaitForAsync("asking: The answer was yes.");
         await messages.WaitForAsync("ticking: tick 0");
+
+        // The app's three seconds, which start once the ticking run has started, pass: it stops the run.
+        await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromSeconds(3));
+        clock.Advance(TimeSpan.FromSeconds(3));
+
+        await Wait.ForAsync(running);
         values.ShouldBe(1_000_000);
     }
 
@@ -1052,7 +1068,8 @@ public sealed class ScriptSessionTests
     public async Task Use_case_07_script_to_script()
     {
         var received = Gate();
-        await new ScriptToScript(_server).RunAsync(
+        var clock = new ManualTime();
+        Task running = new ScriptToScript(_server, clock).RunAsync(
             (runId, values) =>
             {
                 if (runId == "reader" && values.Length > 0)
@@ -1062,6 +1079,12 @@ public sealed class ScriptSessionTests
             Token
         );
         await Wait.ForAsync(received.Task);
+
+        // The duration, which starts once both runs have started, passes: the app stops both.
+        await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromSeconds(1));
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        await Wait.ForAsync(running);
     }
 
     [Fact]

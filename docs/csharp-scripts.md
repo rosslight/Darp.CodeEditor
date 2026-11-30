@@ -110,8 +110,9 @@ Dispose documents when the user closes them, and the server when the app exits: 
 Completion, hover, signature help, diagnostics and semantic colors follow the environment:
 
 - **Completion** orders items that match equally well, and all of them before anything is typed, in groups: the
-  script's variables, then named arguments, members, types and keywords. The type of each variable and property and the
-  return type of each method show on the right. Once a name is typed, it also lists types and extension methods from
+  script's variables, then named arguments, fields and properties, methods (the type's own, then inherited ones, then
+  those that every object has), extension methods, and types and keywords. The type of each variable and property and
+  the return type of each method show on the right. Once a name is typed, it also lists types and extension methods from
   namespaces that the script doesn't import, and accepting one adds its `using`.
 - **Accepting:** Roslyn's commit characters accept the selected item, so typing `.` accepts a member and lists its
   members. A named argument, such as `amount:`, brings its colon, and a colon typed after it stays single. In a

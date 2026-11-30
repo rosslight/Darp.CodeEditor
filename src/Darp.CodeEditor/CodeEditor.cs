@@ -359,7 +359,10 @@ public class CodeEditor : TemplatedControl
     /// <summary>What the editor does for the shown document, for its key commands; null while it shows none.</summary>
     internal EditorView? View => _view;
 
-    /// <summary>Where the editor's work off the UI thread runs, such as ranking completion's items; tests hold it.</summary>
+    /// <summary>
+    /// Where the editor's work off the UI thread runs, such as ranking completion's items, searching and loading
+    /// grammars; tests hold it.
+    /// </summary>
     internal TaskScheduler BackgroundScheduler { get; init; } = TaskScheduler.Default;
 
     /// <summary>The occurrences of the symbol at the caret, for tests.</summary>
@@ -973,11 +976,19 @@ public class CodeEditor : TemplatedControl
             theme,
             source,
             cancellation,
-            Task.Run(() =>
-            {
-                TextMateGrammar grammar = TextMateGrammar.Load(theme, source, clock);
-                return (grammar, BackgroundTextMateHighlighter.Prepare(grammar, text, firstLine, cancellation.Token));
-            })
+            Task.Factory.StartNew(
+                () =>
+                {
+                    TextMateGrammar grammar = TextMateGrammar.Load(theme, source, clock);
+                    return (
+                        grammar,
+                        BackgroundTextMateHighlighter.Prepare(grammar, text, firstLine, cancellation.Token)
+                    );
+                },
+                CancellationToken.None,
+                TaskCreationOptions.DenyChildAttach,
+                BackgroundScheduler
+            )
         );
         _loading = loading;
         WhenCompleted(loading.Result, () => OnLoaded(loading));
