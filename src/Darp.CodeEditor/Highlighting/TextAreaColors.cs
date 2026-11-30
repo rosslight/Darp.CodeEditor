@@ -121,10 +121,15 @@ internal sealed record TextAreaColors(
 
     /// <summary>
     /// Whether <paramref name="theme"/> is dark, for VS Code's defaults of the colors it leaves out. VS Code knows a
-    /// theme's kind from its extension; the file has only its background to tell.
+    /// theme's kind from its extension; the file tells by its background, else by its <c>type</c>, else by its
+    /// foreground, and a theme that tells nothing is dark, as VS Code's default theme.
     /// </summary>
     public static bool IsDark(ColorThemeFile theme) =>
-        !theme.Colors.TryGetValue("editor.background", out Color background) || Luminance(background) < 0.5;
+        theme.Colors.TryGetValue("editor.background", out Color background) ? Luminance(background) < 0.5
+        : theme.DeclaredDark is { } declared ? declared
+        // Dark text is meant for a light background; on VS Code's dark default it would be unreadable.
+        : theme.Colors.TryGetValue("editor.foreground", out Color foreground) ? Luminance(foreground) >= 0.5
+        : true;
 
     private static ImmutableSolidColorBrush Solid(uint argb) => new(Color.FromUInt32(argb));
 
