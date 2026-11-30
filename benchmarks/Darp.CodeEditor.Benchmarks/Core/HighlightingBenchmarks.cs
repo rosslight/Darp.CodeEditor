@@ -54,7 +54,7 @@ public class HighlightingBenchmarks
     /// them. Fails if a line ran out of time.
     /// </summary>
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Core]
     public int TokenizeAllLinesWarm()
     {
         LineResult[] lines = BackgroundTextMateHighlighter.Tokenize(Grammar, null, _lines, CancellationToken.None);
@@ -69,6 +69,8 @@ public class HighlightingBenchmarks
     /// process would cut a measured run short.
     /// </summary>
     [Benchmark]
+    [Core]
+    [Budget(LatencyBudget.UiThread)]
     public int TokenizeScreenWarm()
     {
         TextMateGrammar grammar = Grammar;

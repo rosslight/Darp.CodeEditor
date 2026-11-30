@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no squiggles: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -20,7 +18,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// platform also rasterizes it, which an app does on its render thread: the frame without diagnostics tells what the
 /// squiggles add.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class DiagnosticBatchBenchmarks
@@ -302,4 +299,3 @@ public class DiagnosticBatchBenchmarks
                 )),
         ];
 }
-#endif

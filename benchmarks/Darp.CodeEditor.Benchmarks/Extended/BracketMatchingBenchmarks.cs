@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no editing helpers: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using AvaloniaEdit.Document;
 using BenchmarkDotNet.Attributes;
 using Darp.CodeEditor.Editing;
@@ -15,7 +13,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// bracket closes, through brackets of other kinds than the closing ones.
 /// </summary>
 [MemoryDiagnoser]
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class BracketMatchingBenchmarks
@@ -80,4 +77,3 @@ public class BracketMatchingBenchmarks
             _ => null
         );
 }
-#endif

@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no search: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -15,7 +13,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// the measurements behind the search's time limit and its limit on matches.
 /// </summary>
 [MemoryDiagnoser]
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class SearchBenchmarks
@@ -49,7 +46,6 @@ public class SearchBenchmarks
 /// most a search keeps. Calls replace every "e" with "E" and back in turn, so that each one starts from one of two
 /// texts and its replacements can be checked.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(2)]
 [IterationCount(10)]
@@ -116,4 +112,3 @@ public class ReplaceAllBenchmarks
 
     private SearchBar Bar => _bar ?? throw new InvalidOperationException("Not set up.");
 }
-#endif

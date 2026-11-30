@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What the benchmarks' scripts see. It depends on nothing of the editor, so that the target branch's packages, which a
+    comparison benchmarks as the baseline, use it as they are.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Its docs show up in completion, as an app's do. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

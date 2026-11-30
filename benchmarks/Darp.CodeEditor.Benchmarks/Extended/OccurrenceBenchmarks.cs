@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no occurrences: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -14,7 +12,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// its frame alone. The editor's pause of 50 ms before it asks ends at once, so that a call measures the work, not the
 /// wait. Each call moves the caret a line down or back up.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class OccurrenceBenchmarks
@@ -32,24 +29,20 @@ public class OccurrenceBenchmarks
     public void SetUp()
     {
         HeadlessEditor.SetUpApp();
-        string fakeServer = Path.Combine(AppContext.BaseDirectory, "Darp.CodeEditor.Tests.FakeServer.dll");
         _server = new LanguageServer(
             new LanguageServerOptions
             {
                 FileName = Environment.ProcessPath ?? "dotnet",
-                Arguments = [fakeServer, "--no-diagnostics", "--semantic-tokens", "none"],
+                Arguments = [FakeLanguageServer.Path, "--no-diagnostics", "--semantic-tokens", "none"],
                 TimeProvider = new WithoutPause(),
             }
         );
         Task start = _server.StartAsync();
-        CompletionBenchmarks.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
+        HeadlessEditor.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
         start.GetAwaiter().GetResult();
         CodeDocument document = _server.CreateDocument(CodeLanguage.Json, HeadlessEditor.Json(5000));
         _document = document;
-        CompletionBenchmarks.RunJobsUntil(
-            () => document.Features is not null,
-            "The document did not open in the server."
-        );
+        HeadlessEditor.RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
         var editor = new CodeEditor { Document = document };
         _editor = editor;
         _window = HeadlessEditor.Show(editor);
@@ -62,7 +55,6 @@ public class OccurrenceBenchmarks
     }
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
     public void CaretMoveWithAServer()
     {
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
@@ -77,7 +69,7 @@ public class OccurrenceBenchmarks
         {
             // The key's occurrence: its only one.
             int start = document.CurrentSnapshot.GetOffset(new TextPosition(line, 4));
-            CompletionBenchmarks.RunJobsUntil(
+            HeadlessEditor.RunJobsUntil(
                 () =>
                     editor.Occurrences is [{ Kind: OccurrenceKind.Read } occurrence] && occurrence.Range.Start == start,
                 "The occurrences did not show."
@@ -108,4 +100,3 @@ public class OccurrenceBenchmarks
             );
     }
 }
-#endif

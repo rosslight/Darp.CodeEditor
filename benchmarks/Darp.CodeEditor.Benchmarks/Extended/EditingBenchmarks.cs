@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no editing helpers: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -14,7 +12,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// the same way. Each call starts from the same text, set up outside the measurement, and its edit is checked after
 /// it: a helper that does nothing fails the run instead of looking fast.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(2)]
 [IterationCount(15)]
@@ -196,4 +193,3 @@ public class EditingBenchmarks
         window.KeyRelease(key, (RawInputModifiers)modifiers, PhysicalKey.None, null);
     }
 }
-#endif

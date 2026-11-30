@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Darp.CodeEditor.Benchmarks/Darp.CodeEditor.Benchmarks.csproj" />
+    <Project Path="benchmarks/Darp.CodeEditor.Benchmarks.ScriptApi/Darp.CodeEditor.Benchmarks.ScriptApi.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Darp.CodeEditor.Sample/Darp.CodeEditor.Sample.csproj" />

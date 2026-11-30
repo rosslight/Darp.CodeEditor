@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no semantic tokens: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia.Controls;
 using Avalonia.Threading;
 using BenchmarkDotNet.Attributes;
@@ -14,7 +12,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// answer's line entries are built beforehand, as the editor builds them off the UI thread. Each call takes other tokens
 /// than the last, so that every line in view draws again.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class SemanticTokenBenchmarks
@@ -77,4 +74,3 @@ public class SemanticTokenBenchmarks
         return new SemanticTokenLines(legend, 0, lines);
     }
 }
-#endif

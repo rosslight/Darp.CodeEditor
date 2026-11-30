@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no snippets: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
@@ -15,9 +13,8 @@ namespace Darp.CodeEditor.Benchmarks;
 /// most stops, each on a line of its own, which the line's indentation starts. Committing it from the list renders
 /// nearly the most text a snippet may have, inserts it and starts its session; a keystroke goes in at the end of its
 /// first stop. Each beside the same work without a snippet: the same text committed as plain text, and a keystroke after
-/// the session ended, so that the difference is the snippet's own. Not in the CI category: no budget names this case.
+/// the session ended, so that the difference is the snippet's own.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(20)]
 [IterationCount(40)]
@@ -51,17 +48,16 @@ public class SnippetBenchmarks
     public void SetUp()
     {
         HeadlessEditor.SetUpApp();
-        string fakeServer = Path.Combine(AppContext.BaseDirectory, "Darp.CodeEditor.Tests.FakeServer.dll");
         _server = new LanguageServer(
             new LanguageServerOptions
             {
                 FileName = Environment.ProcessPath ?? "dotnet",
-                Arguments = [fakeServer, "--no-diagnostics", "--semantic-tokens", "none"],
+                Arguments = [FakeLanguageServer.Path, "--no-diagnostics", "--semantic-tokens", "none"],
                 StandardError = _serverLines.Enqueue,
             }
         );
         Task start = _server.StartAsync();
-        CompletionBenchmarks.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
+        HeadlessEditor.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
         start.GetAwaiter().GetResult();
         // In the list's order, by label.
         var items = new JsonArray(Item("commit", SnippetText(), 2), Item("plain", Rendered(), null));
@@ -69,16 +65,13 @@ public class SnippetBenchmarks
             new CodeLanguage("fake-command"),
             $"completion {new JsonObject { ["items"] = items }.ToJsonString()}"
         );
-        CompletionBenchmarks.RunJobsUntil(
+        HeadlessEditor.RunJobsUntil(
             () => _serverLines.Any(line => line.StartsWith("set completion", StringComparison.Ordinal)),
             "The server did not take the completion."
         );
         _document = _server.CreateDocument(CodeLanguage.Json, HeadlessEditor.Json(5000));
         CodeDocument document = _document;
-        CompletionBenchmarks.RunJobsUntil(
-            () => document.Features is not null,
-            "The document did not open in the server."
-        );
+        HeadlessEditor.RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
         _editor = new CodeEditor { Document = _document };
         _window = HeadlessEditor.Show(_editor);
         HeadlessEditor.RenderUntilColored(_window, _editor, HeadlessEditor.JsonKey);
@@ -193,8 +186,8 @@ public class SnippetBenchmarks
         HeadlessEditor.Render(window);
         window.KeyPress(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
         window.KeyRelease(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
-        CompletionBenchmarks.RunJobsUntil(
-            () => CompletionBenchmarks.List(window)?.Items.Count == 2,
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items.Count == 2,
             "The list did not show."
         );
         for (int i = 0; i < index; i++)
@@ -226,4 +219,3 @@ public class SnippetBenchmarks
             throw new InvalidOperationException("The keystroke did not change what it should.");
     }
 }
-#endif

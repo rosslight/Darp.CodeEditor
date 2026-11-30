@@ -9,24 +9,26 @@ namespace Darp.CodeEditor.Benchmarks;
 internal static class BenchmarkConfig
 {
     /// <summary>
-    /// Version of the baseline library, packed into the benchmark-baseline source of nuget.config. When unset, only the
-    /// working tree is benchmarked.
+    /// Version of the baseline packages, packed into the benchmark-baseline source of nuget.config by
+    /// benchmarks/compare.sh. When unset, only the working tree is benchmarked.
     /// </summary>
     private const string BaselineVersionVariable = "DARP_CODEEDITOR_BASELINE_VERSION";
 
-    public static IConfig Create()
+    /// <param name="core">Whether the run is the core set's, whose baseline builds from Core/ alone.</param>
+    public static IConfig Create(bool core)
     {
+        IConfig config = DefaultConfig.Instance.AddExporter(new BudgetExporter());
         string? baselineVersion = Environment.GetEnvironmentVariable(BaselineVersionVariable);
         if (string.IsNullOrEmpty(baselineVersion))
-            return DefaultConfig.Instance;
+            return config;
 
-        return DefaultConfig
-            .Instance.AddDiagnoser(MemoryDiagnoser.Default)
+        string[] baselineArguments = core
+            ? [$"/p:DarpCodeEditorBaselineVersion={baselineVersion}", "/p:DarpCodeEditorBenchmarkSet=Core"]
+            : [$"/p:DarpCodeEditorBaselineVersion={baselineVersion}"];
+        return config
+            .AddDiagnoser(MemoryDiagnoser.Default)
             .AddJob(
-                Job.Default.WithLaunchCount(3)
-                    .WithMsBuildArguments($"/p:DarpCodeEditorBaselineVersion={baselineVersion}")
-                    .WithId("Baseline")
-                    .AsBaseline()
+                Job.Default.WithLaunchCount(3).WithMsBuildArguments(baselineArguments).WithId("Baseline").AsBaseline()
             )
             .AddJob(Job.Default.WithLaunchCount(3).WithId("Current"))
             .AddColumn(StatisticalTestColumn.CreateDefault())
