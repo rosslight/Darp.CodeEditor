@@ -213,8 +213,9 @@ public sealed class SnippetSessionTests(UiFixture ui)
     public Task Escape_ends_the_session_after_completion_and_signature_help_and_before_the_hover_and_the_search_bar() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
             var editor = new CodeEditor { Document = document };
             using var window = new EditorWindow(editor);
@@ -250,6 +251,7 @@ public sealed class SnippetSessionTests(UiFixture ui)
             editor.OpenSearch();
             EditorWindow.PartOf(editor).TextArea.Focus();
             window.MoveMouse(window.PointAt(1));
+            Hovers.Pass(window, time, Hovers.Delay);
             await Wait.UntilAsync(() =>
             {
                 window.Render();
