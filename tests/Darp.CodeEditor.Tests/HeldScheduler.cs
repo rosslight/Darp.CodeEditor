@@ -4,7 +4,8 @@ namespace Darp.CodeEditor.Tests;
 
 /// <summary>
 /// Runs the work given to it on the thread pool, or, while it holds, keeps it until the test releases it: for ordering
-/// the editor's work off the UI thread, such as ranking completion's items, against what the test does.
+/// the editor's work off the UI thread, such as ranking completion's items, searching or loading grammars, against what
+/// the test does.
 /// </summary>
 internal sealed class HeldScheduler : TaskScheduler
 {
@@ -17,6 +18,9 @@ internal sealed class HeldScheduler : TaskScheduler
 
     /// <summary>Keeps the work given from now on.</summary>
     public void Hold() => _holding = true;
+
+    /// <summary>Runs the work given from now on, and keeps the work it holds until <see cref="Release"/>.</summary>
+    public void StopHolding() => _holding = false;
 
     /// <summary>Runs the work kept, and what comes next, on the thread pool.</summary>
     public void Release()

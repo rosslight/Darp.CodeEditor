@@ -300,19 +300,25 @@ public sealed class SearchTests(UiFixture ui)
                 CodeLanguage.PlainText,
                 string.Concat(Enumerable.Repeat("a ", 2 * TextSearch.MaxMatches))
             );
-            using EditorWindow window = MarkedText.Show("|aaa", CodeLanguage.PlainText);
-            CodeDocument small = window.Editor.Document.ShouldNotBeNull();
-            window.Editor.Document = large;
+            CodeDocument small = CodeDocument.Create(CodeLanguage.PlainText, "aaa");
+            var searches = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = large, BackgroundScheduler = searches });
             window.Editor.OpenSearch();
             SearchBar bar = BarOf(window);
             bar.FindBox.Text = "a";
+            // The first search ends while the UI thread waits here: its result waits for the UI thread, which runs no
+            // job until the next document shows.
+            searches.RanAsync().Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
 
+            searches.Hold();
             window.Editor.Document = small;
-            await Wait.UntilAsync(() => bar.Count == "? of 3");
-            // Long enough for the first search to end.
-            await Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+            await EditorWindow.RunPostedJobsAsync();
 
-            bar.Count.ShouldBe("? of 3");
+            // The first search's result came while the second search runs: nothing shows.
+            bar.Count.ShouldBeNull();
+            bar.Message.ShouldBeNull();
+            searches.Release();
+            await Wait.UntilAsync(() => bar.Count == "? of 3");
             bar.Message.ShouldBeNull();
         });
 

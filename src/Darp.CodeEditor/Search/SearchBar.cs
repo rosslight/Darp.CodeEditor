@@ -325,7 +325,12 @@ internal sealed class SearchBar : UserControl
         var searching = new CancellationTokenSource();
         _searching = searching;
         // Cancelled, the task ends as cancelled, not as failed.
-        Task<SearchResult> search = Task.Run(() => TextSearch.Find(snapshot, query, searching.Token), searching.Token);
+        Task<SearchResult> search = Task.Factory.StartNew(
+            () => TextSearch.Find(snapshot, query, searching.Token),
+            searching.Token,
+            TaskCreationOptions.DenyChildAttach,
+            shown.Editor.BackgroundScheduler
+        );
         search.ContinueWith(
             _ => Dispatcher.Post(() => OnSearched(search, searching)),
             CancellationToken.None,
