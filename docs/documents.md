@@ -73,6 +73,9 @@ A view state follows the edits made since it was saved. It lives in memory only,
 starts. If you keep one editor per tab instead, each editor keeps its own place. When a tab closes, remove its entry, so
 the saved state doesn't keep the closed document in memory.
 
+The editor keeps the grammars it has loaded and the semantic colors of each document it showed, so switching back shows
+a document's colors at once.
+
 ## Positions
 
 - `TextRange` and `TextSelection` use offsets, in UTF-16 code units from the start of the text.

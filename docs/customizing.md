@@ -125,11 +125,15 @@ These work without setup:
 - **Undo:** typing undoes by word.
 - **Highlights:** the current line, the bracket at the caret with its match, whitespace inside the selection, and the
   occurrences of the symbol at the caret, from the server or else by whole word.
+- **Completion:** inside a word, Enter replaces the word up to the caret and keeps the rest, as VS Code does. Tab and
+  Shift+Enter replace the whole word.
 - **Completion snippets:** `$1`, `${1}`, `${1:text}` and `$0` become stops. The first stop is selected, and Tab and
   Shift+Tab move between stops. Other snippet syntax adds no stops: a choice inserts its first option, and a variable
   its default or nothing.
-- **Hover:** shows the messages of the diagnostics under the pointer, above the server's Markdown. Code blocks use the
-  document's grammar.
+- **Signature help:** a card shows one signature at a time. While the call has several, it shows which one, as `2/5`,
+  between two buttons. Alt+Up and Alt+Down choose another, and so do Up and Down while no completion list shows.
+- **Hover:** shows the diagnostics under the pointer, above the server's Markdown, each with its source and code. A
+  code links to its page when the server names one. Code blocks use the document's grammar.
 - **Long lines:** the full line shows, but squiggles and semantic colors stop after its first 3,000 characters. With the
   caret past that point, typing, Delete and Backspace work, while Paste, Enter and Tab do nothing.
 

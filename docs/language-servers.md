@@ -3,7 +3,11 @@
 A language server adds completion, signature help, hover, diagnostics, semantic colors and occurrence highlights. This
 page shows how to connect one, configure it, follow its state and shut it down. The editor connects to servers over
 stdio and uses the features each one offers. Diagnostics must be pushed with `textDocument/publishDiagnostics`. Your app
-ships or finds the server itself.
+ships or finds the server itself. For C# scripts, the `Darp.CodeEditor.CSharpScript` package brings its own: see
+[C# scripts](csharp-scripts.md).
+
+Completion rows show what the server sends, as in VS Code: an item's label details, such as a method's parameters
+after its name and a variable's type on the right, and deprecated items struck through.
 
 ## Connect a server
 
