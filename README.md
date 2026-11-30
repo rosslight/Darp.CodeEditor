@@ -133,8 +133,9 @@ CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first
 await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
 ```
 
-While the user types, completion lists the script's variables first, with their types, and also types from
-namespaces that the script doesn't import. Hover and signature help show the XML docs of .NET and of your script API.
+While the user types, completion puts the script's variables first among equally good matches, with their types, and
+also lists types from namespaces that the script doesn't import. Hover and signature help show the XML docs of .NET
+and of your script API.
 
 More information: [C# scripts](https://rosslight.github.io/Darp.CodeEditor/csharp-scripts/).
 

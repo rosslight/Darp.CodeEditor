@@ -106,9 +106,12 @@ Talk to the app and Failures samples of the sample app run scripts:
   session object. The tokens of `CompileAsync`, `StartAsync` and `StartScriptAsync` only cancel that step;
   `RunToEndAsync`'s token or `run.StopAsync()` stops the run.
 - **Failures:** compile errors leave `compilation.Script` null, with the errors in `compilation.Diagnostics`. A script's
-  exception is `CSharpScriptException`, with `ScriptPosition` in `ScriptSnapshot`. Map either place with
-  `document.MapToCurrent(snapshot, range)` before selecting it. After `ConnectionLostException`, await `session.Exited`
-  for the reason. A session doesn't restart: start a new one.
+  exception is `CSharpScriptException`, with `ScriptPosition` in `ScriptSnapshot`; so is the session object's in a call
+  through `Remote`. Map either place with `MapToCurrent` of the compiled document, and select it only while the editor
+  shows that document. A stopped run throws `OperationCanceledException`, or completes normally if the script caught
+  it. The session object's disposal failure is `session.Exited`'s `DisposeException`. After `ConnectionLostException`,
+  await `session.Exited` for the reason. A session doesn't restart: stop using it once disposing begins, and start a new
+  one.
 - **Publishing:** needs a `RuntimeIdentifier` and `PublishReadyToRun=true`, also in a NativeAOT app. A NativeAOT app, or
   one with `UseAppHost=false`, that publishes for another platform than the SDK's also sets `UseAppHost=true`.
   `PublishCSharpScriptFrameworkDocs=false` leaves out .NET's XML docs, 31 MB, which scripts then don't show.

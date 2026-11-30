@@ -74,10 +74,13 @@ public sealed class Globals
 
 // --8<-- [end:runner-side]
 
+// --8<-- [start:app-side]
 public sealed class AppSide : IAppSide
 {
     public Task<string> AskAsync(string question, CancellationToken cancellationToken) => Task.FromResult("yes");
 }
+
+// --8<-- [end:app-side]
 
 public static class Examples
 {
@@ -141,26 +144,29 @@ public static class Examples
     )
     {
         // --8<-- [start:failures]
-        CSharpScriptCompilation<Globals> compilation = await document.CompileAsync(stop);
-        if (compilation.Script is not { } script)
-        {
-            Diagnostic error = compilation.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
-            Select(editor, document, error.Snapshot, error.Range);
-            return;
-        }
+        CSharpScriptCompilation<Globals>? compilation = null;
         try
         {
+            compilation = await document.CompileAsync(stop);
+            if (compilation.Script is not { } script)
+            {
+                Diagnostic error = compilation.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+                Select(editor, document, error.Snapshot, error.Range);
+                return;
+            }
             CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
             await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            // By the stop token, StopAsync or the session's disposal.
             Console.WriteLine("Stopped.");
         }
         catch (CSharpScriptException failure)
         {
             Console.WriteLine($"{failure.ScriptExceptionType}: {failure.Message}");
-            if (failure is { ScriptSnapshot: { } text, ScriptPosition: { } position })
+            // A callback that another script left can fail in this run, with that script's text.
+            if (failure is { ScriptSnapshot: { } text, ScriptPosition: { } position } && text == compilation?.Snapshot)
                 Select(editor, document, text, new TextRange(text.GetOffset(position), 0));
         }
         catch (ConnectionLostException)
@@ -174,7 +180,9 @@ public static class Examples
     // --8<-- [start:select]
     static void Select(CodeEditor editor, CodeDocument document, TextSnapshot compiled, TextRange range)
     {
-        // The range is in the compiled text, and the user may have typed since.
+        // The user may have switched to another document, or typed since the compilation.
+        if (editor.Document != document)
+            return;
         TextRange current = document.MapToCurrent(compiled, range);
         editor.Selection = new TextSelection(current.Start, current.End);
         editor.ScrollTo(current);

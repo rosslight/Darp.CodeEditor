@@ -63,6 +63,12 @@ globals of each run, once per kind of script. The public members of the globals 
 --8<-- "csharp-scripts.cs:runner-side"
 ```
 
+The app implements its half of the bridge, which scripts call. Calls arrive on any thread:
+
+```csharp
+--8<-- "csharp-scripts.cs:app-side"
+```
+
 ## Define what scripts see
 
 One `CSharpScriptServer` serves the whole app: one process that checks and compiles every script. An environment says
@@ -76,8 +82,9 @@ A script sees:
 
 - **The globals:** their public members, without qualification.
 - **Assemblies:** .NET's, the globals type's, and those of the marked references, which `References` can narrow by
-  assembly name. What they depend on binds their signatures, but scripts can't name it. A globals type, or a name in
-  `References`, whose assembly isn't marked makes `CreateDocument` throw an `ArgumentException`.
+  assembly name. What they depend on binds their signatures, but scripts can't name it. A name in `References` that is
+  neither .NET's nor marked, or a globals type whose assembly isn't marked, makes `CreateDocument` throw an
+  `ArgumentException`.
 - **Namespaces:** the .NET SDK's implicit usings, such as `System`, `System.Linq` and `System.Threading.Tasks`, and
   those in `Imports`.
 - **Language:** the latest C#, with nullable reference types on. `LanguageVersion` and `Nullable` change that.
@@ -100,9 +107,10 @@ Dispose documents when the user closes them, and the server when the app exits: 
 
 Completion, hover, signature help, diagnostics and semantic colors follow the environment:
 
-- **Completion** lists the script's variables first, then named arguments, members, types and keywords, with the type
-  of each variable and property and the return type of each method on the right. Once a name is typed, it also lists
-  types and extension methods from namespaces that the script doesn't import, and accepting one adds its `using`.
+- **Completion** orders items that match equally well, and all of them before anything is typed, in groups: the
+  script's variables, then named arguments, members, types and keywords. The type of each variable and property and the
+  return type of each method show on the right. Once a name is typed, it also lists types and extension methods from
+  namespaces that the script doesn't import, and accepting one adds its `using`.
 - **Accepting:** Roslyn's commit characters accept the selected item, so typing `.` accepts a member and lists its
   members. A named argument, such as `amount:`, brings its colon, and a colon typed after it stays single. In a
   documentation comment, `<` lists the tags, and in an interpolation `:` lists formats, as in
@@ -111,10 +119,12 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
   attributes with their named arguments, indexers, collection initializers and type argument lists.
 - **Docs:** hover shows the symbol as code, then its XML docs. Hover, completion's details and signature help show the
   docs of .NET's members and of the marked references that have them, so set `GenerateDocumentationFile` to `true` in
-  the script API's projects.
+  the script API's projects. Code in these popups wraps at any character, so long names fit.
 - **Occurrences** of the symbol at the caret are found by symbol, not by name, with writes apart from reads.
 - **Diagnostics** are the compiler's errors and warnings. In the hover, a compiler code, such as `CS0103`, links to
   its page.
+- **Semantic colors** mark static members and read-only fields with the `static` and `readonly` modifiers, which a
+  color theme can color apart.
 
 ## Run a script
 
@@ -147,8 +157,11 @@ Each outcome other than a normal end has its own signal:
 | What happened | What the app gets |
 |---|---|
 | The script doesn't compile | No `compilation.Script`, and the errors in `compilation.Diagnostics` |
-| The script, its globals or the session object threw | `CSharpScriptException`, also from a callback that outlived its run |
-| The script stopped after its stop token was cancelled | `OperationCanceledException` |
+| The script or its globals threw | `CSharpScriptException` from the run |
+| The session object threw in `Create`, or in a call through `Remote`, also in a callback that a script left | `CSharpScriptException` from `StartAsync` or the call |
+| A session object's method cancelled itself | `OperationCanceledException` from the call |
+| Disposing the session object threw | Nothing thrown: `session.Exited` holds it as `DisposeException` |
+| The script ended with `OperationCanceledException` after its stop token was cancelled | `OperationCanceledException`. A script that catches it and returns completes normally |
 | The session's process ended first: killed, crashed or out of time | `ConnectionLostException`, and the reason in `session.Exited` |
 
 ```csharp
@@ -160,18 +173,21 @@ start of the statement that threw in the script's own code, and null for a failu
 object.
 
 A compile error and `ScriptPosition` point into the text that was compiled: the diagnostic's `Snapshot`, and
-`ScriptSnapshot`. The user may have typed since, so map the place to the current text before you select it:
+`ScriptSnapshot`. Map the place with the document that was compiled, as the user may have typed since, and select it
+only while the editor shows that document:
 
 ```csharp
 --8<-- "csharp-scripts.cs:select"
 ```
 
-`session.Exited` completes before runs and calls fail with `ConnectionLostException`. It gives the reason, `Disposed`,
-`Killed`, `StopTimedOut`, `Crashed` or `DisposeTimedOut`, with the exit code and the last 100 lines of standard error.
+When the process ends, `session.Exited` completes before the runs and calls that fail for it throw
+`ConnectionLostException`. It gives the reason, `Disposed`, `Killed`, `StopTimedOut`, `Crashed` or `DisposeTimedOut`,
+with the exit code and the last 100 lines of standard error.
 
 `DisposeAsync` stops every run, waits for the calls in progress, disposes the session object and ends the process. It
-doesn't throw for failures in the runner. `KillAsync` ends the process at once. A session that has ended doesn't
-restart, so start a new one.
+doesn't throw for failures in the runner. `KillAsync` ends the process at once. Once disposing has begun, new runs and
+calls fail while `Exited` is still pending, so stop using the session then. A session that has ended doesn't restart,
+so start a new one.
 
 ## Output and child programs
 
@@ -205,5 +221,7 @@ The runtime comes with .NET's XML docs, 31 MB, which a build reads from the SDK 
 - Pass the run's stop token to everything that waits.
 - Stop a run with `RunToEndAsync`'s token or `StopAsync`: the token of `StartScriptAsync` only cancels starting.
 - A callback that outlives its run may use only what outlives the run: the session object, not the run's globals.
-- Map a compile error or a `ScriptPosition` with `MapToCurrent` before you select it.
-- Check `session.Exited.IsCompleted` before reusing a session, and start a new one after a kill or a crash.
+- Map a compile error or a `ScriptPosition` with `MapToCurrent` of the compiled document, and select it only while the
+  editor shows that document.
+- Stop using a session once you dispose it. Check `session.Exited.IsCompleted` before reusing one, and start a new one
+  after a kill or a crash.
