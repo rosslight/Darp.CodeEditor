@@ -114,8 +114,11 @@ public sealed class SemanticTokensTests(UiFixture ui)
             window.ColorAt(12).ShouldBe(s_text);
             window.ColorAt(13).ShouldBe(s_class);
             window.ColorAt(17).ShouldBe(s_class);
-            // The tokens are asked for again once the user pauses.
-            Hovers.Pass(window, time, s_afterEdit);
+            // The tokens are asked for again once the user pauses, and not before.
+            Hovers.Pass(window, time, s_afterEdit - TimeSpan.FromMilliseconds(1));
+            await CompletionTests.BarrierAsync(server, fake);
+            fake.LinesStartingWith("semanticTokens/").Count.ShouldBe(requests);
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
             await fake.WaitForAsync("semanticTokens/", requests + 1);
 
             // An edit outdates the request under way.
@@ -178,10 +181,13 @@ public sealed class SemanticTokensTests(UiFixture ui)
             int last = text.LastIndexOf("class_static", StringComparison.Ordinal);
             window.ColorAt(last).ShouldBeNull();
 
-            // The view shows the lines once laid out, and asks for their tokens after a pause.
+            // The view shows the lines once laid out, and asks for their tokens after a pause, and not before.
             window.Editor.ScrollTo(new TextRange(last, 0));
             window.Layout();
-            Hovers.Pass(window, time, s_afterScroll);
+            Hovers.Pass(window, time, s_afterScroll - TimeSpan.FromMilliseconds(1));
+            await CompletionTests.BarrierAsync(server, fake);
+            fake.LinesStartingWith("semanticTokens/range").ShouldNotContain(line => line.EndsWith("-300"));
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
 
             await Wait.UntilAsync(() =>
             {
