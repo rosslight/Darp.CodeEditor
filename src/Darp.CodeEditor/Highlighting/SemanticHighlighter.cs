@@ -52,7 +52,12 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
     private readonly TextDocument _buffer;
     private readonly CodeDocument _document;
     private readonly Dispatcher _dispatcher;
-    private readonly DispatcherTimer _timer;
+
+    /// <summary>The pause under way before the tokens are asked for, on the document's clock; null for none.</summary>
+    private ITimer? _pause;
+
+    /// <summary>How long <see cref="_pause"/> lasts.</summary>
+    private TimeSpan _pauseLength;
 
     /// <summary>
     /// One entry per line: its tokens and the text they came for; null while none came. An answer for the whole text
@@ -94,8 +99,6 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         _buffer = textView.Document;
         _document = document;
         _dispatcher = dispatcher;
-        _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher);
-        _timer.Tick += OnTimerTick;
         // Kept for the same text from the server that serves it now. They count as outdated all the same, and are
         // asked for again: the server may see the text otherwise by now.
         if (
@@ -190,8 +193,7 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
 
     public void Dispose()
     {
-        _timer.Stop();
-        _timer.Tick -= OnTimerTick;
+        EndPause();
         _request?.Cancellation.Cancel();
         _request = null;
         _buffer.Changed -= OnBufferChanged;
@@ -280,7 +282,7 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         int firstShown = Shown().First;
         bool scrolled = firstShown != _firstShown;
         _firstShown = firstShown;
-        if (NeedsTokens() && (!_timer.IsEnabled || (scrolled && _timer.Interval == s_afterScroll)))
+        if (NeedsTokens() && (_pause is null || (scrolled && _pauseLength == s_afterScroll)))
             Schedule(s_afterScroll);
     }
 
@@ -300,16 +302,42 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         Schedule(pause);
     }
 
+    /// <summary>
+    /// Starts a pause on the document's clock, in place of the one under way: the editors' clock, which tests pass to
+    /// their server.
+    /// </summary>
     private void Schedule(TimeSpan pause)
     {
-        _timer.Stop();
-        _timer.Interval = pause;
-        _timer.Start();
+        EndPause();
+        ITimer? timer = null;
+        timer = _document.TimeProvider.CreateTimer(
+            _ =>
+                _dispatcher.Post(
+                    () =>
+                    {
+                        if (_pause == timer)
+                            OnPaused();
+                    },
+                    DispatcherPriority.Background
+                ),
+            null,
+            pause,
+            Timeout.InfiniteTimeSpan
+        );
+        _pause = timer;
+        _pauseLength = pause;
     }
 
-    private void OnTimerTick(object? sender, EventArgs e)
+    /// <summary>Ends the pause under way, also once its end is posted.</summary>
+    private void EndPause()
     {
-        _timer.Stop();
+        _pause?.Dispose();
+        _pause = null;
+    }
+
+    private void OnPaused()
+    {
+        EndPause();
         if (NeedsTokens())
             RequestTokens();
     }
@@ -399,7 +427,7 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         }
         Show(answer);
         // The view may have moved on meanwhile.
-        if (!_timer.IsEnabled && NeedsTokens())
+        if (_pause is null && NeedsTokens())
             Schedule(s_afterScroll);
     }
 
