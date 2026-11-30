@@ -101,14 +101,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
 
-      # The tests start the fixtures from their own folder
-      - name: Publish the fixtures with Native AOT
-        run: |
-          dotnet publish tests/Darp.CodeEditor.Tests.BeforeSetup -c Release -r ${{ matrix.rid }} -o ./artifacts/aot-tests /warnaserror
-          dotnet publish tests/Darp.CodeEditor.Tests.FakeServer -c Release -r ${{ matrix.rid }} -o ./artifacts/aot-tests /warnaserror
-          dotnet publish tests/Darp.CodeEditor.Tests.SimpleTheme -c Release -r ${{ matrix.rid }} -o ./artifacts/aot-tests /warnaserror
-      - name: Publish the tests with Native AOT
-        run: dotnet publish tests/Darp.CodeEditor.Tests -c Release -r ${{ matrix.rid }} -o ./artifacts/aot-tests /warnaserror
+      # The tests start the fixtures from their own folder. One call compiles them side by side.
+      - name: Publish the tests and their fixtures with Native AOT
+        run: dotnet publish tests/NativeAotTests.proj -c Release -r ${{ matrix.rid }} -o ./artifacts/aot-tests /warnaserror
       - name: Test Native AOT
         working-directory: ./artifacts/aot-tests
         run: ./Darp.CodeEditor.Tests${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -123,9 +118,7 @@ jobs:
 
       # In a folder of its own: the app's helpers and script lists are next to it, and its fixture runs on them.
       - name: Publish the C# script tests with Native AOT
-        run: |
-          dotnet publish tests/Darp.CodeEditor.CSharpScript.Tests.BeforeSetup -c Release -r linux-arm64 -o ./artifacts/aot-script-tests /warnaserror
-          dotnet publish tests/Darp.CodeEditor.CSharpScript.Tests -c Release -r linux-arm64 -o ./artifacts/aot-script-tests /warnaserror
+        run: dotnet publish tests/NativeAotScriptTests.proj -c Release -r linux-arm64 -o ./artifacts/aot-script-tests /warnaserror
       - name: Test the C# script tests with Native AOT
         working-directory: ./artifacts/aot-script-tests
         run: ./Darp.CodeEditor.CSharpScript.Tests
