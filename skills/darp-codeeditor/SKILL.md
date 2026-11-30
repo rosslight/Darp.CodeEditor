@@ -39,7 +39,7 @@ CodeDocument document = CodeDocument.Create(CodeLanguage.Json, """{ "name": "val
 Editor.Document = document;
 ```
 
-The built-in languages are `PlainText`, `Json`, `Xml` and `Yaml`. For another language, create one
+The built-in languages are `PlainText`, `Json`, `Jsonc` (JSON with comments), `Xml` and `Yaml`. For another language, create one
 `new CodeLanguage(id, grammarUri, configurationUri)` from a VS Code extension's files and share it between documents.
 
 ## Documents
