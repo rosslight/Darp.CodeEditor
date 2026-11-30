@@ -22,9 +22,8 @@ internal sealed class TextScrollViewer : ScrollViewer;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The vertical bar draws the <see cref="MarksProperty"/> under its slider, and a press on its track scrolls the text
-/// there to the middle of the view, then follows the pointer until it is released, as VS Code's does by default. The
-/// horizontal bar pages.
+/// The vertical bar draws the <see cref="MarksProperty"/> under its slider. A press on the track of either bar scrolls
+/// the text there to the middle of the view, then follows the pointer until it is released, as VS Code's do by default.
 /// </para>
 /// </remarks>
 internal sealed class TextScrollBar : ScrollBar
@@ -70,19 +69,19 @@ internal sealed class TextScrollBar : ScrollBar
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (e.Handled || Orientation != Orientation.Vertical || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (e.Handled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
         e.Handled = true;
         e.Pointer.Capture(this);
         _jumping = true;
-        JumpTo(e.GetPosition(this).Y);
+        JumpTo(e.GetPosition(this));
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
         if (_jumping)
-            JumpTo(e.GetPosition(this).Y);
+            JumpTo(e.GetPosition(this));
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -101,13 +100,15 @@ internal sealed class TextScrollBar : ScrollBar
         _jumping = false;
     }
 
-    /// <summary>Scrolls the text at <paramref name="y"/> of the track to the middle of the view.</summary>
-    private void JumpTo(double y)
+    /// <summary>Scrolls the text at <paramref name="point"/> of the track to the middle of the view.</summary>
+    private void JumpTo(Point point)
     {
-        if (Bounds.Height <= 0)
+        bool vertical = Orientation == Orientation.Vertical;
+        double length = vertical ? Bounds.Height : Bounds.Width;
+        if (length <= 0)
             return;
         double extent = Maximum - Minimum + ViewportSize;
-        double offset = Minimum + y / Bounds.Height * extent - ViewportSize / 2;
+        double offset = Minimum + (vertical ? point.Y : point.X) / length * extent - ViewportSize / 2;
         SetCurrentValue(ValueProperty, Math.Clamp(offset, Minimum, Maximum));
     }
 }
@@ -118,5 +119,5 @@ internal sealed class TextScrollBar : ScrollBar
 /// </summary>
 internal sealed class ScrollSlider : Thumb;
 
-/// <summary>The part of a scroll bar beside its slider that pages when clicked: transparent.</summary>
+/// <summary>The part of a popup's scroll bar beside its slider that pages when clicked: transparent.</summary>
 internal sealed class ScrollTrackButton : RepeatButton;

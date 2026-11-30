@@ -292,8 +292,8 @@ high contrast inherits from Light, so it shows Light+ without one. To make one e
   and `.wordHighlightTextForeground`; the caret across both, in `editorCursor.foreground` at 70 %; and a line in
   `.border` at the left edge. Hints have none. A line's place in the track is as far down as its top in the height
   that the text scrolls over, the room below the document included, so that a mark lines up with the slider when its
-  line is at the view's top; marks are at least 6 pixels high. A press on the track brings the text there to the
-  middle of the view, and follows the pointer until it is released; the horizontal bar pages.
+  line is at the view's top; marks are at least 6 pixels high. A press on either track brings the text there to the
+  middle of the view, and follows the pointer until it is released.
 
 **Later, when asked for:** whitespace display modes, rulers, folding, a minimap, placeholder text for empty
 documents, markers that the app adds, and a view state that can be stored across

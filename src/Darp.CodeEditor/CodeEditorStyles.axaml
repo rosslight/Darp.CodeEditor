@@ -110,7 +110,7 @@
                     <Setter Property="Width" Value="14" />
                     <Setter Property="Template">
                         <ControlTemplate>
-                            <!-- The marks are drawn by the bar, under the track. A press beside the slider jumps there. -->
+                            <!-- The marks are drawn by the bar, under the track. A press beside the slider jumps there, on both bars. -->
                             <Track
                                 Name="PART_Track"
                                 Minimum="{TemplateBinding Minimum}"
@@ -137,12 +137,6 @@
                                 ViewportSize="{TemplateBinding ViewportSize}"
                                 Orientation="Horizontal"
                             >
-                                <Track.DecreaseButton>
-                                    <scrolling:ScrollTrackButton Name="PART_PageUpButton" />
-                                </Track.DecreaseButton>
-                                <Track.IncreaseButton>
-                                    <scrolling:ScrollTrackButton Name="PART_PageDownButton" />
-                                </Track.IncreaseButton>
                                 <scrolling:ScrollSlider MinWidth="20" />
                             </Track>
                         </ControlTemplate>

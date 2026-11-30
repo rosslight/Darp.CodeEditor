@@ -232,6 +232,26 @@ public sealed class ScrollBarTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_press_on_the_horizontal_track_scrolls_the_text_there_to_the_middle_of_the_view() =>
+        _ui.Run(async () =>
+        {
+            using CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, new string('x', 2000));
+            using EditorWindow window = await ShowAsync(document);
+            Rect track = BoundsInWindow(HorizontalBar(window));
+            TextView view = window.TextView;
+
+            var threeQuarters = new Point(track.Left + track.Width * 3 / 4, track.Center.Y);
+            window.MoveMouse(threeQuarters);
+            window.Window.MouseDown(threeQuarters, MouseButton.Left);
+            window.Window.MouseUp(threeQuarters, MouseButton.Left);
+            window.Layout();
+
+            double extent = ((IScrollable)view).Extent.Width;
+            double viewport = ((IScrollable)view).Viewport.Width;
+            view.ScrollOffset.X.ShouldBe(0.75 * extent - viewport / 2, tolerance: 1);
+        });
+
+    [Fact]
     public Task App_styles_for_scroll_viewers_bars_thumbs_and_buttons_do_not_reach_the_text_scroll_bars() =>
         _ui.Run(async () =>
         {
