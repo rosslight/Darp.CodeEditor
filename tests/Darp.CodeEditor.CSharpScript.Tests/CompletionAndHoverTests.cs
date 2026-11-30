@@ -195,11 +195,11 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
 
     private const string RecordWithExtensions = """
         using ScriptTests.Api.AnyExtensions;
-        record struct Firmware(string FwVersion, string HwVersion)
+        record struct Size(int Width, int Height)
         {
-            public string GetFirmwareVersion() => FwVersion;
+            public int Area() => Width * Height;
         }
-        var value = new Firmware("1", "2");
+        var value = new Size(2, 3);
 
         """;
 
@@ -213,31 +213,31 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
         list.Items.OrderBy(item => item.SortKey)
             .Select(item => item.Label)
             .ShouldBe([
-                "FwVersion",
-                "HwVersion",
+                "Height",
+                "Width",
+                "Area",
                 "Deconstruct",
                 "Equals",
-                "GetFirmwareVersion",
                 "GetHashCode",
                 "ToString",
                 "GetType",
                 "As<>",
-                "Awaiting<>",
-                "Invoking<>",
+                "Let<>",
+                "Pipe<>",
             ]);
     }
 
     [Fact]
     public async Task A_typed_prefix_ranks_before_the_groups()
     {
-        using var script = await _fixture.OpenAsync(RecordWithExtensions + "value.F|");
+        using var script = await _fixture.OpenAsync(RecordWithExtensions + "value.H|");
         CompletionItem[] items = [.. (await script.CompleteAsync()).Items.OrderBy(item => item.SortKey)];
 
-        // As the client ranks them once "F" is typed.
+        // As the client ranks them once "H" is typed, which GetHashCode matches too.
         List<RankedCompletion> ranked = new CompletionMatcher().Rank(
             [
                 .. items.Select(item => new CompletionCandidate(
-                    "F",
+                    "H",
                     item.Label,
                     item.FilterText,
                     item.FilterTextIsLabel
@@ -245,7 +245,7 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
             ],
             TestContext.Current.CancellationToken
         );
-        items[ranked[0].Index].Label.ShouldBe("FwVersion");
+        items[ranked[0].Index].Label.ShouldBe("Height");
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
             .. (await script.CompleteAsync()).Items.OrderBy(item => item.SortKey).Select(item => item.Label),
         ];
 
-        labels[^4..].ShouldBe(["As<>", "Awaiting<>", "ClampToByte", "Invoking<>"]);
+        labels[^4..].ShouldBe(["As<>", "ClampToByte", "Let<>", "Pipe<>"]);
         labels[^5].ShouldBe("GetType");
     }
 

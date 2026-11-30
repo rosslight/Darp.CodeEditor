@@ -10,15 +10,15 @@ public static class AnyExtensions
     /// <param name="value">The value.</param>
     public static T As<T>(this object value) => (T)value;
 
-    /// <summary>Does nothing.</summary>
+    /// <summary>Runs <paramref name="action"/> on the value.</summary>
     /// <param name="value">The value.</param>
     /// <param name="action">The action.</param>
-    public static void Awaiting<T>(this T value, Func<T, Task> action) { }
+    public static void Let<T>(this T value, Action<T> action) => action(value);
 
-    /// <summary>Does nothing.</summary>
+    /// <summary>The value passed through <paramref name="next"/>.</summary>
     /// <param name="value">The value.</param>
-    /// <param name="action">The action.</param>
-    public static void Invoking<T>(this T value, Action<T> action) { }
+    /// <param name="next">The function.</param>
+    public static T Pipe<T>(this T value, Func<T, T> next) => next(value);
 }
 
 /// <summary>An extension block, as C# 14 declares extension members.</summary>
