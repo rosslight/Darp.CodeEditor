@@ -113,7 +113,9 @@ internal sealed class ScrollBarMarks : IDisposable
             );
             _laidOut = laidOut = (marks, height, extent, track, scaling);
         }
-        context.FillRectangle(colors.Border, ruler.Border);
+        // Monaco strokes its border on the canvas's edge, so that half of the line shows: at half the color's opacity.
+        using (context.PushOpacity(0.5))
+            context.FillRectangle(colors.Border, ruler.Border);
         foreach (RulerMark mark in laidOut.Marks)
             context.FillRectangle(BrushOf(colors, mark.Kind), mark.Bounds);
         if (ruler.Caret(_area.Caret.Line) is { } caret)

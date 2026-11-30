@@ -4,6 +4,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using AvaloniaEdit.Editing;
+using AvaloniaEdit.Rendering;
 
 namespace Darp.CodeEditor.Scrolling;
 
@@ -12,9 +14,42 @@ namespace Darp.CodeEditor.Scrolling;
 
 /// <summary>
 /// Scrolls the editor's text, inside AvaloniaEdit's editor: the vertical bar always takes its place at the right, the
-/// horizontal one shows while lines are wider than the view.
+/// horizontal one shows while lines are wider than the view, and starts where the text does, after the line numbers,
+/// as Monaco's.
 /// </summary>
-internal sealed class TextScrollViewer : ScrollViewer;
+internal sealed class TextScrollViewer : ScrollViewer
+{
+    private TextScrollBar? _horizontal;
+    private TextView? _textView;
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
+    {
+        base.OnApplyTemplate(e);
+        _horizontal = e.NameScope.Find<TextScrollBar>("PART_HorizontalScrollBar");
+        AlignHorizontalBar();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != ContentProperty)
+            return;
+        _textView?.LayoutUpdated -= OnLayoutUpdated;
+        _textView = (change.NewValue as TextArea)?.TextView;
+        _textView?.LayoutUpdated += OnLayoutUpdated;
+        AlignHorizontalBar();
+    }
+
+    /// <summary>The margins beside the text, such as the line numbers, may have grown or shrunk.</summary>
+    private void OnLayoutUpdated(object? sender, EventArgs e) => AlignHorizontalBar();
+
+    private void AlignHorizontalBar()
+    {
+        double left = _textView?.TranslatePoint(default, this)?.X ?? 0;
+        if (_horizontal is { } bar && bar.Margin.Left != left)
+            bar.Margin = new Thickness(left, 0, 0, 0);
+    }
+}
 
 /// <summary>
 /// A bar of the editor's text, VS Code's size and look at all times: 14 pixels across when vertical and 12 when

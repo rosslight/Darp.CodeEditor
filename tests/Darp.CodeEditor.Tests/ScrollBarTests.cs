@@ -23,7 +23,8 @@ public sealed class ScrollBarTests(UiFixture ui)
     /// <summary>The colors of the test theme's scroll bars and marks.</summary>
     private static readonly Color s_slider = Color.Parse("#203040");
 
-    private static readonly Color s_border = Color.Parse("#C0C0C0");
+    /// <summary>The border's #C0C0C0 at half its opacity, as Monaco shows it, over Light+'s white background.</summary>
+    private static readonly Color s_border = Color.Parse("#E0E0E0");
     private static readonly Color s_error = Color.Parse("#E00070");
     private static readonly Color s_warning = Color.Parse("#00B050");
     private static readonly Color s_information = Color.Parse("#3050F0");
@@ -54,17 +55,17 @@ public sealed class ScrollBarTests(UiFixture ui)
             ShouldMarkLine(window, bar, s_error, RightLane(bar), 120);
             ShouldMarkLine(window, bar, s_warning, RightLane(bar), 200);
             ShouldMarkLine(window, bar, s_information, RightLane(bar), 250);
-            window.RenderAndFindRows(s_error, CenterLane(bar)).ShouldBeEmpty();
+            window.RenderAndFindRows(s_error, LeftLane(bar)).ShouldBeEmpty();
             // Light+'s background around the hint's line: nothing drawn there.
             double hint = MiddleOf(window, bar, 60);
             Rect around = RightLane(bar).WithY(Math.Floor(hint) - 4).WithHeight(8);
-            window.RenderAndCountPixels(Colors.White, around, tolerance: 0).ShouldBe(4 * 8);
+            window.RenderAndCountPixels(Colors.White, around, tolerance: 0).ShouldBe(7 * 8);
             // The line at the left edge, in editorOverviewRuler.border.
             window.RenderAndFindRows(s_border, BoundsInWindow(bar).WithWidth(1)).Count.ShouldBeGreaterThan(300);
         });
 
     [Fact]
-    public Task Search_matches_mark_the_center_lane_until_the_search_closes() =>
+    public Task Search_matches_mark_the_left_lane_until_the_search_closes() =>
         _ui.Run(async () =>
         {
             using CodeDocument document = CodeDocument.Create(
@@ -78,9 +79,9 @@ public sealed class ScrollBarTests(UiFixture ui)
             window.Editor.OpenSearch();
             window.Type("needle");
 
-            await Wait.UntilAsync(() => window.RenderAndFindRows(s_findMatch, CenterLane(bar)).Count > 0);
-            ShouldMarkLine(window, bar, s_findMatch, CenterLane(bar), 150);
-            ShouldMarkLine(window, bar, s_findMatch, CenterLane(bar), 250);
+            await Wait.UntilAsync(() => window.RenderAndFindRows(s_findMatch, LeftLane(bar)).Count > 0);
+            ShouldMarkLine(window, bar, s_findMatch, LeftLane(bar), 150);
+            ShouldMarkLine(window, bar, s_findMatch, LeftLane(bar), 250);
             window.RenderAndFindRows(s_findMatch, RightLane(bar)).ShouldBeEmpty();
 
             window.Press(Key.Escape);
@@ -89,7 +90,7 @@ public sealed class ScrollBarTests(UiFixture ui)
         });
 
     [Fact]
-    public Task The_occurrences_of_the_word_at_the_caret_mark_the_center_lane() =>
+    public Task The_occurrences_of_the_word_at_the_caret_mark_the_left_lane() =>
         _ui.Run(async () =>
         {
             using CodeDocument document = CodeDocument.Create(
@@ -103,9 +104,9 @@ public sealed class ScrollBarTests(UiFixture ui)
             window.Editor.Selection = new TextSelection(1);
             await Wait.UntilAsync(() => window.Editor.Occurrences.Count == 3);
 
-            await Wait.UntilAsync(() => window.RenderAndFindRows(s_word, CenterLane(bar)).Count > 0);
-            ShouldMarkLine(window, bar, s_word, CenterLane(bar), 150);
-            ShouldMarkLine(window, bar, s_word, CenterLane(bar), 250);
+            await Wait.UntilAsync(() => window.RenderAndFindRows(s_word, LeftLane(bar)).Count > 0);
+            ShouldMarkLine(window, bar, s_word, LeftLane(bar), 150);
+            ShouldMarkLine(window, bar, s_word, LeftLane(bar), 250);
         });
 
     [Fact]
@@ -176,6 +177,9 @@ public sealed class ScrollBarTests(UiFixture ui)
             horizontal.IsVisible.ShouldBeTrue();
             horizontal.Bounds.Height.ShouldBe(12);
             BoundsInWindow(horizontal).Right.ShouldBe(BoundsInWindow(vertical).Left);
+            // As Monaco's, the horizontal bar starts where the text does, after the line numbers.
+            BoundsInWindow(horizontal).Left.ShouldBeGreaterThan(0);
+            BoundsInWindow(horizontal).Left.ShouldBe(BoundsInWindow(window.TextView).Left);
 
             // A text that fits keeps its vertical bar, for its marks, without a slider; no horizontal one.
             using CodeDocument fits = CodeDocument.Create(CodeLanguage.PlainText, "short");
@@ -350,13 +354,13 @@ public sealed class ScrollBarTests(UiFixture ui)
             .OfType<TextScrollBar>()
             .Single(bar => bar.Orientation == Orientation.Horizontal);
 
-    /// <summary>VS Code's right lane of a 14-pixel bar: its last 4 pixels.</summary>
+    /// <summary>Monaco's right lane of a 14-pixel bar: its last 7 pixels.</summary>
     private static Rect RightLane(TextScrollBar bar) =>
-        BoundsInWindow(bar).WithX(BoundsInWindow(bar).X + 10).WithWidth(4);
+        BoundsInWindow(bar).WithX(BoundsInWindow(bar).X + 7).WithWidth(7);
 
-    /// <summary>VS Code's center lane of a 14-pixel bar: 5 pixels, after the border and the left lane.</summary>
-    private static Rect CenterLane(TextScrollBar bar) =>
-        BoundsInWindow(bar).WithX(BoundsInWindow(bar).X + 5).WithWidth(5);
+    /// <summary>Monaco's left lane of a 14-pixel bar: 6 pixels, after the border.</summary>
+    private static Rect LeftLane(TextScrollBar bar) =>
+        BoundsInWindow(bar).WithX(BoundsInWindow(bar).X + 1).WithWidth(6);
 
     /// <summary>Where a visual top in the text is in the track, as a fraction of the height that the text scrolls over.</summary>
     private static double Fraction(EditorWindow window, double visualTop) =>

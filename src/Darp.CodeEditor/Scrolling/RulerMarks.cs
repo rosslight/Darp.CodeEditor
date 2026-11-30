@@ -27,17 +27,17 @@ internal enum MarkKind
 internal readonly record struct RulerMark(MarkKind Kind, Rect Bounds);
 
 /// <summary>
-/// The marks under the vertical scroll bar's slider, as VS Code's overview ruler with its default three lanes lays them
-/// out: diagnostics in the right lane, search matches and occurrences in the center one, the caret across both, and a
-/// line at the left edge.
+/// The marks under the vertical scroll bar's slider, as Monaco's overview ruler with its default two lanes lays them out:
+/// diagnostics in the right lane, search matches and occurrences in the left one, the caret across both, and a line at
+/// the left edge.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A line's place in the track is its visual top times the track's height over the scroll extent, which holds the room
 /// to scroll below the document, so that a mark lines up with the slider when its line is at the view's top. A mark
-/// covers its range's lines, and is at least <see cref="MinHeight"/> high, around their middle. Marks of a kind that
-/// overlap or are a device pixel apart become one, so that their number grows with the track's pixels, not with the
-/// data.
+/// covers its range's lines, and is at least <see cref="MinHeight"/> high, around their middle. As in Monaco, marks of a
+/// kind on the same or adjacent lines become one before they get their least height, and marks of a kind that overlap or
+/// are a device pixel apart become one, so that their number grows with the track's pixels, not with the data.
 /// </para>
 /// <para>
 /// Lines and their tops come from AvaloniaEdit's trees, O(log n) each, and only once for a line that several marks
@@ -64,9 +64,9 @@ internal sealed class RulerMarks
     private readonly int _height;
 
     /// <summary>The lanes' left edges and widths, in device pixels, after the line at the left edge.</summary>
-    private readonly int _center;
+    private readonly int _left;
 
-    private readonly int _centerWidth;
+    private readonly int _leftWidth;
     private readonly int _right;
     private readonly int _rightWidth;
 
@@ -81,13 +81,12 @@ internal sealed class RulerMarks
         _width = (int)Math.Round(track.Width * scaling);
         _height = (int)Math.Round(track.Height * scaling);
         _ratio = extentHeight > 0 ? _height / extentHeight : 0;
-        // As VS Code splits the width into three lanes, beside its border; the left one is unused, as there.
+        // As Monaco splits the width into two lanes, beside its border.
         int lanes = Math.Max(0, _width - 1);
-        int left = lanes / 3;
-        _rightWidth = lanes / 3;
-        _centerWidth = lanes - left - _rightWidth;
-        _center = 1 + left;
-        _right = _center + _centerWidth;
+        _left = 1;
+        _leftWidth = lanes / 2;
+        _right = _left + _leftWidth;
+        _rightWidth = lanes - _leftWidth;
     }
 
     /// <summary>Whether the track has no room for marks.</summary>
@@ -183,8 +182,26 @@ internal sealed class RulerMarks
 
         private (int Line, int Y) _bottom;
 
+        /// <summary>The lines of each kind's last mark, which the next one on the same or the next line joins.</summary>
+        private readonly (int First, int Last)?[] _lines = new (int, int)?[Enum.GetValues<MarkKind>().Length];
+
         /// <summary>Adds a mark of the lines from <paramref name="first"/> to <paramref name="last"/>.</summary>
         public void Add(MarkKind kind, int first, int last)
+        {
+            if (_lines[(int)kind] is { } lines)
+            {
+                if (first <= lines.Last + 1)
+                {
+                    _lines[(int)kind] = (lines.First, Math.Max(lines.Last, last));
+                    return;
+                }
+                Place(kind, lines.First, lines.Last);
+            }
+            _lines[(int)kind] = (first, last);
+        }
+
+        /// <summary>Places a mark of the lines from <paramref name="first"/> to <paramref name="last"/> in the track.</summary>
+        private void Place(MarkKind kind, int first, int last)
         {
             int top = Y(first);
             int bottom = Y(last + 1);
@@ -211,6 +228,12 @@ internal sealed class RulerMarks
 
         public RulerMark[] ToMarks()
         {
+            for (int kind = 0; kind < _lines.Length; kind++)
+            {
+                if (_lines[kind] is { } lines)
+                    Place((MarkKind)kind, lines.First, lines.Last);
+                _lines[kind] = null;
+            }
             var marks = new RulerMark[_runs.Sum(runs => runs.Count)];
             int i = 0;
             for (int kind = 0; kind < _runs.Length; kind++)
@@ -218,7 +241,7 @@ internal sealed class RulerMarks
                 (int left, int width) =
                     (MarkKind)kind >= MarkKind.Information
                         ? (_ruler._right, _ruler._rightWidth)
-                        : (_ruler._center, _ruler._centerWidth);
+                        : (_ruler._left, _ruler._leftWidth);
                 foreach ((int top, int bottom) in _runs[kind])
                     marks[i++] = new RulerMark((MarkKind)kind, _ruler.ToRect(left, width, top, bottom));
             }

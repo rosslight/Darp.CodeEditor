@@ -284,15 +284,16 @@ high contrast inherits from Light, so it shows Light+ without one. To make one e
   in the theme's highlight color, and below it the parameter's and the signature's documentation. It is as wide as its
   content, up to a hover's width, where its text wraps. While the call has several signatures, a column at its left
   gives the shown one's number, as `2/5`, between buttons for the one before and after.
-- **Scroll bar marks:** under the vertical scroll bar's slider, as VS Code's overview ruler shows them with its three
+- **Scroll bar marks:** under the vertical scroll bar's slider, as Monaco's overview ruler shows them with its two
   lanes, so that scripts of 5,000 lines show their problems outside the view: errors, warnings and information in the
   right lane, in `editorOverviewRuler.errorForeground`, `.warningForeground` and `.infoForeground`, or else
   `editorWarning.foreground` and `editorInfo.foreground`; search matches and the occurrences of the symbol at the
-  caret in the center lane, in `.findMatchForeground`, `.wordHighlightForeground`, `.wordHighlightStrongForeground`
+  caret in the left lane, in `.findMatchForeground`, `.wordHighlightForeground`, `.wordHighlightStrongForeground`
   and `.wordHighlightTextForeground`; the caret across both, in `editorCursor.foreground` at 70 %; and a line in
-  `.border` at the left edge. Hints have none. A line's place in the track is as far down as its top in the height
+  `.border` at half its opacity at the left edge. Hints have none. A line's place in the track is as far down as its top in the height
   that the text scrolls over, the room below the document included, so that a mark lines up with the slider when its
-  line is at the view's top; marks are at least 6 pixels high. A press on either track brings the text there to the
+  line is at the view's top; marks of a kind on the same or adjacent lines are one, at least 6 pixels high. The
+  horizontal bar starts after the line numbers. A press on either track brings the text there to the
   middle of the view, and follows the pointer until it is released.
 
 **Later, when asked for:** whitespace display modes, rulers, folding, a minimap, placeholder text for empty
@@ -1102,7 +1103,7 @@ with Skia:
   13 ms, and commenting all 5,000 lines 41 ms;
 - the text's scroll bars keep VS Code's size at rest and under app styles for scroll viewers, scroll bars, thumbs
   and repeat buttons, with the slider over the marks; errors, warnings and information mark the right lane where
-  their lines are, 6 pixels high, and hints nothing; search matches mark the center lane until the search closes,
+  their lines are, 6 pixels high, and hints nothing; search matches mark the left lane until the search closes,
   and so do the occurrences; the caret marks both lanes 2 pixels high; and a press on the track brings the text there
   to the middle of the view, and follows the pointer, in the rendered pixels. The marks are laid out again only when
   what they show or the text changes, or when the text's height, the height that it scrolls over or the track
