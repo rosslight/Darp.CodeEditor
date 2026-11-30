@@ -530,7 +530,8 @@ How the client talks to a server, where the protocol leaves a choice:
     overlap another edit are left out. Then an item's `editor.action.triggerSuggest` command asks for completion again,
     such as for a property's value, and its `editor.action.triggerParameterHints` command asks for signature help as
     its key does, such as in a call that the item put in. With additional edits that a resolve still brings, the command
-    runs once they went in, and not once the user typed on. No other command of an item runs. An empty pair of single
+    runs once they went in, and not once the user typed on; a commit character that went in after the item is part of
+    the commit. No other command of an item runs. An empty pair of single
     characters among the language's auto-closing pairs that a snippet's first stop is between, as `Name(|)`, steps
     over and deletes as one that typing closed, while auto-closing is on.
   - **Resolving:** the selected item is resolved when it is selected, and the resolve of an item that is no longer
@@ -542,8 +543,8 @@ How the client talks to a server, where the protocol leaves a choice:
     right, such as a variable's type, in place of the detail, where what the label leaves is cut with "…". A row shows
     at most 256 characters of a label, and of each of its label details, with "…".
     Additional edits that the resolve brings only after the item was committed join
-    the commit's undo step while it is the last one, and take a step of their own once the user typed on; undoing the
-    commit drops them. Each commit gets its own, also when another commit follows before they come. An additional edit
+    the commit's last undo step while the text is as the commit left it, with a commit character that went in after
+    the item, and take a step of their own once the user typed on; undoing the commit drops them. Each commit gets its own, also when another commit follows before they come. An additional edit
     goes over its whole range, as the edits since its list was asked for moved it, and only while the text there is as
     it was then; when one goes over text that changed since, by the user or by another commit's additional edits, none
     of the item's goes in, and its own text stays. Of two items whose late edits each rewrite the same block of

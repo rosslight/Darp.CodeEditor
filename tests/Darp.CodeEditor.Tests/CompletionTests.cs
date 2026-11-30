@@ -804,6 +804,69 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_commit_character_that_goes_in_after_the_item_is_part_of_the_commit_that_its_resolve_finishes() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // A method from a namespace that the document does not import, without parentheses of its own.
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "call", "commitCharacters": ["("],
+                      "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" },
+                      "data": { "additionalTextEdits": [
+                        { "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                          "newText": "using System;\n" } ] } } ] }
+                    """
+                )
+            );
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            // Signature help that the item's command asks for, rather than the typed "(" or an edit.
+            IReadOnlyList<string> Invoked() =>
+                [.. fake.LinesStartingWith("signatureHelp ").Where(line => line.Split(' ')[2] == "1")];
+
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve"))
+            {
+                await OpenAsync(window, 2);
+                await fake.WaitForAsync("resolve ");
+                window.Type("(");
+                document.Text.ShouldBe("call()");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
+            {
+                await Wait.UntilAsync(() => Invoked().Count == 1);
+                Invoked()[0].ShouldEndWith(" 19");
+                document.Text.ShouldBe("using System;\ncall()");
+                // The using joins the commit's last step, its commit character's.
+                document.Undo();
+                document.Text.ShouldBe("call");
+            }
+
+            // Typed on after the commit character: the using takes a step of its own, and the command does not run.
+            document.Text = "ca";
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve", 2))
+            {
+                await OpenAsync(window, 2);
+                await fake.WaitForAsync("resolve ", 2);
+                window.Type("(1");
+                document.Text.ShouldBe("call(1)");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve", 2))
+            {
+                await Wait.UntilAsync(() => document.Text == "using System;\ncall(1)");
+                await BarrierAsync(server, fake);
+                Invoked().Count.ShouldBe(1);
+                document.Undo();
+                document.Text.ShouldBe("call(1)");
+            }
+        });
+
+    [Fact]
     public Task Edits_replace_their_range_also_with_what_was_typed_since_and_an_insert_replace_edit_inserts_or_replaces() =>
         _ui.Run(async () =>
         {

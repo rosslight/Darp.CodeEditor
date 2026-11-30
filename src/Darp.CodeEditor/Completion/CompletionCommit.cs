@@ -127,7 +127,7 @@ internal sealed class CompletionCommit : IDisposable
                 _pairs.TakeAroundCaret();
         }
         if (late is not null)
-            ApplyLateEdits(late, step, request.Snapshot, item.Command);
+            ApplyLateEdits(late, request.Snapshot, item.Command);
         else if (item.Command is { } command)
             PostCommand(command);
     }
@@ -150,26 +150,29 @@ internal sealed class CompletionCommit : IDisposable
     }
 
     /// <summary>
-    /// Applies the additional edits that a committed item's resolve brings: in the commit's undo step while that is the
-    /// last one, and otherwise, as the user typed on, in a step of their own. Then the item's
-    /// <paramref name="command"/> runs, while the commit's step is still the last one: once the user typed on, what it
-    /// would do is no longer about what the item put in.
+    /// Applies the additional edits that a committed item's resolve brings, once the key that committed it is handled.
+    /// The commit is the text as that key left it, with a commit character that went in after the item, as the "(" after
+    /// a method's name. While the text is still the commit's, the edits join the last undo step, the commit's or its
+    /// commit character's, and then the item's <paramref name="command"/> runs. Once the user typed on, they go in a step
+    /// of their own, and the command does not run: what it would do is no longer about what the item put in.
     /// </summary>
-    private async void ApplyLateEdits(ItemResolve late, object step, TextSnapshot snapshot, string? command)
+    private async void ApplyLateEdits(ItemResolve late, TextSnapshot snapshot, string? command)
     {
         try
         {
+            TextSnapshot committed = await _textArea.Dispatcher.InvokeAsync(() => _document.CurrentSnapshot);
             CompletionItem? item = await late.Task;
             if (late.Cancellation.IsCancellationRequested)
                 return;
-            bool last = _buffer.UndoStack.LastGroupDescriptor == step;
+            bool untouched = _document.CurrentSnapshot == committed;
             if (item?.AdditionalEdits is { Count: > 0 } additional && Mapped(snapshot, additional) is { } mapped)
             {
                 List<CompletionEdit> edits = WithoutOverlaps([], mapped);
+                object step = untouched ? _buffer.UndoStack.LastGroupDescriptor ?? new object() : new object();
                 if (edits.TrueForAll(CanChange))
-                    Apply(last ? step : new object(), continued: last, edits, []);
+                    Apply(step, continued: untouched, edits, []);
             }
-            if (last && command is not null)
+            if (untouched && command is not null)
                 PostCommand(command);
         }
         catch (Exception e)
