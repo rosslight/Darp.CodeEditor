@@ -431,7 +431,7 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         {
             if (_connection != connection)
                 return;
-            EndWaits(connection);
+            EndWaits();
             if (!hung && ranFor >= s_stableAfter)
                 (_failures, _hangs) = (0, 0);
             _failures++;
@@ -508,7 +508,7 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         SetState(LanguageServerState.Stopped);
         _restartTimer?.Dispose();
         _restartTimer = null;
-        EndWaits(_connection);
+        EndWaits();
         _documents.Clear();
         ServerConnection? connection = _connection;
         _connection = null;
@@ -516,14 +516,12 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
     }
 
     /// <summary>
-    /// Guarded: <paramref name="connection"/> will not serve the documents, as it ended or the server stopped: if it
-    /// had not opened them, their editors, which may wait for it, learn it now. Those that it opened learn it as it
-    /// ends.
+    /// Guarded: a process ended or the server stopped, so the process will not serve the documents: their editors,
+    /// which may wait for it, learn it now. Those that it had opened learned it already as it let go of them, but an
+    /// editor may have begun to wait since, while the server still counted the process as running.
     /// </summary>
-    private void EndWaits(ServerConnection? connection)
+    private void EndWaits()
     {
-        if (connection is { AreDocumentsOpen: true })
-            return;
         foreach (ServerDocument document in _documents)
             document.Owner.OnLanguageFeaturesChanged();
     }
@@ -606,6 +604,12 @@ public sealed record LanguageServerOptions
     /// hung. Default: <see cref="TimeProvider.System"/>; tests pass their own.
     /// </summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// Runs on the process's thread once a process that ended has let go of its documents, before the server moves on;
+    /// tests act in between. Null by default.
+    /// </summary>
+    internal Action? ProcessLetGo { get; init; }
 }
 
 /// <summary>A language server's question for settings.</summary>

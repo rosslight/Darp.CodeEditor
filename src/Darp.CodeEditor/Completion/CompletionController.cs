@@ -118,6 +118,7 @@ internal sealed class CompletionController : IEditorFeature
         _buffer.TextChanged += OnBufferTextChanged;
         _textArea.TextEntered += OnTextEntered;
         _textArea.Caret.PositionChanged += OnCaretPositionChanged;
+        _textArea.SelectionChanged += OnSelectionChanged;
         _textArea.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, true);
         _textArea.LostFocus += OnClosingChange;
         _document.LanguageFeaturesChanged += OnLanguageFeaturesChanged;
@@ -265,6 +266,7 @@ internal sealed class CompletionController : IEditorFeature
         _buffer.TextChanged -= OnBufferTextChanged;
         _textArea.TextEntered -= OnTextEntered;
         _textArea.Caret.PositionChanged -= OnCaretPositionChanged;
+        _textArea.SelectionChanged -= OnSelectionChanged;
         _textArea.RemoveHandler(InputElement.PointerPressedEvent, OnPointerPressed);
         _textArea.LostFocus -= OnClosingChange;
         _document.LanguageFeaturesChanged -= OnLanguageFeaturesChanged;
@@ -286,6 +288,9 @@ internal sealed class CompletionController : IEditorFeature
         session.ByKey |= byKey;
         session.Pending?.Cancellation.Cancel();
         session.Pending = request;
+        // "Loading…" goes on for this request, at its word.
+        if (_view.ShowsLoading)
+            _view.ShowLoading(request.Word.Start);
         if (session.ByKey && session.LoadingDelay is null)
             session.LoadingDelay = WaitToShowLoading(session);
         // Asked for by key while the server starts, the request waits until it serves the document. Read after the
@@ -489,6 +494,16 @@ internal sealed class CompletionController : IEditorFeature
         if (_caretMoves.Mover == CaretMover.Keyboard)
             Update();
         else
+            Close();
+    }
+
+    /// <summary>
+    /// A selection ends completion, also one that the keyboard makes, as Shift+Right, which moves the caret before it
+    /// selects.
+    /// </summary>
+    private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        if (!_textArea.Selection.IsEmpty)
             Close();
     }
 

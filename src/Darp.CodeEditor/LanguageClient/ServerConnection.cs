@@ -96,9 +96,6 @@ internal sealed class ServerConnection
     /// <summary>Guarded: whether the server answered <c>initialize</c> and the process has not ended.</summary>
     public bool IsRunning => _running is not null;
 
-    /// <summary>Guarded: whether the documents opened in this process, once the start's settings went out.</summary>
-    public bool AreDocumentsOpen => _areDocumentsOpen;
-
     /// <summary>Guarded: how long the server has been running since it answered <c>initialize</c>; null before.</summary>
     public TimeSpan? RunningFor => _running is { } running ? _options.TimeProvider.GetElapsedTime(running.Since) : null;
 
@@ -535,6 +532,7 @@ internal sealed class ServerConnection
             document.Owner.SetDiagnostics([]);
             document.Owner.OnLanguageFeaturesChanged();
         }
+        _options.ProcessLetGo?.Invoke();
         string tail = process.StandardErrorTail;
         process.Dispose();
         failure = failure.TrimEnd('.');

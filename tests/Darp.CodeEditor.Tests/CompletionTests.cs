@@ -2417,6 +2417,126 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task Ctrl_Space_after_a_crash_ends_its_wait_when_the_server_is_disposed_before_it_moved_on() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            var letGo = new ManualResetEventSlim();
+            var moveOn = new ManualResetEventSlim();
+            var server = new LanguageServer(
+                fake.Options with
+                {
+                    TimeProvider = time,
+                    ProcessLetGo = () =>
+                    {
+                        letGo.Set();
+                        moveOn.Wait();
+                    },
+                }
+            );
+            try
+            {
+                using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
+                using var window = new EditorWindow(new CodeEditor { Document = document });
+                await StartServingAsync(server, document);
+                window.Editor.Selection = new TextSelection(4);
+                using CodeDocument crash = server.CreateDocument(FakeServer.Commands, "exit 3");
+                // The process ended and let go of the document, and the server still counts it as running.
+                letGo.Wait(TimeSpan.FromSeconds(30)).ShouldBeTrue();
+
+                window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest);
+                server.Dispose();
+                moveOn.Set();
+
+                Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+                await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            }
+            finally
+            {
+                moveOn.Set();
+                server.Dispose();
+            }
+        });
+
+    [Fact]
+    public Task Asked_by_key_rows_of_the_word_that_a_trigger_character_left_go_also_when_they_still_match() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Items("System.Console", "System.Collections")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 6);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+
+            window.Type(".");
+
+            await fake.WaitForAsync("completion ", 2);
+            await ranking.RanAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            Labels(window).ShouldBeEmpty();
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+        });
+
+    [Fact]
+    public Task Loading_moves_to_the_word_of_the_request_that_goes_on_with_its_wait() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            // The server never answers completion in a document with the word "slow".
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "slow identifier");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            await OpenLoadingAsync(window, time, 15);
+            double before = BoundsInWindow(Flyout(window).ShouldNotBeNull()).X;
+
+            window.Type(".");
+
+            await fake.WaitForAsync("completion ", 2);
+            window.Layout();
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+            double moved = BoundsInWindow(Flyout(window).ShouldNotBeNull()).X - before;
+            moved.ShouldBe(window.PointAt(16).X - window.PointAt(5).X, tolerance: 1);
+        });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_selection_by_Shift_Right_ends_the_list_and_No_suggestions(bool empty) =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, empty ? Items() : Items("food"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "foobar");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            window.Editor.Selection = new TextSelection(3);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return List(window) is { } list && (empty ? list.Message is not null : list.Items.Count > 0);
+            });
+
+            window.Press(Key.Right, KeyModifiers.Shift);
+
+            window.Editor.Selection.ShouldBe(new TextSelection(3, 4));
+            window.Layout();
+            List(window).ShouldBeNull();
+        });
+
+    [Fact]
     public Task Asked_by_key_a_list_that_typing_filters_empty_stays_frozen_while_the_caret_is_in_a_word() =>
         _ui.Run(async () =>
         {
@@ -2691,6 +2811,19 @@ public sealed class CompletionTests(UiFixture ui)
                 release.Wait();
             return null;
         };
+
+    /// <summary>
+    /// Puts the caret at <paramref name="offset"/>, presses Ctrl+Space, and lets <paramref name="time"/> pass until
+    /// "Loading…" shows, for a server that does not answer.
+    /// </summary>
+    private static async Task OpenLoadingAsync(EditorWindow window, ManualTime time, int offset)
+    {
+        window.Editor.Selection = new TextSelection(offset);
+        window.Press(Key.Space, KeyModifiers.Control);
+        await EditorWindow.RunPostedJobsAsync();
+        Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+        List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+    }
 
     /// <summary>Puts the caret at <paramref name="offset"/>, presses Ctrl+Space and waits for the list.</summary>
     internal static async Task OpenAsync(EditorWindow window, int offset)

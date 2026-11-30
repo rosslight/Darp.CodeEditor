@@ -32,6 +32,8 @@ internal sealed class CompletionView
     /// <summary>The frames' border, on each side.</summary>
     private const double Border = 1;
 
+    private const string LoadingMessage = "Loading…";
+
     private readonly CodeEditor _editor;
     private readonly TextView _textView;
     private readonly CompletionListBox _list = new();
@@ -92,6 +94,9 @@ internal sealed class CompletionView
     /// <summary>Whether the list shows, with items or a message.</summary>
     public bool IsOpen => _listPopup.IsOpen;
 
+    /// <summary>Whether the list says "Loading…".</summary>
+    public bool ShowsLoading => IsOpen && _list.Message == LoadingMessage;
+
     /// <summary>
     /// Shows <paramref name="items"/>, with <paramref name="selected"/> selected and in view, at the word that starts at
     /// <paramref name="wordStart"/>.
@@ -113,7 +118,7 @@ internal sealed class CompletionView
     /// Says "Loading…" in the list, at the word that starts at <paramref name="wordStart"/>, while the server has not
     /// answered yet.
     /// </summary>
-    public void ShowLoading(int wordStart) => ShowMessage("Loading…", wordStart);
+    public void ShowLoading(int wordStart) => ShowMessage(LoadingMessage, wordStart);
 
     public void Hide()
     {

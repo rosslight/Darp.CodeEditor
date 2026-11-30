@@ -247,11 +247,15 @@ internal sealed class CompletionFilter
 
     /// <summary>
     /// Shows a filter's items. When none match, a list opened by typing ends, unless more may come; one asked for by key
-    /// freezes, or says that nothing matches.
+    /// freezes, or says that nothing matches. Rows of a word that the caret left while a newer request is under way go,
+    /// also when some match.
     /// </summary>
     private void Show(FilterKey key, RankedItems filtered)
     {
-        if (filtered.Items.Count == 0)
+        // Once the caret left the word that the rows were asked for, as for a trigger character, a newer request's
+        // answer takes their place, also when some of them still match.
+        bool leftBehind = _owner.Asking && !IsInAskedWord(key);
+        if (filtered.Items.Count == 0 || leftBehind)
         {
             KeyGesture? pressed = _waiting is { } waiting && waiting.At == key ? waiting.Key : null;
             // An incomplete list may have more for what is typed, and a newer request, as for a trigger character typed
@@ -259,7 +263,9 @@ internal sealed class CompletionFilter
             // completion when it has nothing and completion was opened by typing.
             bool byKey = _owner.ByKey;
             bool more = key.Answer.List.IsIncomplete || _owner.Asking;
-            if (byKey && _shown?.Answer != key.Answer)
+            if (leftBehind)
+                Hide();
+            else if (byKey && _shown?.Answer != key.Answer)
             {
                 Forget();
                 ShowsNoMatch = true;
