@@ -85,19 +85,35 @@ CodeDocument document = server.CreateDocument(CodeLanguage.Json, text, filePath)
 ## C# scripts
 
 `Darp.CodeEditor.CSharpScript` edits and compiles scripts, and `Darp.CodeEditor.CSharpScript.Runner` runs them in a
-separate process, a session. Guide: <https://rosslight.github.io/Darp.CodeEditor/csharp-scripts/>.
+separate process, a session. Guide: <https://rosslight.github.io/Darp.CodeEditor/csharp-scripts/>. The Typed globals,
+Talk to the app and Failures samples of the sample app run scripts:
+<https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample>.
 
 - **Projects:** a bridge project with two `[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`
   interfaces and `[assembly: ExportRpcContractProxies]`; a runner-side project with the session object and the globals.
-  The app marks both with `CSharpScriptReference="true"`.
+  The app marks both with `CSharpScriptReference="true"`, and so each `PackageReference` that scripts use directly. With
+  `GenerateDocumentationFile` in the script API's projects, hover and completion show their docs.
 - **Session object:** implements the session side, `IScriptSessionObject<TSelf, TAppSide>` and one
   `IScriptGlobalsFactory<TGlobals, TInput>` per kind of script, explicitly. The globals' public members are what scripts
   see.
-- **Running:** `document.CompileAsync()`, `CSharpScriptSession.StartAsync<TAppSide, TSessionSide, TSessionObject>(...)`,
-  `session.StartScriptAsync(script, input)`, then `run.RunToEndAsync(stop, killSessionAfter)`.
-- **Failures:** a script's is `CSharpScriptException`, with its line. After `ConnectionLostException`, await
-  `session.Exited` for the reason. A session doesn't restart: start a new one.
-- **Publishing:** needs a `RuntimeIdentifier` and `PublishReadyToRun=true`, also in a NativeAOT app.
+- **Editing:** one `CSharpScriptServer` per app. Per kind of script, an environment,
+  `new CSharpScriptEnvironment<TGlobals> { Imports = [...] }`, then `server.CreateDocument(environment, text)`. Scripts
+  see .NET's assemblies, the globals type's and the marked ones, which `References` narrows, and the SDK's implicit
+  usings plus `Imports`. `#r`, `#load` and `#line` are compile errors.
+- **Running:** `document.CompileAsync()` compiles the text at the call. Then
+  `CSharpScriptSession.StartAsync<TAppSide, TSessionSide, TSessionObject>(...)`,
+  `session.StartScriptAsync(script, input)` and `run.RunToEndAsync(stop, killSessionAfter)`. `session.Remote` calls the
+  session object. The tokens of `CompileAsync`, `StartAsync` and `StartScriptAsync` only cancel that step;
+  `RunToEndAsync`'s token or `run.StopAsync()` stops the run.
+- **Failures:** compile errors leave `compilation.Script` null, with the errors in `compilation.Diagnostics`. A script's
+  exception is `CSharpScriptException`; so is the session object's in a call through `Remote`. Its `ScriptPosition`, if
+  it has one, is in `ScriptSnapshot`: map it with the compiled document's `MapToCurrent` only when that is the
+  compilation's `Snapshot`, and select it only while the editor shows that document. A stopped run throws
+  `OperationCanceledException`, or completes normally if the script caught it. The session object's disposal failure is
+  `session.Exited`'s `DisposeException`. After `ConnectionLostException`, await `session.Exited` for the reason. A
+  session doesn't restart: stop using it once disposing begins, and start a new one.
+- **Publishing:** needs a `RuntimeIdentifier` and `PublishReadyToRun=true`, also in a NativeAOT app. A NativeAOT app, or
+  one with `UseAppHost=false`, that publishes for another platform than the SDK's also sets `UseAppHost=true`.
   `PublishCSharpScriptFrameworkDocs=false` leaves out .NET's XML docs, 31 MB, which scripts then don't show.
 - A callback that outlives its run may use only what outlives the run: the session object, not the run's globals.
 

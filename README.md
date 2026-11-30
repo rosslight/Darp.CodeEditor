@@ -7,10 +7,10 @@
 A code editor control for Avalonia desktop apps, with syntax highlighting, search, and completion, hover and
 diagnostics from any language server.
 
-Selected language servers will ship as NuGet packages. C# scripting comes first: your app defines what scripts can
-see, and the package brings the language server and a runner that executes scripts in a separate process.
+Selected language servers ship as NuGet packages. C# scripting comes first: your app defines what scripts can see,
+and the packages bring the language server and a runner that executes scripts in a separate process.
 
-![Completing and hovering Python code, then completing a value and hovering a schema error in JSON](https://raw.githubusercontent.com/rosslight/Darp.CodeEditor/main/docs/images/editor-demo.gif)
+![Completing and hovering Python code in the sample app, then completing a C# script with signature help and running it with its output](https://raw.githubusercontent.com/rosslight/Darp.CodeEditor/main/docs/images/editor-demo.gif)
 
 > **Status:** 0.x. The API may still change.
 
@@ -119,18 +119,23 @@ definition, the C# server compiles them, and a runner executes them in a separat
 your app. It works in JIT and NativeAOT apps:
 
 ```csharp
-var environment = new CSharpScriptEnvironment<Globals>();
+var server = new CSharpScriptServer();
+var environment = new CSharpScriptEnvironment<Globals> { Imports = ["MyApp.ScriptApi"] };
 CSharpScriptDocument<Globals> document = server.CreateDocument(environment, """await AskAsync("Continue?");""");
 Editor.Document = document;
 
 CSharpScriptCompilation<Globals> compilation = await document.CompileAsync(stop);
-if (compilation.Script is { } script)
-{
-    await using var session = await CSharpScriptSession.StartAsync<IAppSide, ISessionSide, Session>(new AppSide(), stop);
-    CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
-    await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
-}
+if (compilation.Script is not { } script)
+    throw new InvalidOperationException("The script has errors: see compilation.Diagnostics.");
+
+await using var session = await CSharpScriptSession.StartAsync<IAppSide, ISessionSide, Session>(new AppSide(), stop);
+CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
+await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
 ```
+
+While the user types, completion puts the script's variables first among equally good matches, with their types, and
+also lists types from namespaces that the script doesn't import. Hover and signature help show the XML docs of .NET
+and of your script API.
 
 More information: [C# scripts](https://rosslight.github.io/Darp.CodeEditor/csharp-scripts/).
 
@@ -138,8 +143,9 @@ More information: [C# scripts](https://rosslight.github.io/Darp.CodeEditor/cshar
 
 - **[Documentation](https://rosslight.github.io/Darp.CodeEditor/):** focused guides for people and AI agents, with an
   [`llms.txt`](https://rosslight.github.io/Darp.CodeEditor/llms.txt) index.
-- **[Sample app](https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample):** documents,
-  files, language servers, themes and NativeAOT publishing in one app.
+- **[Sample app](https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample):** a catalog
+  of small samples, from files and languages to language servers and C# scripts that run:
+  `dotnet run --project samples/Darp.CodeEditor.Sample`.
 - **API documentation:** every public member is documented, and shows up in your IDE.
 - **[Design](https://github.com/rosslight/Darp.CodeEditor/blob/main/design/design.md):** goals, performance budgets and
   decisions.

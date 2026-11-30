@@ -1,6 +1,7 @@
 #:project ../../src/Darp.CodeEditor.CSharpScript.Runner/Darp.CodeEditor.CSharpScript.Runner.csproj
 #:package StreamJsonRpc
 
+using System.Diagnostics;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
 using Darp.CodeEditor.CSharpScript.Runner;
@@ -11,7 +12,7 @@ using StreamJsonRpc;
 
 // The parts of a script API in one file, so that CI compiles them. A real app keeps them in the projects that the guide
 // names and marks those with CSharpScriptReference; only then can its scripts run.
-Console.WriteLine("Compile-only: see samples/Darp.CodeEditor.Sample for an app that runs scripts.");
+Console.WriteLine("Compile-only: the C# script samples of samples/Darp.CodeEditor.Sample run scripts.");
 
 // --8<-- [start:bridge]
 [JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
@@ -73,60 +74,100 @@ public sealed class Globals
 
 // --8<-- [end:runner-side]
 
+// --8<-- [start:app-side]
 public sealed class AppSide : IAppSide
 {
     public Task<string> AskAsync(string question, CancellationToken cancellationToken) => Task.FromResult("yes");
 }
 
+// --8<-- [end:app-side]
+
 public static class Examples
 {
-    public static CSharpScriptDocument<Globals> Edit(CodeEditor editor, CSharpScriptServer server)
+    public static (CSharpScriptServer, CSharpScriptEnvironment<Globals>) Define()
+    {
+        // --8<-- [start:environment]
+        // One server for the whole app. Its process starts with the first document or compilation.
+        var server = new CSharpScriptServer(
+            new CSharpScriptServerOptions { StandardError = line => Trace.WriteLine(line, "C# scripts") }
+        );
+
+        // What scripts of this kind see: the members of Globals, and System.Text.Json without a using directive.
+        var environment = new CSharpScriptEnvironment<Globals> { Imports = ["System.Text.Json"] };
+        // --8<-- [end:environment]
+        return (server, environment);
+    }
+
+    public static CSharpScriptDocument<Globals> Edit(
+        CodeEditor editor,
+        CSharpScriptServer server,
+        CSharpScriptEnvironment<Globals> environment
+    )
     {
         // --8<-- [start:edit]
-        var environment = new CSharpScriptEnvironment<Globals> { Imports = ["System.Text.Json"] };
         CSharpScriptDocument<Globals> document = server.CreateDocument(environment, """await AskAsync("Continue?");""");
         editor.Document = document;
         // --8<-- [end:edit]
         return document;
     }
 
-    public static async Task RunAsync(CSharpScriptDocument<Globals> document, CancellationToken stop)
+    public static async Task RunAsync(
+        CSharpScriptDocument<Globals> document,
+        CancellationToken cancellationToken,
+        CancellationToken stop
+    )
     {
         // --8<-- [start:run]
-        CSharpScriptCompilation<Globals> compilation = await document.CompileAsync(stop);
+        // The text as it is now: edits after this call don't change what runs.
+        CSharpScriptCompilation<Globals> compilation = await document.CompileAsync(cancellationToken);
         if (compilation.Script is not { } script)
-            return; // compilation.Diagnostics says why
+            throw new InvalidOperationException("The script has errors: see compilation.Diagnostics.");
 
         await using CSharpScriptSession<ISessionSide, Session> session = await CSharpScriptSession.StartAsync<
             IAppSide,
             ISessionSide,
             Session
-        >(new AppSide(), new CSharpScriptSessionOptions { Output = Console.WriteLine }, stop);
+        >(new AppSide(), new CSharpScriptSessionOptions { Output = Console.WriteLine }, cancellationToken);
+        // Remote is the session side: the app calls the session object through it.
+        Console.WriteLine(await session.Remote.GetStatusAsync(cancellationToken));
 
-        CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
+        CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), cancellationToken);
         await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
         // --8<-- [end:run]
     }
 
     public static async Task ReportAsync(
+        CodeEditor editor,
+        CSharpScriptDocument<Globals> document,
         CSharpScriptSession<ISessionSide, Session> session,
-        CSharpScriptRun run,
         CancellationToken stop
     )
     {
         // --8<-- [start:failures]
+        CSharpScriptCompilation<Globals>? compilation = null;
         try
         {
+            compilation = await document.CompileAsync(stop);
+            if (compilation.Script is not { } script)
+            {
+                Diagnostic error = compilation.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+                Select(editor, document, error.Snapshot, error.Range);
+                return;
+            }
+            CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("first"), stop);
             await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
+            // By the stop token, StopAsync or the session's disposal.
             Console.WriteLine("Stopped.");
         }
         catch (CSharpScriptException failure)
         {
-            // ScriptSnapshot is the compiled text that ScriptPosition points into.
-            Console.WriteLine($"Line {failure.ScriptPosition?.Line}: {failure.ScriptExceptionType}: {failure.Message}");
+            Console.WriteLine($"{failure.ScriptExceptionType}: {failure.Message}");
+            // A callback that another script left can fail in this run, with that script's text.
+            if (failure is { ScriptSnapshot: { } text, ScriptPosition: { } position } && text == compilation?.Snapshot)
+                Select(editor, document, text, new TextRange(text.GetOffset(position), 0));
         }
         catch (ConnectionLostException)
         {
@@ -135,4 +176,16 @@ public static class Examples
         }
         // --8<-- [end:failures]
     }
+
+    // --8<-- [start:select]
+    static void Select(CodeEditor editor, CodeDocument document, TextSnapshot compiled, TextRange range)
+    {
+        // The user may have switched to another document, or typed since the compilation.
+        if (editor.Document != document)
+            return;
+        TextRange current = document.MapToCurrent(compiled, range);
+        editor.Selection = new TextSelection(current.Start, current.End);
+        editor.ScrollTo(current);
+    }
+    // --8<-- [end:select]
 }

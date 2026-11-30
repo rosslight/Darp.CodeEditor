@@ -4,7 +4,7 @@ Darp.CodeEditor is a code editor control for Avalonia desktop apps. It brings sy
 completion, hover and diagnostics from language servers. This page takes you from an empty Avalonia app to a working
 editor.
 
-![Completing and hovering Python code, then completing a value and hovering a schema error in JSON](images/editor-demo.gif)
+![Completing and hovering Python code in the sample app, then completing a C# script with signature help and running it with its output](images/editor-demo.gif)
 
 !!! info "Status"
 
@@ -56,6 +56,16 @@ To run this as a complete app from a clone of the repository:
 dotnet run samples/docs/first-editor.cs
 ```
 
+## Try the sample app
+
+The [sample app](https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample) is a catalog of
+small samples: files, languages, a read-only viewer, language servers, and C# scripts that run. Each shows its code in
+short in its last tab. From a clone of the repository:
+
+```sh
+dotnet run --project samples/Darp.CodeEditor.Sample
+```
+
 ## What the editor covers
 
 The editor is meant for scripts and small files.
@@ -67,6 +77,7 @@ The editor is meant for scripts and small files.
 | Editing | Auto-indent, bracket matching, auto-closing pairs, comment toggling, rectangle selection and line commands |
 | Search | Plain-text find and replace, with Match Case and Match Whole Word |
 | Documents | Undo history per document, and several editors on one document |
+| C# scripts | With the script packages: scripts that your app defines, checked as the user types and run in a separate process |
 
 Rename, quick fixes, refactorings, find usages and formatting are out of scope for v1. Search has no regular expressions.
 
