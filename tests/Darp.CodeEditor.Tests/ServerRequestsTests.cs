@@ -332,7 +332,6 @@ public sealed class ServerRequestsTests(UiFixture ui)
 
             static Task<CompletionList?> Completion(CodeDocument document) =>
                 document.CompletionAsync(
-                    document.CurrentSnapshot,
                     TextRange.FromBounds(5, 5),
                     new CompletionTrigger(CompletionTriggerKind.Invoked),
                     CancellationToken.None

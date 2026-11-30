@@ -57,12 +57,7 @@ internal static class ScriptText
     public static int Complete(CodeDocument document, TextRange word) =>
         (
             document
-                .CompletionAsync(
-                    document.CurrentSnapshot,
-                    word,
-                    new CompletionTrigger(CompletionTriggerKind.Invoked),
-                    CancellationToken.None
-                )
+                .CompletionAsync(word, new CompletionTrigger(CompletionTriggerKind.Invoked), CancellationToken.None)
                 .GetAwaiter()
                 .GetResult()
             ?? throw new InvalidOperationException("No completion list.")

@@ -87,7 +87,6 @@ internal sealed class Script<TGlobals> : IDisposable
         while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] is '_' or '@'))
             start--;
         CompletionList? list = await Document.CompletionAsync(
-            snapshot,
             TextRange.FromBounds(start, Caret),
             trigger ?? new CompletionTrigger(CompletionTriggerKind.Invoked),
             TestContext.Current.CancellationToken

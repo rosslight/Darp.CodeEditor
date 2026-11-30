@@ -281,16 +281,14 @@ internal sealed class ServerConnection
     /// editor ask again, and drop this answer.
     /// </remarks>
     /// <param name="document">The document.</param>
-    /// <param name="snapshot">
-    /// The document's text that the word is in; the server's text, which the request goes out for, may be later, the
-    /// same up to the word's end while the answer counts.
+    /// <param name="word">
+    /// The word before the caret, which ends at the caret: what items without an edit replace. Its offsets are those of
+    /// the text that the server has.
     /// </param>
-    /// <param name="word">The word before the caret, which ends at the caret: what items without an edit replace.</param>
     /// <param name="trigger">How completion was asked for.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     public Task<CompletionList?> CompletionAsync(
         ServerDocument document,
-        TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken

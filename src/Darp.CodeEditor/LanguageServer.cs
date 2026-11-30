@@ -332,13 +332,12 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
 
     /// <summary>
     /// The completion of an editor that shows <paramref name="document"/>, from the running server; null without one.
-    /// While the server starts, the request waits until the process has opened the documents, and then asks for the
-    /// text and position that it was asked for; null when the process ends, hangs or does not start first, or the
-    /// server is disposed.
+    /// While the server starts, the request waits until the process has opened the documents, and then asks at the
+    /// position where it was asked, in the text that the server has; null when the process ends, hangs or does not
+    /// start first, or the server is disposed.
     /// </summary>
     internal async Task<CompletionList?> CompletionAsync(
         ServerDocument document,
-        TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken
@@ -357,9 +356,7 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         {
             return null;
         }
-        return await connection
-            .CompletionAsync(document, snapshot, word, trigger, cancellationToken)
-            .ConfigureAwait(false);
+        return await connection.CompletionAsync(document, word, trigger, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -336,12 +336,7 @@ internal sealed class CompletionController : IEditorFeature
     {
         try
         {
-            CompletionList? list = await _document.CompletionAsync(
-                request.Snapshot,
-                request.Word,
-                trigger,
-                request.Cancellation.Token
-            );
+            CompletionList? list = await _document.CompletionAsync(request.Word, trigger, request.Cancellation.Token);
             if (_session == session && session.Pending == request)
                 Answer(session, request, list);
         }

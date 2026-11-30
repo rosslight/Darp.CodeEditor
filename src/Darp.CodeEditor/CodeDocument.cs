@@ -316,23 +316,19 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
         ?? Task.FromResult<SemanticTokenLines?>(null);
 
     /// <summary>
-    /// The server's completion at the end of <paramref name="word"/> in <paramref name="snapshot"/>, the current text,
-    /// for an editor; null when there is none, and when <paramref name="cancellationToken"/> cancelled it. While the
-    /// server starts, it waits until the server has opened the document, and is null when the start ends first. Never
-    /// waits on the calling thread.
+    /// The server's completion at the end of <paramref name="word"/> in the current text, for an editor; null when
+    /// there is none, and when <paramref name="cancellationToken"/> cancelled it. While the server starts, it waits
+    /// until the server has opened the document, and is null when the start ends first. The list's edits are offsets
+    /// of the text that the server has (<see cref="CompletionList.Snapshot"/>). Never waits on the calling thread.
     /// </summary>
-    /// <param name="snapshot">The current text.</param>
     /// <param name="word">The word before the caret, which ends at the caret: what items without an edit replace.</param>
     /// <param name="trigger">How completion was asked for.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     internal Task<CompletionList?> CompletionAsync(
-        TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken
-    ) =>
-        ServerBinding?.CompletionAsync(snapshot, word, trigger, cancellationToken)
-        ?? Task.FromResult<CompletionList?>(null);
+    ) => ServerBinding?.CompletionAsync(word, trigger, cancellationToken) ?? Task.FromResult<CompletionList?>(null);
 
     /// <summary>
     /// The server's signature help at <paramref name="offset"/> of <paramref name="snapshot"/>, the current text, for an
