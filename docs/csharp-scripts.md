@@ -203,7 +203,7 @@ redirects it. It can't touch the connection to the app. A child that outlives th
 
 A published app ships one .NET runtime wherever it can. The C# server and the runner, the helpers, run on the app's
 runtime, unless trimming or NativeAOT cut it down. Scripts use the app's DLLs where they lie loose and whole on disk, and
-otherwise an untrimmed copy of the marked references:
+otherwise an untrimmed copy of the marked references, whose package versions NuGet resolves for them alone:
 
 | The app sets | The helpers run on | Scripts use |
 |---|---|---|
@@ -229,7 +229,8 @@ single file can't use `EnableCompressionInSingleFile`.
 A publish for a runtime identifier gets the helpers' runtime, ReadyToRun compiler and app host from NuGet. To publish
 with `--no-restore` and no package source, pass the same `-p:PublishReadyToRun=true` to the restore and the publish, or
 `false`, which needs no compiler. The app's restore then puts all that the publish needs in the package cache, which must
-still hold it.
+still hold it. A trimmed or NativeAOT app on another shared framework too is the exception: its script API needs the
+packages of that framework that the app's restore skips, so put them in the cache first, as one online publish does.
 
 ```sh
 dotnet publish -c Release -r linux-x64 -p:PublishAot=true

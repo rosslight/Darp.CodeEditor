@@ -756,20 +756,21 @@ of sessions: the editor and the compiler need only the globals type. The app nam
 type, the globals types) without compiling any of their code: in a test, naming them added about 700 bytes of
 metadata to a NativeAOT app.
 
-**Deploying the runner side.** Scripts use the references marked `CSharpScriptReference` as the app ships them
-(section 6). A framework-dependent or self-contained app shares its own DLLs and dependency manifest (`.deps.json`) with
-them. A single-file, trimmed or NativeAOT app, whose own output can't serve, publishes the marked references once more,
+**Deploying the runner side.** Scripts use the references marked `CSharpScriptReference` as the app ships them (section
+6). A framework-dependent or self-contained app shares its own DLLs and dependency manifest (`.deps.json`) with them. A
+single-file, trimmed or NativeAOT app, whose own output can't serve, publishes the marked references once more,
 untrimmed, for its framework and platform, in `helpers/script-api/`: their DLLs, their dependencies with native
-libraries and per-platform code, and one manifest. A marked package that another shared framework of the app has too
-is listed as that framework's assembly, and the app finds it in that framework's folder on the runtime that runs it,
-where the runner looks for what the manifest leaves out; a trimmed or NativeAOT app's script API has its own copy
-instead. In every publish a project generated in
-`obj/` restores them together at the versions the app resolved, outside the repository's package settings, with the
-packages of the bridge, also the transitive ones, pinned to the versions the runner carries: an incompatible pair, or a
-marked reference that needs a newer version of a package of the bridge, fails the publish with NuGet's error. The
-compiler reads the marked assemblies with everything else under a private alias. The runner loads them through the
-manifest, with .NET's `AssemblyDependencyResolver`, and loads the bridge and the library's contracts only once, so their
-types are the same on both sides. Two limits come with it:
+libraries and per-platform code, and one manifest. A marked package that another shared framework of the app has too is
+listed as that framework's assembly, and the app finds it in that framework's folder on the runtime that runs it, where
+the runner looks for what the manifest leaves out; a trimmed or NativeAOT app's script API has its own copy instead. In
+every publish a project generated in `obj/` restores them together at the versions the app resolved, outside the
+repository's package settings, with the packages of the bridge, also the transitive ones, pinned to the versions the
+runner carries: an incompatible pair, or a marked reference that needs a newer version of a package of the bridge, fails
+the publish with NuGet's error. What they depend on resolves for them alone, so the script API of a single-file, trimmed
+or NativeAOT app may ship another version of a package than the app. The compiler reads the marked assemblies with what
+they depend on, found next to them or in the app's shared frameworks, under a private alias. The runner loads them
+through the manifest, with .NET's `AssemblyDependencyResolver`, and loads the bridge and the library's contracts only
+once, so their types are the same on both sides. Two limits come with it:
 
 - **Base .NET only.** The runner starts on the base .NET runtime. A runner-side project that needs another shared
   framework, such as ASP.NET Core, fails the publish with a clear error. WPF is the exception: on Windows targets the
