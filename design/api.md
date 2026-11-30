@@ -46,9 +46,9 @@ if (compilation.Succeeded)
 35 public types in all. Three more things are public without being types of ours:
 
 - **The project file.**
-  - `CSharpScriptReference="true"` on a package or project reference: scripts may use its assemblies. Publishing puts them in `helpers/script-api/` next to the app, NativeAOT apps included, with their XML docs, which hover and completion show. A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on directly.
-  - `PublishReadyToRun=true` and a runtime identifier: publishing needs them to compile the C# helpers with ReadyToRun and to ship their .NET runtime (prototype #48), also in a NativeAOT app. Without them it fails at once and says so.
-  - `PublishCSharpScriptFrameworkDocs=false`: publishing leaves out .NET's XML docs, 31 MB, which it otherwise puts next to the helpers' runtime. Scripts then show docs for the marked references only.
+  - `CSharpScriptReference="true"` on a package or project reference: scripts may use its assemblies, with their XML docs, which hover and completion show. A published app shares its own copies with scripts; a trimmed or NativeAOT app gets an untrimmed publish of them in `helpers/script-api/`. A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on directly.
+  - The standard `RuntimeIdentifier`, `SelfContained`, `PublishSingleFile`, `PublishTrimmed`, `PublishAot` and `PublishReadyToRun`: they decide which .NET the C# helpers run on (section 6). With a runtime identifier the helpers are compiled with ReadyToRun unless `PublishReadyToRun=false`.
+  - `PublishCSharpScriptFrameworkDocs=false`: publishing leaves out .NET's XML docs, 31 MB, which it otherwise puts in `helpers/framework-docs/`. Scripts then show docs for the marked references only.
 - **StreamJsonRpc and PolyType** (#89), for the script API:
   - its attributes: `[JsonRpcContract]` and `[GenerateShape]` on the two interfaces of a session's bridge, `[GenerateShape]` on the data they exchange, and `[assembly: ExportRpcContractProxies]` (section 7 has the checklist);
   - the `IShapeable<T>` constraints on `CSharpScriptSession.StartAsync` and on a run's input. With them, NativeAOT apps call the bridge and copy the input without reflection, and the compiler rejects types without a shape;
@@ -715,11 +715,15 @@ app's script environments.
   lists of the marked assemblies and of .NET's in `helpers/`, and the marked assemblies' XML docs next to them. In
   development it runs on the `dotnet` host of the installation whose runtime runs the app, found from that runtime's
   directory, never from `PATH`, and reads .NET's XML docs in the folder of the reference assemblies that the build
-  resolved, which `helpers/script-framework-docs.txt` names, copying nothing. `dotnet publish` compiles it with
-  ReadyToRun for the app's platform, gives it an app host that looks only in `helpers/dotnet/`, and puts one .NET
-  runtime there from the runtime pack, also for a self-contained or NativeAOT app, with the reference pack's XML docs
-  next to the runtime's assemblies. These files join after the app's own publish, so its trimming, NativeAOT and
-  single-file steps never see them, and a republish replaces them.
+  resolved, which `helpers/script-framework-docs.txt` names, copying nothing. `dotnet publish` ships one .NET runtime
+  wherever it can. A framework-dependent app's helpers run on the installed .NET like in development. A self-contained
+  app is published framework-dependent on a `dotnet/` folder next to it, from the runtime pack, with an app host that
+  looks only there, and the helpers get app hosts that look only in `../../dotnet`; a single-file app keeps the marked
+  references and what they need outside its bundle, with a copy of its deps.json. A trimmed or NativeAOT app keeps its
+  own runtime and gives the helpers `dotnet/` and `helpers/script-api/` of their own. With a runtime identifier the
+  helpers are compiled with ReadyToRun. The reference pack's XML docs go to `helpers/framework-docs/`. These files join
+  after the app's own publish, so its trimming, NativeAOT and single-file steps never see them, and a republish replaces
+  them.
 
 ## 7. Sessions
 

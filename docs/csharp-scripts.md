@@ -28,10 +28,6 @@ The app references the runner package and marks what scripts may use: both proje
 directly:
 
 ```xml
-<PropertyGroup>
-  <!-- Publishing compiles the C# helpers. It needs a RuntimeIdentifier too, also in a NativeAOT app. -->
-  <PublishReadyToRun Condition="'$(_IsPublishing)' == 'true'">true</PublishReadyToRun>
-</PropertyGroup>
 <ItemGroup>
   <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner" />
   <ProjectReference Include="..\MyApp.Bridge\MyApp.Bridge.csproj" CSharpScriptReference="true" />
@@ -43,9 +39,9 @@ directly:
 The package references leave out `Version`, as under central package management. Without it, add a version to each.
 
 A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on
-directly. Marked projects and packages are published once, together, so NuGet resolves one version of each dependency.
-A marked reference that needs another shared framework, such as ASP.NET Core, or a newer version of a package of the
-bridge than the runner loads, fails the publish.
+directly. A publish restores the marked projects and packages together, so marked references that can't share a version
+of a dependency fail it. So does a marked reference that needs another shared framework, such as ASP.NET Core, or a
+newer version of a package of the bridge than the runner loads.
 
 ## Define the script API
 
@@ -202,20 +198,42 @@ redirects it. It can't touch the connection to the app. A child that outlives th
 
 ## Publish
 
-Publish with a runtime identifier. The app's output then has a `helpers` folder with one .NET runtime, the C# server,
-the runner and the marked references. The helpers run on that runtime, so a NativeAOT or self-contained app needs no
-.NET on the target machine:
+A published app ships one .NET runtime wherever it can. The C# server and the runner, the helpers, run on the app's
+runtime, and scripts use the app's DLLs. Only an app whose own code is cut down gives them a full runtime and an
+untrimmed copy of the marked references:
+
+| The app sets | The helpers run on | Scripts use |
+|---|---|---|
+| Nothing: framework-dependent | The installed .NET that runs the app | The app's DLLs |
+| `SelfContained=true`, also with `PublishSingleFile=true` | `dotnet/`, which the app runs on too | The app's DLLs |
+| `PublishTrimmed=true` or `PublishAot=true` | `dotnet/`, a runtime of their own | `helpers/script-api/` |
+
+```text
+MyApp/
+  MyApp              and its DLLs, the marked references among them
+  helpers/
+    csharp-server/
+    csharp-runner/
+    framework-docs/  .NET's XML docs
+    script-api/      for a trimmed or NativeAOT app
+  dotnet/            for a self-contained, trimmed or NativeAOT app
+```
+
+A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there. A single-file
+app keeps the marked references and what they need outside its bundle.
 
 ```sh
 dotnet publish -c Release -r linux-x64 -p:PublishAot=true
 ```
 
-The helpers start from the target platform's .NET app host. The SDK brings its own platform's, and restore fetches
-another only for an app that uses one. So a NativeAOT app, or one with `UseAppHost=false`, that publishes for another
-platform than the SDK's, such as `win-arm64` on an x64 machine, also sets `UseAppHost=true`.
+These settings shape what a publish ships:
 
-The runtime comes with .NET's XML docs, 31 MB, which a build reads from the SDK instead. To leave them out, set
-`PublishCSharpScriptFrameworkDocs` to `false`: scripts then show docs for the marked references only.
+- `CSharpScriptReference="true"` on each project or package reference that scripts use.
+- `RuntimeIdentifier`, `SelfContained`, `PublishSingleFile`, `PublishTrimmed` and `PublishAot`, as for any app.
+- `PublishReadyToRun`: with a runtime identifier the helpers are compiled ReadyToRun, which makes them start faster,
+  unless it is `false`. `true` compiles the app too.
+- `PublishCSharpScriptFrameworkDocs=false` leaves out .NET's XML docs, 31 MB, which a build reads from the SDK instead.
+  Scripts then show docs for the marked references only.
 
 ## Rules
 
