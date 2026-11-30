@@ -24,8 +24,8 @@ internal sealed class SessionConnection
     private static readonly TimeSpan s_startLimit = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long the end of standard error is awaited once the process has exited: a child it left behind may hold the
-    /// pipe open for as long as it runs. Real time, whatever the options' clock: nothing advances a test's clock here.
+    /// How long the end of standard error is awaited once the process has exited, on the options' clock: a child it
+    /// left behind may hold the pipe open for as long as it runs.
     /// </summary>
     private static readonly TimeSpan s_standardErrorLimit = TimeSpan.FromMilliseconds(200);
 
@@ -396,7 +396,8 @@ internal sealed class SessionConnection
     private async Task PublishExitAsync(ChannelWriter<string>? output)
     {
         await _process.Exited.ConfigureAwait(false);
-        await Task.WhenAny(_process.StandardErrorEnded, Task.Delay(s_standardErrorLimit)).ConfigureAwait(false);
+        await Task.WhenAny(_process.StandardErrorEnded, Task.Delay(s_standardErrorLimit, _options.TimeProvider))
+            .ConfigureAwait(false);
         output?.TryComplete();
         int exitCode = _process.ExitCode;
         lock (_lock)

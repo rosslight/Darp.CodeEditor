@@ -306,8 +306,9 @@ public sealed record CSharpScriptSessionOptions
     public Action<string>? Output { get; init; }
 
     /// <summary>
-    /// The clock for <see cref="DisposeTimeout"/> and for the <c>killSessionAfter</c> of stopping runs. Default:
-    /// <see cref="TimeProvider.System"/>; tests pass their own.
+    /// The clock for <see cref="DisposeTimeout"/>, for the <c>killSessionAfter</c> of stopping runs, and for how long
+    /// <see cref="CSharpScriptSession{TSessionSide, TSessionObject}.Exited"/> waits for the end of standard error once
+    /// the process has exited. Default: <see cref="TimeProvider.System"/>; tests pass their own.
     /// </summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
 }

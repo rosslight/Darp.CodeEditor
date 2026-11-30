@@ -918,9 +918,11 @@ public sealed class ScriptSessionTests
             Console.WriteLine("pid " + System.Diagnostics.Process.Start(info)!.Id);
             """
         );
+        var clock = new ManualTime();
         await using var session = await Start(
             options: new()
             {
+                TimeProvider = clock,
                 Output = line =>
                 {
                     if (line.StartsWith("pid ", StringComparison.Ordinal))
@@ -933,7 +935,15 @@ public sealed class ScriptSessionTests
         try
         {
             await Wait.ForAsync(run.Completion);
-            await Wait.ForAsync(session.DisposeAsync().AsTask());
+            Task disposing = session.DisposeAsync().AsTask();
+            // The runner has exited, and the end of the log pipe that the child holds is awaited for 200 ms on the
+            // session's clock.
+            await Wait.UntilAsync(() => clock.UntilNextTimer == TimeSpan.FromMilliseconds(200));
+            session.Exited.IsCompleted.ShouldBeFalse();
+
+            clock.Advance(TimeSpan.FromMilliseconds(200));
+
+            await Wait.ForAsync(disposing);
             (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
             child.HasExited.ShouldBeFalse();
         }

@@ -1,6 +1,6 @@
 namespace Darp.CodeEditor.Tests;
 
-/// <summary>A clock that moves only when a test advances it, for restart delays and time limits.</summary>
+/// <summary>A clock that moves only when a test advances it, for pauses, delays and time limits.</summary>
 /// <remarks>Timers fire on the thread that advances the clock, in the order they are due.</remarks>
 internal sealed class ManualTime : TimeProvider
 {
@@ -29,6 +29,16 @@ internal sealed class ManualTime : TimeProvider
         var timer = new ManualTimer(this, callback, state);
         timer.Change(dueTime, period);
         return timer;
+    }
+
+    /// <summary>How long until the next timer is due; null while no timer waits.</summary>
+    public TimeSpan? UntilNextTimer
+    {
+        get
+        {
+            lock (_lock)
+                return _timers.Count == 0 ? null : _timers.Min(t => t.Due) - _now;
+        }
     }
 
     /// <summary>Moves the clock on, and fires the timers due meanwhile.</summary>
