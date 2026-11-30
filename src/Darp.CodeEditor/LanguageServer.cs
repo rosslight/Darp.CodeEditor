@@ -330,16 +330,37 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         Connection()?.SemanticTokensAsync(document, start, end, lineCount, cancellationToken)
         ?? Task.FromResult<SemanticTokenLines?>(null);
 
-    /// <summary>The completion of an editor that shows <paramref name="document"/>, from the running server; null without one.</summary>
-    internal Task<CompletionList?> CompletionAsync(
+    /// <summary>
+    /// The completion of an editor that shows <paramref name="document"/>, from the running server; null without one.
+    /// While the server starts, the request waits until the process has opened the documents, and then asks for the
+    /// text and position that it was asked for; null when the process ends, hangs or does not start first, or the
+    /// server is disposed.
+    /// </summary>
+    internal async Task<CompletionList?> CompletionAsync(
         ServerDocument document,
         TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken
-    ) =>
-        Connection()?.CompletionAsync(document, snapshot, word, trigger, cancellationToken)
-        ?? Task.FromResult<CompletionList?>(null);
+    )
+    {
+        if (Connection() is not { } connection)
+            return null;
+        try
+        {
+            // While the process starts, or the next one after a restart, the request waits until it has opened the
+            // documents; a start that ends first answers nothing.
+            if (!await connection.DocumentsOpened.WaitAsync(cancellationToken).ConfigureAwait(false))
+                return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        return await connection
+            .CompletionAsync(document, snapshot, word, trigger, cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     /// <summary>
     /// The signature help of an editor that shows <paramref name="document"/>, from the running server; null without one.
@@ -375,8 +396,7 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
 
     /// <summary>
     /// Whether a process serves the documents or will: one starts, runs or restarts; not once the server failed or
-    /// stopped. Editors that wait for it to open a document learn the end of that wait from the document's
-    /// <see cref="CodeDocument.LanguageFeaturesChanged"/>, also when the process ends before it opened it.
+    /// stopped.
     /// </summary>
     internal bool WillServe =>
         State is LanguageServerState.Starting or LanguageServerState.Running or LanguageServerState.Restarting;
@@ -431,7 +451,6 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         {
             if (_connection != connection)
                 return;
-            EndWaits();
             if (!hung && ranFor >= s_stableAfter)
                 (_failures, _hangs) = (0, 0);
             _failures++;
@@ -508,22 +527,10 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         SetState(LanguageServerState.Stopped);
         _restartTimer?.Dispose();
         _restartTimer = null;
-        EndWaits();
         _documents.Clear();
         ServerConnection? connection = _connection;
         _connection = null;
         return connection;
-    }
-
-    /// <summary>
-    /// Guarded: a process ended or the server stopped, so the process will not serve the documents: their editors,
-    /// which may wait for it, learn it now. Those that it had opened learned it already as it let go of them, but an
-    /// editor may have begun to wait since, while the server still counted the process as running.
-    /// </summary>
-    private void EndWaits()
-    {
-        foreach (ServerDocument document in _documents)
-            document.Owner.OnLanguageFeaturesChanged();
     }
 
     /// <summary>Guarded.</summary>
@@ -604,12 +611,6 @@ public sealed record LanguageServerOptions
     /// hung. Default: <see cref="TimeProvider.System"/>; tests pass their own.
     /// </summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
-
-    /// <summary>
-    /// Runs on the process's thread once a process that ended has let go of its documents, before the server moves on;
-    /// tests act in between. Null by default.
-    /// </summary>
-    internal Action? ProcessLetGo { get; init; }
 }
 
 /// <summary>A language server's question for settings.</summary>

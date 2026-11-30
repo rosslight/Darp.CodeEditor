@@ -37,6 +37,13 @@ internal sealed class ServerConnection
         TaskCreationOptions.RunContinuationsAsynchronously
     );
 
+    /// <summary>
+    /// True once the documents opened in the process; false once it ended, or the server stopped, before they did.
+    /// </summary>
+    private readonly TaskCompletionSource<bool> _documentsOpened = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+
     /// <summary>Guarded: the documents open in the server, from <see cref="OnRunning"/> on.</summary>
     private readonly Dictionary<ServerDocument, OpenDocument> _documents = [];
 
@@ -82,6 +89,12 @@ internal sealed class ServerConnection
     /// start or answer, or the server was disposed.
     /// </summary>
     public Task<Exception?> Initialized => _initialized.Task;
+
+    /// <summary>
+    /// Completes with true once the documents opened in this process, after the start's settings went out; with false
+    /// once the process ended, or the server stopped, before they did.
+    /// </summary>
+    public Task<bool> DocumentsOpened => _documentsOpened.Task;
 
     /// <summary>Completes once this process has ended and the server has moved on to what comes next.</summary>
     public Task Ended
@@ -137,6 +150,7 @@ internal sealed class ServerConnection
         _areDocumentsOpen = true;
         foreach (ServerDocument document in documents)
             Open(document);
+        _documentsOpened.TrySetResult(true);
         SettingsComputed();
     }
 
@@ -406,6 +420,7 @@ internal sealed class ServerConnection
     public async Task StopAsync(TimeSpan timeLimit)
     {
         _initialized.TrySetResult(new ObjectDisposedException(nameof(LanguageServer)));
+        _documentsOpened.TrySetResult(false);
         Task? run;
         Running? running;
         lock (_lock)
@@ -432,6 +447,7 @@ internal sealed class ServerConnection
     public void Abandon()
     {
         _initialized.TrySetResult(new ObjectDisposedException(nameof(LanguageServer)));
+        _documentsOpened.TrySetResult(false);
         Kill();
     }
 
@@ -532,7 +548,6 @@ internal sealed class ServerConnection
             document.Owner.SetDiagnostics([]);
             document.Owner.OnLanguageFeaturesChanged();
         }
-        _options.ProcessLetGo?.Invoke();
         string tail = process.StandardErrorTail;
         process.Dispose();
         failure = failure.TrimEnd('.');
@@ -545,6 +560,7 @@ internal sealed class ServerConnection
         _initialized.TrySetResult(
             new InvalidOperationException($"The language server '{_options.FileName}' {failure}")
         );
+        _documentsOpened.TrySetResult(false);
         _server.OnEnded(this, hung, ranFor);
     }
 

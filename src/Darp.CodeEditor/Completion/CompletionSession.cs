@@ -73,15 +73,6 @@ internal sealed class CompletionSession
     /// <summary>Whether the user asked by key: when nothing matches, the list freezes or says so.</summary>
     public bool ByKey { get; set; }
 
-    /// <summary>Whether the request under way waits for the server to start serving the document, unsent.</summary>
-    public bool WaitsForServer { get; set; }
-
-    /// <summary>
-    /// How many of the document's <see cref="CodeDocument.LanguageFeaturesChanged"/> were raised when completion last
-    /// read the server's features: those events say nothing new.
-    /// </summary>
-    public int FeatureChangesSeen { get; set; }
-
     /// <summary>
     /// The wait before "Loading…" can show, asked for by key, from the first request that no answer followed: a newer
     /// request goes on with it. Null while no answer is awaited. Setting it ends the wait before.

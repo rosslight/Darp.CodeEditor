@@ -146,11 +146,11 @@ internal sealed class CompletionFilter
     /// <summary>
     /// Whether the item at <paramref name="index"/> may be committed now: the list shows the filter of the current
     /// text of <paramref name="answer"/>, the newest answer, frozen or not, or the item matches it, which is checked
-    /// for that item alone.
+    /// for that item alone; not once its rows are left behind.
     /// </summary>
     public bool CanCommit(int index, CompletionAnswer? answer)
     {
-        if (_shown is not { } shown)
+        if (_shown is not { } shown || IsLeftBehind(CurrentKey(shown.Answer)))
             return false;
         if (answer is not null && shown == CurrentKey(answer))
             return true;
@@ -247,14 +247,12 @@ internal sealed class CompletionFilter
 
     /// <summary>
     /// Shows a filter's items. When none match, a list opened by typing ends, unless more may come; one asked for by key
-    /// freezes, or says that nothing matches. Rows of a word that the caret left while a newer request is under way go,
-    /// also when some match.
+    /// freezes, or says that nothing matches. Rows that are left behind go, also when some match, but "No suggestions."
+    /// stays.
     /// </summary>
     private void Show(FilterKey key, RankedItems filtered)
     {
-        // Once the caret left the word that the rows were asked for, as for a trigger character, a newer request's
-        // answer takes their place, also when some of them still match.
-        bool leftBehind = _owner.Asking && !IsInAskedWord(key);
+        bool leftBehind = IsLeftBehind(key);
         if (filtered.Items.Count == 0 || leftBehind)
         {
             KeyGesture? pressed = _waiting is { } waiting && waiting.At == key ? waiting.Key : null;
@@ -264,7 +262,11 @@ internal sealed class CompletionFilter
             bool byKey = _owner.ByKey;
             bool more = key.Answer.List.IsIncomplete || _owner.Asking;
             if (leftBehind)
-                Hide();
+            {
+                // "No suggestions." stays until a newer answer has items, as in VS Code.
+                if (!ShowsNoMatch)
+                    Hide();
+            }
             else if (byKey && _shown?.Answer != key.Answer)
             {
                 Forget();
@@ -330,6 +332,12 @@ internal sealed class CompletionFilter
     /// </summary>
     private bool RanksShown(FilterKey key) =>
         _shown is { } shown && shown.Answer == key.Answer && key.Caret > shown.Caret;
+
+    /// <summary>
+    /// Whether the rows for <paramref name="key"/> are left behind: the caret left the word that their answer was asked
+    /// for, as for a trigger character, while a newer request is under way, whose answer takes their place.
+    /// </summary>
+    private bool IsLeftBehind(FilterKey key) => _owner.Asking && !IsInAskedWord(key);
 
     /// <summary>Whether the caret of <paramref name="key"/> is in the word that its answer was asked for.</summary>
     private bool IsInAskedWord(FilterKey key) =>

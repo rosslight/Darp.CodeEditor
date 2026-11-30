@@ -73,9 +73,6 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     /// <summary>The line break of new text. Changed and read on the UI thread.</summary>
     private string _lineBreak;
 
-    /// <summary>How often <see cref="LanguageFeaturesChanged"/> was raised, counted on any thread.</summary>
-    private int _featureChanges;
-
     private protected CodeDocument(CodeLanguage language, string text, string? filePath = null)
     {
         Language = language;
@@ -287,8 +284,8 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     internal event EventHandler? Disposed;
 
     /// <summary>
-    /// Raised on the UI thread when a server started or stopped serving the document, or a process ended before it
-    /// served it, for the editors that show it: what they asked the server before is outdated, and they ask again.
+    /// Raised on the UI thread when a server started or stopped serving the document, for the editors that show it:
+    /// what they asked the server before is outdated, and they ask again.
     /// </summary>
     internal event EventHandler? LanguageFeaturesChanged;
 
@@ -320,8 +317,9 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
 
     /// <summary>
     /// The server's completion at the end of <paramref name="word"/> in <paramref name="snapshot"/>, the current text,
-    /// for an editor; null when there is none, and when <paramref name="cancellationToken"/> cancelled it. Never waits
-    /// on the calling thread.
+    /// for an editor; null when there is none, and when <paramref name="cancellationToken"/> cancelled it. While the
+    /// server starts, it waits until the server has opened the document, and is null when the start ends first. Never
+    /// waits on the calling thread.
     /// </summary>
     /// <param name="snapshot">The current text.</param>
     /// <param name="word">The word before the caret, which ends at the caret: what items without an edit replace.</param>
@@ -371,15 +369,9 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
 
     /// <summary>
     /// Whether the server that serves the document is still to open it: its process starts, runs without having opened
-    /// it yet, or restarts. <see cref="LanguageFeaturesChanged"/> ends that, also when the process ends first.
+    /// it yet, or restarts. Completion's requests wait for it meanwhile.
     /// </summary>
     internal bool IsServerStarting => Features is null && ServerBinding?.WillServe == true;
-
-    /// <summary>
-    /// How often <see cref="LanguageFeaturesChanged"/> was raised so far, counted when raised, before it reaches the UI
-    /// thread: an editor that read the server's features after an event was raised knows what that event says.
-    /// </summary>
-    internal int FeatureChanges => Volatile.Read(ref _featureChanges);
 
     /// <summary>
     /// The clock of the editors' pauses before they ask the server: its options' <c>TimeProvider</c>, so that tests can
@@ -393,7 +385,6 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     /// </summary>
     internal void OnLanguageFeaturesChanged()
     {
-        Interlocked.Increment(ref _featureChanges);
         // Application.Current is null before setup, so reading it ties no dispatcher to this thread.
         if (Application.Current?.Dispatcher is { } dispatcher)
             dispatcher.Post(() => LanguageFeaturesChanged?.Invoke(this, EventArgs.Empty));
