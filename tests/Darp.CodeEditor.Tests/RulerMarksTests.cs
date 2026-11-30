@@ -95,6 +95,17 @@ public sealed class RulerMarksTests
     }
 
     [Fact]
+    public void A_short_mark_that_grows_above_the_mark_before_it_widens_the_merged_mark_upward()
+    {
+        RulerMarks ruler = Ruler(extent: 2000, height: 200);
+
+        // Lines 51 to 60 cover pixels 50 to 59; line 51 alone grows to 47 to 52.
+        RulerMark[] marks = ruler.Lay(_document, [Error(51, 60), Error(51, 51)], [], []);
+
+        marks.ShouldBe([new RulerMark(MarkKind.Error, new Rect(10, 47, 4, 13))]);
+    }
+
+    [Fact]
     public void Hints_have_no_mark()
     {
         RulerMarks ruler = Ruler(extent: 2000, height: 200);

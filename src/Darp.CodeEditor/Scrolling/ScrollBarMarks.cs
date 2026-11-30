@@ -17,8 +17,10 @@ namespace Darp.CodeEditor.Scrolling;
 /// disposed when it stops: meanwhile the editor's vertical bar draws them (<see cref="TextScrollBar.MarksProperty"/>).
 /// </summary>
 /// <remarks>
-/// The marks are laid out again only when what they show changes, when an edit adds or removes line breaks, or when
-/// the height that the text scrolls over or the track changes: a caret move or another frame draws the same marks.
+/// The marks are laid out again only when what they show changes, when the text changes, or when the height of the
+/// text, the height that it scrolls over or the track changes: a caret move or another frame draws the same marks. An
+/// edit inside a line may wrap it anew, and lines out of view that the view lays out replace the estimates of their
+/// heights, so that lines below them move.
 /// </remarks>
 internal sealed class ScrollBarMarks : IDisposable
 {
@@ -31,7 +33,7 @@ internal sealed class ScrollBarMarks : IDisposable
     private ScrollBarColors? _colors;
 
     /// <summary>The marks laid out last, and for which geometry; null once what they show has changed.</summary>
-    private (RulerMark[] Marks, double Extent, Size Track, double Scaling)? _laidOut;
+    private (RulerMark[] Marks, double Height, double Extent, Size Track, double Scaling)? _laidOut;
 
     /// <param name="editor">The editor, whose vertical bar draws the marks.</param>
     /// <param name="area">AvaloniaEdit's text area, which shows <paramref name="document"/>.</param>
@@ -55,6 +57,7 @@ internal sealed class ScrollBarMarks : IDisposable
         occurrences.Changed += OnDataChanged;
         area.Caret.PositionChanged += OnCaretMoved;
         area.Document.Changed += OnTextChanged;
+        area.TextView.VisualLinesChanged += OnLaidOut;
         editor.SetValue(TextScrollBar.MarksProperty, this);
     }
 
@@ -84,6 +87,7 @@ internal sealed class ScrollBarMarks : IDisposable
             return;
         TextView textView = _area.TextView;
         TextDocument buffer = _area.Document;
+        double height = textView.DocumentHeight;
         double extent = ((IScrollable)textView).Extent.Height;
         var ruler = new RulerMarks(
             line => line <= buffer.LineCount ? textView.GetVisualTopByDocumentLine(line) : textView.DocumentHeight,
@@ -95,6 +99,7 @@ internal sealed class ScrollBarMarks : IDisposable
             return;
         if (
             _laidOut is not { } laidOut
+            || laidOut.Height != height
             || laidOut.Extent != extent
             || laidOut.Track != track
             || laidOut.Scaling != scaling
@@ -106,7 +111,7 @@ internal sealed class ScrollBarMarks : IDisposable
                 _searchBar()?.Matches ?? Enumerable.Empty<TextSegment>(),
                 _occurrences.Highlights
             );
-            _laidOut = laidOut = (marks, extent, track, scaling);
+            _laidOut = laidOut = (marks, height, extent, track, scaling);
         }
         context.FillRectangle(colors.Border, ruler.Border);
         foreach (RulerMark mark in laidOut.Marks)
@@ -124,6 +129,7 @@ internal sealed class ScrollBarMarks : IDisposable
         _occurrences.Changed -= OnDataChanged;
         _area.Caret.PositionChanged -= OnCaretMoved;
         _area.Document.Changed -= OnTextChanged;
+        _area.TextView.VisualLinesChanged -= OnLaidOut;
         _editor.ClearValue(TextScrollBar.MarksProperty);
     }
 
@@ -153,15 +159,19 @@ internal sealed class ScrollBarMarks : IDisposable
     }
 
     /// <summary>
-    /// The marks follow the text by its lines: only an edit that adds or removes line breaks moves them, also when
-    /// it keeps the number of lines.
+    /// An edit may move lines, also one inside a line that wraps it anew while the text keeps its height. Laid out
+    /// again when drawn, after the view's layout.
     /// </summary>
-    private void OnTextChanged(object? sender, DocumentChangeEventArgs e)
-    {
-        if (HasLineBreak(e.RemovedText) || HasLineBreak(e.InsertedText))
-            OnDataChanged();
+    private void OnTextChanged(object? sender, DocumentChangeEventArgs e) => OnDataChanged();
 
-        static bool HasLineBreak(ITextSource text) => text.IndexOfAny(['\r', '\n'], 0, text.TextLength) >= 0;
+    /// <summary>
+    /// The view laid out lines, which may change the text's height while its scroll bar stays as it was, as when the
+    /// text fits in the view.
+    /// </summary>
+    private void OnLaidOut(object? sender, EventArgs e)
+    {
+        if (_laidOut is { } laidOut && laidOut.Height != _area.TextView.DocumentHeight)
+            Changed?.Invoke();
     }
 
     private void OnCaretMoved(object? sender, EventArgs e) => Changed?.Invoke();

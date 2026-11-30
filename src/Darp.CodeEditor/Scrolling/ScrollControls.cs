@@ -80,8 +80,16 @@ internal sealed class TextScrollBar : ScrollBar
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_jumping)
+        if (!_jumping)
+            return;
+        // Another button may hold the capture after the left one is released.
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             JumpTo(e.GetPosition(this));
+        else
+        {
+            _jumping = false;
+            e.Pointer.Capture(null);
+        }
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)

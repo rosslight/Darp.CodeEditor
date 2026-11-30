@@ -203,8 +203,10 @@ public sealed class ScrollBarTests(UiFixture ui)
             window.Layout();
             ShouldShowInTheMiddle(0.5);
 
+            // The left button stays down as the pointer moves.
             var threeQuarters = new Point(half.X, track.Top + track.Height * 3 / 4);
-            window.MoveMouse(threeQuarters);
+            window.Window.MouseMove(threeQuarters, RawInputModifiers.LeftMouseButton);
+            window.Layout();
             ShouldShowInTheMiddle(0.75);
             window.Window.MouseUp(threeQuarters, MouseButton.Left);
             window.Layout();
@@ -249,6 +251,29 @@ public sealed class ScrollBarTests(UiFixture ui)
             double extent = ((IScrollable)view).Extent.Width;
             double viewport = ((IScrollable)view).Viewport.Width;
             view.ScrollOffset.X.ShouldBe(0.75 * extent - viewport / 2, tolerance: 1);
+        });
+
+    [Fact]
+    public Task Marks_follow_their_lines_when_an_edit_inside_a_line_wraps_it_in_a_text_that_fits_the_view() =>
+        _ui.Run(async () =>
+        {
+            using CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, Lines(5));
+            using EditorWindow window = await ShowAsync(document);
+            window.Editor.WordWrap = true;
+            window.Layout();
+            document.SetDiagnostics([Diagnostic(document.CurrentSnapshot, 3, DiagnosticSeverity.Error)]);
+            TextScrollBar bar = VerticalBar(window);
+            await Wait.UntilAsync(() => window.RenderAndFindRows(s_error, RightLane(bar)).Count > 0);
+            double before = MiddleOf(window, bar, 3);
+
+            // The text still fits, so the scroll bar's range stays as it was, but line 1 now wraps.
+            document.Replace(new TextRange(0, 0), string.Join(" ", Enumerable.Repeat("word", 200)));
+            window.Layout();
+
+            double after = MiddleOf(window, bar, 3);
+            after.ShouldBeGreaterThan(before + 10);
+            int[] rows = [.. window.RenderAndFindRows(s_error, RightLane(bar))];
+            after.ShouldBeInRange(rows[0], rows[^1] + 1);
         });
 
     [Fact]

@@ -1105,8 +1105,8 @@ with Skia:
   their lines are, 6 pixels high, and hints nothing; search matches mark the center lane until the search closes,
   and so do the occurrences; the caret marks both lanes 2 pixels high; and a press on the track brings the text there
   to the middle of the view, and follows the pointer, in the rendered pixels. The marks are laid out again only when
-  what they show changes, when an edit adds or removes line breaks, or when the height that the text scrolls over or
-  the track changes; lines and their tops come from AvaloniaEdit's trees, and no line out of view is laid out. In
+  what they show or the text changes, or when the text's height, the height that it scrolls over or the track
+  changes; lines and their tops come from AvaloniaEdit's trees, and no line out of view is laid out. In
   5,000 lines with 10,000 diagnostics and 10,000 search matches, in the bar of a 4K window, laying them out and
   drawing them again takes the UI thread 2.6 ms, and drawing them as they were, after a caret move, 6 µs; the
   headless frame, which also rasterizes the window, takes about 90 ms after the marks changed and about 100 ms after
