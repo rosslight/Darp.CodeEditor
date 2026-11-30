@@ -625,8 +625,8 @@ public sealed class HoverTests(UiFixture ui)
     public Task The_pointer_over_a_long_lines_hidden_tail_is_over_no_text() =>
         _ui.Run(async () =>
         {
-            // The editor shows the first 3,000 characters of the word, wrapped, and "..." for its other ten million.
-            string text = new string('x', 10_000_000) + "\nend";
+            // The editor shows the first 3,000 characters of the word, wrapped, and "..." for the rest of its million.
+            string text = new string('x', 1_000_000) + "\nend";
             var time = new ManualTime();
             var document = new StandaloneDocument(CodeLanguage.PlainText, text, time);
             using var window = new EditorWindow(new CodeEditor { Document = document, WordWrap = true }, height: 900);

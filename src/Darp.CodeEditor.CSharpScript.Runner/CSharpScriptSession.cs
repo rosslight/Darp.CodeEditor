@@ -310,6 +310,13 @@ public sealed record CSharpScriptSessionOptions
     /// <see cref="TimeProvider.System"/>; tests pass their own.
     /// </summary>
     public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// The clock of how long <see cref="CSharpScriptSession{TSessionSide, TSessionObject}.Exited"/> waits for the end of
+    /// standard error once the process has exited: real time, whatever <see cref="TimeProvider"/> is, so that a clock
+    /// that nobody advances can't hold up the end of a session. The test of that wait passes its own.
+    /// </summary>
+    internal TimeProvider StandardErrorClock { get; init; } = TimeProvider.System;
 }
 
 /// <summary>How a session's process ended.</summary>

@@ -253,23 +253,31 @@ public sealed class HighlightingTests(UiFixture ui)
     public Task A_document_shown_while_the_previous_ones_grammar_loads_keeps_its_own_colors() =>
         _ui.Run(async () =>
         {
+            await LoadedAsync(CodeLanguage.Json);
+            var loads = new HeldScheduler();
             // The background's clock stands still: the first lines do not run out of time, however slow the machine.
             var editor = new CodeEditor
             {
                 GrammarClock = new ManualTime(),
+                BackgroundScheduler = loads,
                 Document = CodeDocument.Create(CodeLanguage.Json, Texts.Json(100)),
             };
+            loads.Hold();
             using var window = new EditorWindow(editor);
+            // JSON's grammar loads in the background, held: its result is still to come.
+            loads.Held.ShouldBe(1);
+            loads.StopHolding();
 
-            // JSON's grammar loads in the background, and no job has run since: its result is still to come.
             editor.Document = CodeDocument.Create(CodeLanguage.Yaml, Texts.Yaml(100));
-
             await Wait.UntilAsync(() =>
             {
                 window.Render();
                 return window.ColorsOfLine(1).Contains(s_tag);
             });
-            await Task.Delay(200);
+            // JSON's load ends after YAML's colors showed, and its result comes then.
+            await loads.ReleaseAndWaitAsync();
+            await EditorWindow.RunPostedJobsAsync();
+
             window.Render();
             window.ColorsOfLine(1).ShouldContain(s_tag);
         });
@@ -308,18 +316,29 @@ public sealed class HighlightingTests(UiFixture ui)
     public Task A_theme_set_while_the_grammar_loads_keeps_its_own_colors() =>
         _ui.Run(async () =>
         {
-            var editor = new CodeEditor { Document = CodeDocument.Create(CodeLanguage.Json, Texts.Json(100)) };
+            await LoadedAsync(CodeLanguage.Json);
+            var loads = new HeldScheduler();
+            var editor = new CodeEditor
+            {
+                BackgroundScheduler = loads,
+                Document = CodeDocument.Create(CodeLanguage.Json, Texts.Json(100)),
+            };
+            loads.Hold();
             using var window = new EditorWindow(editor);
+            // The grammar loads with Light+ in the background, held: its result is still to come.
+            loads.Held.ShouldBe(1);
+            loads.StopHolding();
 
-            // The grammar loads with Light+ in the background, and no job has run since.
             editor.ColorTheme = CodeEditorColorTheme.DarkPlus;
-
             await Wait.UntilAsync(() =>
             {
                 window.Render();
                 return window.ColorsOfLine(2).Contains(s_darkPropertyName);
             });
-            await Task.Delay(200);
+            // The load with Light+ ends after Dark+'s colors showed, and its result comes then.
+            await loads.ReleaseAndWaitAsync();
+            await EditorWindow.RunPostedJobsAsync();
+
             window.Render();
             window.ColorsOfLine(2).ShouldContain(s_darkPropertyName);
             window.ColorsOfLine(2).ShouldNotContain(s_propertyName);
@@ -480,6 +499,16 @@ public sealed class HighlightingTests(UiFixture ui)
 
     private static BackgroundTextMateHighlighter HighlighterOf(EditorWindow window) =>
         window.TextView.LineTransformers.OfType<BackgroundTextMateHighlighter>().Single();
+
+    /// <summary>
+    /// Waits until <paramref name="language"/> and Light+ are read, so that an editor shown next starts loading the
+    /// grammar with the theme at once.
+    /// </summary>
+    private static async Task LoadedAsync(CodeLanguage language)
+    {
+        await language.Loaded;
+        await CodeEditorColorTheme.LightPlus.Loaded;
+    }
 
     private static async Task<TextMateGrammar> JsonGrammar()
     {
