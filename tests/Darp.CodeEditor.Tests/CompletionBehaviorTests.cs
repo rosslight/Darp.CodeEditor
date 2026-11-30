@@ -540,6 +540,35 @@ public sealed class CompletionBehaviorTests(UiFixture ui)
         });
 
     [Fact]
+    public Task An_items_triggerSuggest_command_asks_again_at_once_while_its_resolve_is_still_under_way() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // The resolve brings a detail only, which the next list does not need.
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "key", "insertText": "\"key\": ", "data": { "detail": "A property." },
+                      "command": { "title": "Suggest", "command": "editor.action.triggerSuggest" } } ] }
+                    """
+                )
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-resolve", "holding resolve");
+
+            await OpenAsync(window, 0);
+            await fake.WaitForAsync("resolve ");
+            window.Press(Key.Enter);
+
+            document.Text.ShouldBe("\"key\": ");
+            (await fake.WaitForAsync("completion ", 2)).ShouldEndWith(" 1 - 7");
+        });
+
+    [Fact]
     public Task An_items_triggerParameterHints_command_opens_signature_help_in_the_call_that_it_put_in() =>
         _ui.Run(async () =>
         {

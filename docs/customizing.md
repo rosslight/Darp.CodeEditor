@@ -129,9 +129,9 @@ These work without setup:
   the rest, as VS Code does. Tab and Shift+Enter take its replace range, by default the whole word. A server that sends
   a single edit range gives both keys that range. A commit character that the item already put in before the caret,
   such as the `(` of `Name()`, goes in once. A pair that the item puts in around the caret, such as those parentheses,
-  steps over and deletes like a pair that typing closed. After the item goes in, with any import that it adds, its
-  command runs when it asks for completion (`editor.action.triggerSuggest`) or signature help
-  (`editor.action.triggerParameterHints`).
+  steps over and deletes like a pair that typing closed. After the item goes in, its command runs when it asks for
+  completion (`editor.action.triggerSuggest`) or signature help (`editor.action.triggerParameterHints`). Signature help
+  waits for an import that the item adds.
 - **Completion snippets:** `$1`, `${1}`, `${1:text}` and `$0` become stops. The first stop is selected, and Tab and
   Shift+Tab move between stops. Other snippet syntax adds no stops: a choice inserts its first option, and a variable
   its default or nothing.

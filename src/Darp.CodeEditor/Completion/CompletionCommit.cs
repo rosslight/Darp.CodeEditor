@@ -67,8 +67,8 @@ internal sealed class CompletionCommit : IDisposable
     /// further, and its additional edits, in one step that the user undoes; the caret goes after the item's text. A
     /// snippet goes in as its text, and its first stop is selected. Additional edits that overlap others are left out,
     /// and stay plain text. Additional edits that a resolve still under way brings come later. Once the item went in,
-    /// and the key that committed it is handled, its command runs; with a resolve still under way, once that resolve's
-    /// edits went in too, as a call's parameter hints need the import that names the method.
+    /// and the key that committed it is handled, its command runs. Asking for signature help waits for a resolve still
+    /// under way, and runs once its edits went in too: a call's parameter hints need the import that names the method.
     /// </summary>
     /// <param name="item">The item, as it was resolved.</param>
     /// <param name="answer">The answer that its list is.</param>
@@ -126,9 +126,11 @@ internal sealed class CompletionCommit : IDisposable
             if (start < stop && stop < start + main.NewText.Length)
                 _pairs.TakeAroundCaret();
         }
+        string? waiting =
+            late is not null && item.Command == CodeEditorCommands.TriggerParameterHints ? item.Command : null;
         if (late is not null)
-            ApplyLateEdits(late, request.Snapshot, item.Command);
-        else if (item.Command is { } command)
+            ApplyLateEdits(late, request.Snapshot, waiting);
+        if (item.Command is { } command && command != waiting)
             PostCommand(command);
     }
 
@@ -153,8 +155,9 @@ internal sealed class CompletionCommit : IDisposable
     /// Applies the additional edits that a committed item's resolve brings, once the key that committed it is handled.
     /// The commit is the text as that key left it, with a commit character that went in after the item, as the "(" after
     /// a method's name. While the text is still the commit's, the edits join the last undo step, the commit's or its
-    /// commit character's, and then the item's <paramref name="command"/> runs. Once the user typed on, they go in a step
-    /// of their own, and the command does not run: what it would do is no longer about what the item put in.
+    /// commit character's, and then the <paramref name="command"/> that waited for them runs, if any. Once the user typed
+    /// on, they go in a step of their own, and the command does not run: what it would do is no longer about what the
+    /// item put in.
     /// </summary>
     private async void ApplyLateEdits(ItemResolve late, TextSnapshot snapshot, string? command)
     {
