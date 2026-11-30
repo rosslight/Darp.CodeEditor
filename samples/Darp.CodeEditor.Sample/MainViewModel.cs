@@ -1,39 +1,129 @@
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Sample.Documents;
-using Sample.Localization;
+using Sample.Samples;
 using Sample.Settings;
+using Sample.Shell;
 
 namespace Sample;
 
-/// <summary>What the main window shows: the open documents or the settings, in the app's language.</summary>
-public sealed partial class MainViewModel : ObservableObject
+/// <summary>What the main window shows: the samples, in three groups, and one of them or the settings.</summary>
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
-    public MainViewModel(Workspace workspace, AppSettings settings)
+    public MainViewModel(LanguageServers servers, AppSettings settings)
     {
-        Workspace = workspace;
+        Servers = servers;
         Settings = settings;
-        // The workspace lives as long as this view model.
-        Workspace.PropertyChanged += OnWorkspaceChanged;
+        SampleGroup editing = new(
+            "Editing",
+            [new FilesSample(servers.Json), new LanguagesSample(), new ReadOnlyViewerSample()]
+        );
+        SampleGroup languageServers = new(
+            "Language servers",
+            [new SchemasSample(servers.Yaml, servers.Json), new PythonSample(servers.Python)]
+        );
+        SampleGroup scripts = new(
+            "C# scripts",
+            [
+                new ScriptSample(
+                    "Typed globals",
+                    "The app's script API, Entries and Report, without a using.",
+                    "TypedGlobals.cs.txt",
+                    SamplePanels.Problems,
+                    servers,
+                    "Report.csx"
+                ),
+                new ScriptSample(
+                    "Talk to the app",
+                    "A script asks the app a question and reports its progress.",
+                    "TalkToTheApp.cs.txt",
+                    SamplePanels.Bridge,
+                    servers,
+                    "Greet.csx"
+                ),
+                new ScriptSample(
+                    "Failures",
+                    "One script throws; one ignores Stop, so only a forced stop ends it.",
+                    "Failures.cs.txt",
+                    SamplePanels.None,
+                    servers,
+                    "Throws.csx",
+                    "IgnoresStop.csx"
+                ),
+            ]
+        );
+        Groups = [editing, languageServers, scripts];
+        PaneItems = [.. Groups.SelectMany<SampleGroup, object>(group => [group, .. group.Samples])];
+        foreach (SampleBase sample in AllSamples)
+            sample.PropertyChanged += OnSampleChanged;
+        Selected = editing.Samples[0];
     }
 
-    public Workspace Workspace { get; }
+    public LanguageServers Servers { get; }
 
     public AppSettings Settings { get; }
 
-    public Strings Strings => Strings.Default;
+    /// <summary>The samples, in groups.</summary>
+    public IReadOnlyList<SampleGroup> Groups { get; }
 
-    /// <summary>Whether the settings page shows instead of the current document.</summary>
+    /// <summary>The pane's rows: each group, then its samples.</summary>
+    public IReadOnlyList<object> PaneItems { get; }
+
+    private IEnumerable<SampleBase> AllSamples => Groups.SelectMany(group => group.Samples);
+
+    /// <summary>The sample the page shows. It stays while the settings show.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShownDocument))]
+    [NotifyPropertyChangedFor(nameof(PageDocument), nameof(ShownDocument), nameof(PaneSample))]
+    public partial SampleBase Selected { get; set; }
+
+    /// <summary>Whether the settings page shows instead of the selected sample.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownDocument), nameof(PaneSample))]
     public partial bool ShowsSettings { get; set; }
 
-    /// <summary>The document the page shows, which the title bar's commands act on; null while the settings show.</summary>
-    public OpenDocument? ShownDocument => ShowsSettings ? null : Workspace.Current;
-
-    private void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
+    /// <summary>
+    /// The sample that the pane marks: the selected one, and none while the settings show. Picking a sample in the
+    /// pane shows it; null changes nothing.
+    /// </summary>
+    public SampleBase? PaneSample
     {
-        if (e.PropertyName == nameof(Workspace.Current))
-            OnPropertyChanged(nameof(ShownDocument));
+        get => ShowsSettings ? null : Selected;
+        set
+        {
+            if (value is null)
+                return;
+            Selected = value;
+            ShowsSettings = false;
+        }
+    }
+
+    /// <summary>The tab of the selected sample that the page's editor shows, also while the settings show.</summary>
+    public SampleDocument PageDocument => Selected.Current;
+
+    /// <summary>
+    /// The document that the title bar's commands act on and the status bar describes; null while the settings show.
+    /// </summary>
+    public SampleDocument? ShownDocument => ShowsSettings ? null : Selected.Current;
+
+    /// <summary>The editor's commands with their keys, for the settings page.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<EditorKey> EditorKeys { get; set; } = [];
+
+    /// <summary>Whether the panel below the editor shows its content, or only its tabs.</summary>
+    [ObservableProperty]
+    public partial bool IsPanelOpen { get; set; } = true;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        foreach (SampleBase sample in AllSamples)
+            sample.Dispose();
+    }
+
+    private void OnSampleChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender != Selected || e.PropertyName != nameof(SampleBase.Current))
+            return;
+        OnPropertyChanged(nameof(PageDocument));
+        OnPropertyChanged(nameof(ShownDocument));
     }
 }

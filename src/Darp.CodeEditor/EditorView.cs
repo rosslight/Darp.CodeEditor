@@ -48,12 +48,14 @@ internal sealed class EditorView : IDisposable
     /// The editor's search bar, made the first time it is needed, as few editors are searched; null without a place for
     /// it in the template.
     /// </param>
+    /// <param name="semanticTokens">The semantic tokens that the last view of the document kept; null for none.</param>
     public EditorView(
         CodeEditor editor,
         TextArea area,
         CodeDocument document,
         Func<SearchBar?> searchBar,
-        Func<SearchBar?> createSearchBar
+        Func<SearchBar?> createSearchBar,
+        KeptSemanticTokens? semanticTokens
     )
     {
         _editor = editor;
@@ -70,7 +72,7 @@ internal sealed class EditorView : IDisposable
         _occurrences = new OccurrenceHighlighter(area, document, _changes);
         _whitespace = new WhitespaceLayer(area);
         _squiggles = new SquiggleLayer(area, document);
-        SemanticHighlighter = new SemanticHighlighter(area.TextView, document, editor.Dispatcher);
+        SemanticHighlighter = new SemanticHighlighter(area.TextView, document, editor.Dispatcher, semanticTokens);
         _hover = new HoverController(editor, area, document, _squiggles, Highlighter);
         _snippets = new SnippetController(area, document);
         // After typing: it sees typed text first, so that a typed "(" has its ")" when completion asks.

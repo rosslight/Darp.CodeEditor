@@ -275,6 +275,36 @@ public sealed class HighlightingTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_document_of_a_language_the_editor_showed_before_is_colored_in_the_first_layout_after_the_switch() =>
+        _ui.Run(async () =>
+        {
+            CodeDocument json = CodeDocument.Create(CodeLanguage.Json, Texts.Json(100));
+            CodeDocument yaml = CodeDocument.Create(CodeLanguage.Yaml, Texts.Yaml(100));
+            var editor = new CodeEditor { GrammarClock = new ManualTime(), Document = json };
+            using var window = new EditorWindow(editor);
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return window.ColorsOfLine(2).Contains(s_propertyName);
+            });
+            editor.Document = yaml;
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return window.ColorsOfLine(1).Contains(s_tag);
+            });
+
+            // Back to JSON, as a tab control switches back to a tab.
+            editor.Document = json;
+            // A clock that stands still: the UI thread's budget does not run out, however slow the machine.
+            HighlighterOf(window).FrameClock = new ManualTime();
+            // A layout without the dispatcher's jobs: nothing loaded in the background can arrive in between.
+            window.Window.UpdateLayout();
+
+            window.ColorsOfLine(2).ShouldContain(s_propertyName);
+        });
+
+    [Fact]
     public Task A_theme_set_while_the_grammar_loads_keeps_its_own_colors() =>
         _ui.Run(async () =>
         {

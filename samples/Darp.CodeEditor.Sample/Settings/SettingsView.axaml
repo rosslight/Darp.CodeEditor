@@ -2,10 +2,9 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
-    xmlns:globalization="using:System.Globalization"
-    xmlns:loc="using:Sample.Localization"
     xmlns:local="using:Sample"
     xmlns:settings="using:Sample.Settings"
+    xmlns:shell="using:Sample.Shell"
     x:Class="Sample.Settings.SettingsView"
     x:DataType="local:MainViewModel"
 >
@@ -17,14 +16,19 @@
         <Style Selector="TextBlock.section.first">
             <Setter Property="Margin" Value="0,0,0,6" />
         </Style>
-        <Style Selector="Button.key-action">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="6" />
-            <Setter Property="Margin" Value="4,0,0,0" />
-        </Style>
         <Style Selector="fa|FASettingsExpander ComboBox">
             <Setter Property="MinWidth" Value="200" />
+        </Style>
+        <Style Selector="Ellipse.state">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Stroke" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="StrokeThickness" Value="1" />
+        </Style>
+        <Style Selector="Ellipse.state.installed">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+            <Setter Property="StrokeThickness" Value="0" />
         </Style>
     </UserControl.Styles>
 
@@ -36,11 +40,11 @@
                 <ColumnDefinition Width="0.001*" />
             </Grid.ColumnDefinitions>
             <StackPanel Spacing="4">
-                <TextBlock Classes="section first" Text="{Binding Strings.Appearance}" />
+                <TextBlock Classes="section first" Text="Appearance" />
                 <fa:FASettingsExpander
                     IconSource="DarkTheme"
-                    Header="{Binding Strings.AppTheme}"
-                    Description="{Binding Strings.AppThemeDescription}"
+                    Header="App theme"
+                    Description="Light, dark, or as the system is set"
                 >
                     <fa:FASettingsExpander.Footer>
                         <ComboBox ItemsSource="{Binding Settings.AppThemes}" SelectedItem="{Binding Settings.AppTheme}">
@@ -52,76 +56,83 @@
                         </ComboBox>
                     </fa:FASettingsExpander.Footer>
                 </fa:FASettingsExpander>
-                <fa:FASettingsExpander
-                    IconSource="Globe"
-                    Header="{Binding Strings.Language}"
-                    Description="{Binding Strings.LanguageDescription}"
-                >
-                    <fa:FASettingsExpander.Footer>
-                        <ComboBox ItemsSource="{Binding Settings.Cultures}" SelectedItem="{Binding Settings.Culture}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="globalization:CultureInfo">
-                                    <TextBlock Text="{Binding NativeName}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                    </fa:FASettingsExpander.Footer>
-                </fa:FASettingsExpander>
 
-                <TextBlock Classes="section" Text="{Binding Strings.KeyboardShortcuts}" />
+                <!-- The servers, and how to install those that the app did not find. -->
+                <TextBlock Classes="section" Text="Language servers" />
                 <fa:FASettingsExpander
-                    IconSource="Keyboard"
-                    Header="{Binding Strings.EditorCommands}"
-                    Description="{Binding Strings.EditorCommandsDescription}"
-                    ItemsSource="{Binding Settings.Hotkeys.Commands}"
+                    IconSource="Library"
+                    Header="The samples' servers"
+                    Description="The app ships no npm server: it finds them on PATH when it starts. Restart it after installing one."
+                    IsExpanded="True"
+                    ItemsSource="{Binding Servers.All}"
                 >
-                    <fa:FASettingsExpander.Footer>
-                        <Button Content="{Binding Strings.ResetAll}" Click="OnResetAllKeys" />
-                    </fa:FASettingsExpander.Footer>
                     <fa:FASettingsExpander.ItemTemplate>
-                        <DataTemplate x:DataType="settings:CommandHotkey">
-                            <Grid ColumnDefinitions="*,Auto,36,36">
-                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                        <DataTemplate x:DataType="shell:AppServer">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock
+                                        Text="{Binding Name}"
+                                        Theme="{StaticResource BodyStrongTextBlockStyle}"
+                                    />
+                                    <TextBlock
+                                        Text="{Binding Executable}"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    />
+                                    <SelectableTextBlock
+                                        Margin="0,4,0,0"
+                                        Text="{Binding InstallCommand}"
+                                        FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace"
+                                        FontSize="12"
+                                        IsVisible="{Binding !IsInstalled}"
+                                    />
+                                </StackPanel>
                                 <Button
                                     Grid.Column="1"
-                                    MinWidth="220"
-                                    Content="{Binding KeyText}"
-                                    Classes.accent="{Binding IsRecording}"
-                                    Click="OnRecordKey"
-                                    LostFocus="OnRecordKeyLostFocus"
+                                    Content="Copy"
+                                    IsVisible="{Binding !IsInstalled}"
+                                    Click="OnCopyInstallCommand"
                                 />
-                                <Button
-                                    Grid.Column="2"
-                                    Classes="key-action"
-                                    IsVisible="{Binding HasKey}"
-                                    ToolTip.Tip="{Binding RemoveKey, Source={x:Static loc:Strings.Default}}"
-                                    Click="OnRemoveKey"
-                                >
-                                    <fa:FASymbolIcon Symbol="Dismiss" />
-                                </Button>
-                                <Button
-                                    Grid.Column="3"
-                                    Classes="key-action"
-                                    IsVisible="{Binding IsChanged}"
-                                    ToolTip.Tip="{Binding ResetKey, Source={x:Static loc:Strings.Default}}"
-                                    Click="OnResetKey"
-                                >
-                                    <fa:FASymbolIcon Symbol="Refresh" />
-                                </Button>
+                                <StackPanel Grid.Column="2" MinWidth="120" Orientation="Horizontal" Spacing="8">
+                                    <Ellipse Classes="state" Classes.installed="{Binding IsInstalled}" />
+                                    <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </fa:FASettingsExpander.ItemTemplate>
                 </fa:FASettingsExpander>
 
-                <TextBlock Classes="section" Text="{Binding Strings.About}" />
+                <TextBlock Classes="section" Text="Keyboard shortcuts" />
+                <!-- The editor's own keys. The Languages sample's code shows how an app changes one. -->
+                <fa:FASettingsExpander
+                    IconSource="Keyboard"
+                    Header="Editor commands"
+                    Description="The keys of the editor's KeyBindings"
+                    ItemsSource="{Binding EditorKeys}"
+                >
+                    <fa:FASettingsExpander.ItemTemplate>
+                        <DataTemplate x:DataType="settings:EditorKey">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="{Binding Command}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding Keys}"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                />
+                            </Grid>
+                        </DataTemplate>
+                    </fa:FASettingsExpander.ItemTemplate>
+                </fa:FASettingsExpander>
+
+                <TextBlock Classes="section" Text="About" />
                 <fa:FASettingsExpander
                     IconSource="Help"
                     Header="Darp.CodeEditor"
-                    Description="{Binding Strings.AboutDescription}"
+                    Description="Shows how an Avalonia app uses Darp.CodeEditor"
                 >
                     <fa:FASettingsExpander.Footer>
                         <HyperlinkButton
-                            Content="{Binding Strings.SourceCode}"
+                            Content="Source code on GitHub"
                             NavigateUri="https://github.com/rosslight/Darp.CodeEditor"
                         />
                     </fa:FASettingsExpander.Footer>

@@ -1,0 +1,49 @@
+// Samples/ScriptSample.cs and the ScriptApi project, in short: scripts typed by the app's API.
+
+// The globals type, in a project that the app references with CSharpScriptReference="true". Scripts
+// use its public members without qualification.
+public sealed class ReportGlobals
+{
+    public CancellationToken Stop { get; }
+    public IReadOnlyList<Entry> Entries { get; } = [new("Rent", 900), new("Food", 42), new("Food", 18)];
+    public void Report(string category, int amount) => Console.WriteLine($"{category, -12} {amount, 8}");
+    // ...
+}
+
+// The script server compiles the scripts, and answers the editor: completion, hover, signature
+// help, diagnostics.
+var scripts = new CSharpScriptServer(
+    new CSharpScriptServerOptions { StandardError = line => Trace.WriteLine(line, "C# scripts") }
+);
+var environment = new CSharpScriptEnvironment<ReportGlobals> { Imports = ["Sample.ScriptApi"] };
+CSharpScriptDocument<ReportGlobals> script = scripts.CreateDocument(environment, ReadText("Report.csx"));
+editor.Document = script;
+
+// Run: compile the text as it is now. A compile error links to where it is, in the text that was
+// compiled.
+CSharpScriptCompilation<ReportGlobals> compilation = await script.CompileAsync(stop.Token);
+if (compilation.Script is not { } compiled)
+{
+    foreach (Diagnostic error in compilation.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        WriteOutput(error.Message, link: (error.Snapshot, error.Range));
+    return;
+}
+
+// The sample's session, a process of its own: the one that runs, or a new one, which the first run
+// starts. What its scripts print comes to Output.
+CSharpScriptSession<IReportSession, ReportSession> session = await SessionAsync().WaitAsync(stop.Token);
+
+Task<CSharpScriptSession<IReportSession, ReportSession>> StartSessionAsync() =>
+    CSharpScriptSession.StartAsync<IReportApp, IReportSession, ReportSession>(
+        _app,
+        new CSharpScriptSessionOptions
+        {
+            Output = line => Dispatcher.UIThread.Invoke(() => WriteOutput(line)),
+        }
+    );
+
+// The session object creates each run's globals, in the session's process.
+ReportGlobals IScriptGlobalsFactory<ReportGlobals>.CreateGlobals(CancellationToken stop) => new(_app, stop);
+
+CSharpScriptRun run = await session.StartScriptAsync(compiled, stop.Token);
+await run.RunToEndAsync(stop.Token);

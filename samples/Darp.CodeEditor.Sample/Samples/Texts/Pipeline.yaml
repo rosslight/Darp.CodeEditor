@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../Schemas/Pipeline.schema.json
 # Steps that run when a report is exported.
 name: export-report
 trigger:
@@ -10,4 +11,4 @@ steps:
     when: success
   - name: upload
     run: upload report.zip --target archive
-    retries: 3
+    retries: 7

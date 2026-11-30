@@ -1,0 +1,435 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ce="using:Darp.CodeEditor"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:local="using:Sample"
+    xmlns:samples="using:Sample.Samples"
+    xmlns:shell="using:Sample.Shell"
+    x:Class="Sample.Shell.SamplePage"
+    x:DataType="local:MainViewModel"
+>
+    <UserControl.Resources>
+        <!-- The editor's font, for what scripts print. -->
+        <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace</FontFamily>
+
+        <!--
+          A tab of the sample: transparent, with a fill under the pointer, as the title bar's buttons. The current tab
+          stands out from the row and joins the editor below it.
+        -->
+        <ControlTheme x:Key="DocumentTab" TargetType="ListBoxItem">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="0,0,0,-1" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CornerRadius" Value="6,6,0,0" />
+            <Setter Property="BorderThickness" Value="1,1,1,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter
+                        Name="PART_ContentPresenter"
+                        Padding="{TemplateBinding Padding}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        BackgroundSizing="InnerBorderEdge"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                        Content="{TemplateBinding Content}"
+                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                    >
+                        <ContentPresenter.Transitions>
+                            <Transitions>
+                                <BrushTransition Property="Background" Duration="0:0:0.083" />
+                            </Transitions>
+                        </ContentPresenter.Transitions>
+                    </ContentPresenter>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="{DynamicResource LayerFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Ellipse.running">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="Height" Value="7" />
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+        </Style>
+
+        <!-- The bar above the editor: a message with the user's choices. -->
+        <Style Selector="Border.bar">
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+
+        <!-- The panel's tabs, and its rows. -->
+        <Style Selector="Button.panelTab">
+            <Setter Property="Theme" Value="{StaticResource TransparentButton}" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.panelTab.current">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.panelTab.current /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.panelCommand">
+            <Setter Property="Theme" Value="{StaticResource TransparentButton}" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.panelCommand fa|FASymbolIcon">
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <!-- Problems: one line each, as in IDEs. -->
+        <Style Selector="ListBox#Problems ListBoxItem">
+            <Setter Property="MinHeight" Value="22" />
+            <Setter Property="Padding" Value="6,0" />
+        </Style>
+        <Style Selector="fa|FAInfoBadge.problems">
+            <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="TextBlock.empty">
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="SelectableTextBlock.info">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="SelectableTextBlock.error">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Border.tag">
+            <Setter Property="Margin" Value="0,1,8,1" />
+            <Setter Property="Padding" Value="5,0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.tag TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Ellipse.severity">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="Fill" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+        </Style>
+        <Style Selector="Ellipse.severity.error">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style Selector="Ellipse.severity.warning">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        </Style>
+        <Style Selector="Ellipse.severity.information">
+            <Setter Property="Fill" Value="{DynamicResource SystemFillColorAttentionBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+        <!-- The sample's tabs: its documents, and last the summary of its code. They don't close: a sample's tabs are fixed. -->
+        <Border
+            DockPanel.Dock="Top"
+            Padding="6,4,6,0"
+            BorderThickness="0,0,0,1"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+        >
+            <ListBox
+                Name="Tabs"
+                Padding="0"
+                Background="Transparent"
+                BorderThickness="0"
+                ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                ItemsSource="{Binding Selected.Tabs}"
+                SelectedItem="{Binding Selected.Current}"
+                ItemContainerTheme="{StaticResource DocumentTab}"
+                SelectionChanged="OnTabsSelectionChanged"
+            >
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="1" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="shell:SampleDocument">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fa:FASymbolIcon
+                                Symbol="Code"
+                                FontSize="14"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                IsVisible="{Binding IsAppCode}"
+                            />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            <!-- Unsaved changes, also to a file that another program deleted. -->
+                            <TextBlock
+                                Text="●"
+                                FontSize="10"
+                                VerticalAlignment="Center"
+                                IsVisible="{Binding HasChangesToSave}"
+                            />
+                            <Ellipse Classes="running" IsVisible="{Binding IsRunning}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <!-- The sample's message, such as that another program changed its file, with the user's choices. -->
+        <Border
+            DockPanel.Dock="Top"
+            Classes="bar"
+            Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+            IsVisible="{Binding Selected.Bar, Converter={x:Static ObjectConverters.IsNotNull}}"
+        >
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding Selected.Bar?.Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <ItemsControl Grid.Column="1" Margin="12,0,0,0" ItemsSource="{Binding Selected.Bar?.Actions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="shell:SampleCommand">
+                            <Button Content="{Binding Text}" Click="OnBarAction" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </Border>
+
+        <!-- The panel, with the tabs that fit the sample: Output, Problems, Bridge. -->
+        <DockPanel DockPanel.Dock="Bottom" IsVisible="{Binding Selected.HasPanel}">
+            <Border
+                DockPanel.Dock="Top"
+                Padding="6,3"
+                BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            >
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button
+                            Classes="panelTab"
+                            Classes.current="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Output}}"
+                            Tag="{x:Static shell:SamplePanels.Output}"
+                            Content="Output"
+                            IsVisible="{Binding Selected.HasOutput}"
+                            Click="OnPanelTab"
+                        />
+                        <Button
+                            Classes="panelTab"
+                            Classes.current="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Problems}}"
+                            Tag="{x:Static shell:SamplePanels.Problems}"
+                            IsVisible="{Binding Selected.HasProblems}"
+                            Click="OnPanelTab"
+                        >
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="Problems" VerticalAlignment="Center" />
+                                <fa:FAInfoBadge
+                                    Classes="problems"
+                                    Value="{Binding PageDocument.Document.Diagnostics.Count}"
+                                    IsVisible="{Binding PageDocument.Document.Diagnostics.Count, Converter={x:Static shell:SamplePage.IsPositive}}"
+                                />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Classes="panelTab"
+                            Classes.current="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Bridge}}"
+                            Tag="{x:Static shell:SamplePanels.Bridge}"
+                            Content="Bridge"
+                            IsVisible="{Binding Selected.HasBridge}"
+                            Click="OnPanelTab"
+                        />
+                    </StackPanel>
+                    <!-- Problems are the document's; Output and Bridge are the app's, which it may clear. -->
+                    <Button
+                        Grid.Column="1"
+                        Classes="panelCommand"
+                        ToolTip.Tip="Clear"
+                        IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static shell:SamplePanels.Problems}}"
+                        Click="OnClear"
+                    >
+                        <fa:FASymbolIcon Symbol="Clear" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="panelCommand" Click="OnTogglePanel">
+                        <ToolTip.Tip>
+                            <Panel>
+                                <TextBlock Text="Hide the panel" IsVisible="{Binding IsPanelOpen}" />
+                                <TextBlock Text="Show the panel" IsVisible="{Binding !IsPanelOpen}" />
+                            </Panel>
+                        </ToolTip.Tip>
+                        <Panel>
+                            <fa:FASymbolIcon Symbol="ChevronDown" IsVisible="{Binding IsPanelOpen}" />
+                            <fa:FASymbolIcon Symbol="ChevronUp" IsVisible="{Binding !IsPanelOpen}" />
+                        </Panel>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <Panel Height="180" IsVisible="{Binding IsPanelOpen}">
+                <!-- What scripts print, and how their runs end, with links to where they failed. -->
+                <Panel IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Output}}">
+                    <TextBlock
+                        Classes="empty"
+                        Text="Runs print here."
+                        IsVisible="{Binding !((samples:ScriptSample)Selected)?.Output.Count}"
+                    />
+                    <ScrollViewer Name="OutputScroll" Padding="10,2,10,8">
+                        <ItemsControl
+                            ItemsSource="{Binding ((samples:ScriptSample)Selected)?.Output}"
+                            FontFamily="{StaticResource CodeFont}"
+                            FontSize="12"
+                        >
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="shell:OutputLine">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border
+                                            Classes="tag"
+                                            IsVisible="{Binding Script, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        >
+                                            <TextBlock Text="{Binding Script}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1">
+                                            <SelectableTextBlock
+                                                Text="{Binding Text}"
+                                                TextWrapping="Wrap"
+                                                Classes.info="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:OutputKind.Info}}"
+                                                Classes.error="{Binding Kind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:OutputKind.Error}}"
+                                            />
+                                            <HyperlinkButton
+                                                Padding="0"
+                                                Content="{Binding Link?.Text}"
+                                                IsVisible="{Binding Link, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                                Click="OnLink"
+                                            />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Panel>
+
+                <!-- The shown document's diagnostics, which follow the text; a click selects one in the editor. -->
+                <Panel IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Problems}}">
+                    <TextBlock
+                        Classes="empty"
+                        Text="No problems in this document."
+                        IsVisible="{Binding !PageDocument.Document.Diagnostics.Count}"
+                    />
+                    <ListBox
+                        Name="Problems"
+                        Background="Transparent"
+                        Padding="4,0"
+                        FontSize="12"
+                        ItemsSource="{Binding PageDocument.Document.Diagnostics}"
+                        Tapped="OnProblem"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="ce:Diagnostic">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                    <Ellipse
+                                        Classes="severity"
+                                        Classes.error="{Binding Severity, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static ce:DiagnosticSeverity.Error}}"
+                                        Classes.warning="{Binding Severity, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static ce:DiagnosticSeverity.Warning}}"
+                                        Classes.information="{Binding Severity, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static ce:DiagnosticSeverity.Information}}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Text="{Binding Message}"
+                                        TextTrimming="CharacterEllipsis"
+                                        MaxLines="1"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    >
+                                        <Run Text="{Binding Source}" />
+                                        <Run>
+                                            <Run.Text>
+                                                <MultiBinding StringFormat="Ln {0}, Col {1}">
+                                                    <Binding Path="Start.Line" />
+                                                    <Binding Path="Start.Column" />
+                                                </MultiBinding>
+                                            </Run.Text>
+                                        </Run>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Panel>
+
+                <!-- Every call from the sample's scripts to the app, with the app's answer. -->
+                <Panel IsVisible="{Binding Selected.PanelTab, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static shell:SamplePanels.Bridge}}">
+                    <TextBlock
+                        Classes="empty"
+                        Text="Every call from a script to the app shows here."
+                        IsVisible="{Binding !((samples:ScriptSample)Selected)?.Bridge.Count}"
+                    />
+                    <ScrollViewer Name="BridgeScroll" Padding="10,2,10,8">
+                        <ItemsControl ItemsSource="{Binding ((samples:ScriptSample)Selected)?.Bridge}" FontSize="12">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="shell:BridgeCall">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,1">
+                                        <TextBlock
+                                            Text="{Binding Time}"
+                                            FontFamily="{StaticResource CodeFont}"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        />
+                                        <Border Classes="tag">
+                                            <TextBlock Text="script → app" />
+                                        </Border>
+                                        <TextBlock
+                                            Width="100"
+                                            Text="{Binding Form}"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        />
+                                        <TextBlock Text="{Binding Text}" FontFamily="{StaticResource CodeFont}" />
+                                        <TextBlock
+                                            Text="{Binding Answer, StringFormat='⇒ {0}'}"
+                                            FontFamily="{StaticResource CodeFont}"
+                                            Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                            IsVisible="{Binding Answer, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                        />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Panel>
+            </Panel>
+        </DockPanel>
+
+        <ce:CodeEditor
+            Name="Editor"
+            IsReadOnly="{Binding PageDocument.IsReadOnly}"
+            WordWrap="{Binding Settings.WordWrap}"
+            ShowLineNumbers="{Binding Settings.ShowLineNumbers}"
+            FontSize="{Binding Settings.FontSize}"
+            Padding="8,6,0,0"
+        />
+    </DockPanel>
+</UserControl>

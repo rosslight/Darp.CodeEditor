@@ -1,0 +1,10 @@
+{
+  "pipeline": "export-report",
+  "startedAt": "2026-11-26T06:00:04Z",
+  "durationMs": 4120,
+  "steps": [
+    { "name": "collect", "status": "ok" },
+    { "name": "compress", "status": "ok" },
+    { "name": "upload", "status": "retried", "attempts": 2 }
+  ]
+}

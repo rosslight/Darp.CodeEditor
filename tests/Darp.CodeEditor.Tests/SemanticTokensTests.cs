@@ -115,6 +115,40 @@ public sealed class SemanticTokensTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_document_shown_again_has_its_tokens_colors_before_the_server_answers_unless_its_text_changed() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument first = server.CreateDocument(CodeLanguage.PlainText, "class one");
+            using CodeDocument second = server.CreateDocument(CodeLanguage.PlainText, "class two");
+            var editor = new CodeEditor { Document = first };
+            using var window = new EditorWindow(editor);
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return window.ColorAt(0) == s_class;
+            });
+            using CodeDocument hold = server.CreateDocument(FakeServer.Commands, "hold-semantic-tokens");
+            await fake.WaitForAsync("holding semantic tokens");
+
+            // Back to the first document, as a tab control switches back to a tab, while the server answers nothing.
+            editor.Document = second;
+            window.Render();
+            editor.Document = first;
+            window.Render();
+            window.ColorAt(0).ShouldBe(s_class);
+
+            // Changed while another document shows: the tokens are about another text.
+            editor.Document = second;
+            window.Render();
+            first.Text = "one class";
+            editor.Document = first;
+            window.Render();
+            window.ColorAt(4).ShouldBe(s_text);
+        });
+
+    [Fact]
     public Task Scrolling_to_lines_without_tokens_asks_for_them() =>
         _ui.Run(async () =>
         {

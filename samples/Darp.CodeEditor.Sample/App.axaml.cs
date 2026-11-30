@@ -1,8 +1,8 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Sample.Documents;
 using Sample.Settings;
+using Sample.Shell;
 
 namespace Sample;
 
@@ -14,11 +14,15 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            // The app owns the open documents for as long as it runs, and disposes them when it exits.
-            var workspace = new Workspace();
-            workspace.OpenExamples();
-            desktop.MainWindow = new MainWindow { DataContext = new MainViewModel(workspace, new AppSettings()) };
-            desktop.Exit += (_, _) => workspace.Dispose();
+            var servers = new LanguageServers();
+            var viewModel = new MainViewModel(servers, new AppSettings());
+            desktop.MainWindow = new MainWindow { DataContext = viewModel };
+            // The samples' documents first, then the servers that serve them.
+            desktop.Exit += (_, _) =>
+            {
+                viewModel.Dispose();
+                servers.Dispose();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

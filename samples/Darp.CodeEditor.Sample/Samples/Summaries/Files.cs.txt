@@ -1,0 +1,61 @@
+// Samples/FilesSample.cs, in short: a JSON file of the app's own, which the app saves and watches.
+
+string path = Path.Combine(localAppData, "Darp.CodeEditor.Sample", "settings.json");
+if (!File.Exists(path))
+    File.WriteAllText(path, ReadText("settings.json"));
+string diskText = File.ReadAllText(path);
+
+// A document of the JSON server, a LanguageServer (Shell/LanguageServers.cs), with the file's path.
+CodeDocument document = json.CreateDocument(CodeLanguage.Json, diskText, path);
+editor.Document = document;
+
+// The title bar says "unsaved changes" while the document is away from its unmodified point in the
+// undo history.
+bool unsaved = document.IsModified;
+
+// Save: write the text of one snapshot, then make that snapshot the unmodified point. If the user
+// typed during the write, MarkUnmodified returns false and changes nothing: the document stays
+// modified.
+async Task SaveAsync()
+{
+    TextSnapshot snapshot = document.CurrentSnapshot;
+    diskText = snapshot.GetText();
+    await File.WriteAllTextAsync(path, diskText);
+    document.MarkUnmodified(snapshot);
+}
+
+// The editor watches no files: the app does, and reads the file once it has been quiet for 150 ms.
+var watcher = new FileSystemWatcher(folder, "settings.json");
+watcher.Changed += (_, _) => Dispatcher.UIThread.Post(Settle);
+watcher.Deleted += (_, _) => Dispatcher.UIThread.Post(Settle);
+// ... Created and Renamed likewise
+watcher.EnableRaisingEvents = true;
+
+void ReadDisk()
+{
+    if (!File.Exists(path))
+    {
+        ShowBar("settings.json was deleted on disk. Save to create it again.");
+        return;
+    }
+    string text = File.ReadAllText(path);
+    if (text == diskText)
+    {
+        HideDeletedBar();                       // the app's own save, or back as it was
+        return;
+    }
+    diskText = text;
+    if (text == document.Text)
+        document.MarkUnmodified(document.CurrentSnapshot);
+    else if (document.IsModified)
+        ShowBar("settings.json changed on disk, and you have unsaved changes.", "Reload", "Keep mine");
+    else
+        Reload(text);
+}
+
+// Reload: the file's text in one step that Ctrl+Z undoes, as the new unmodified point.
+void Reload(string text)
+{
+    document.Text = text;
+    document.MarkUnmodified(document.CurrentSnapshot);
+}
