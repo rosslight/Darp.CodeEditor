@@ -745,6 +745,189 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_parenthesis_that_commits_a_call_goes_in_once_and_the_calls_command_opens_signature_help() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, CallItems());
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Type("(");
+
+            // Neither typed again nor closed again.
+            document.Text.ShouldBe("call()");
+            window.Editor.Selection.ShouldBe(new TextSelection(5));
+            // Asked for by the item's command, as by its key: no "(" was typed.
+            (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith(" 1 - False - 5");
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return PopupFrames.Find(window, "SignatureHelp") is not null;
+            });
+            document.Undo();
+            document.Text.ShouldBe("ca");
+
+            // A call without parameters, with the caret after its parentheses.
+            document.Text = "re";
+            await OpenAsync(window, 2);
+            window.Type("(");
+            document.Text.ShouldBe("reset()");
+            window.Editor.Selection.ShouldBe(new TextSelection(7));
+        });
+
+    [Fact]
+    public Task A_call_that_names_its_type_arguments_takes_them_first_and_then_its_arguments() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [
+                      { "label": "make<>", "filterText": "make", "insertText": "make<$1>($0)",
+                        "insertTextFormat": 2, "commitCharacters": ["<"],
+                        "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" } },
+                      { "label": "none<>", "filterText": "none", "insertText": "none<$1>()$0",
+                        "insertTextFormat": 2, "commitCharacters": ["<"] } ] }
+                    """
+                )
+            );
+            // As C#'s, whose "<" and ">" only surround.
+            var angles = new CodeLanguage(
+                "angles",
+                configuration: new Uri("avares://Darp.CodeEditor.Tests/Languages/angles.language-configuration.json")
+            );
+            await angles.Loaded;
+            using CodeDocument document = server.CreateDocument(angles, "ma");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Type("<");
+            document.Text.ShouldBe("make<>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(5));
+
+            window.Type("T");
+            window.Press(Key.Tab);
+            window.Editor.Selection.ShouldBe(new TextSelection(8));
+            // The parentheses step over as those of a call without type arguments.
+            window.Type("1)");
+            document.Text.ShouldBe("make<T>(1)");
+            window.Editor.Selection.ShouldBe(new TextSelection(10));
+
+            // Typed, ">" steps over the closing one, on to the arguments, as Tab does.
+            document.Text = "ma";
+            await OpenAsync(window, 2);
+            window.Type("<T>");
+            document.Text.ShouldBe("make<T>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(8));
+            window.Type("1)");
+            document.Text.ShouldBe("make<T>(1)");
+
+            // Without arguments, on past the parentheses.
+            document.Text = "no";
+            await OpenAsync(window, 2);
+            window.Type("<T>");
+            document.Text.ShouldBe("none<T>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(9));
+        });
+
+    [Fact]
+    public Task A_calls_parentheses_step_over_and_delete_as_a_pair_that_the_editor_closed() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, CallItems());
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Press(Key.Enter);
+            window.Type("1)");
+            document.Text.ShouldBe("call(1)");
+            window.Editor.Selection.ShouldBe(new TextSelection(7));
+
+            document.Text = "ca";
+            await OpenAsync(window, 2);
+            window.Press(Key.Enter);
+            window.Press(Key.Back);
+            document.Text.ShouldBe("call");
+        });
+
+    [Fact]
+    public Task A_commit_character_that_goes_in_after_the_item_is_part_of_the_commit_that_its_resolve_finishes() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // A method from a namespace that the document does not import, without parentheses of its own.
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "call", "commitCharacters": ["("],
+                      "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" },
+                      "data": { "additionalTextEdits": [
+                        { "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                          "newText": "using System;\n" } ] } } ] }
+                    """
+                )
+            );
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            // Signature help that the item's command asks for, rather than the typed "(" or an edit.
+            // The using goes in with the document's line break.
+            string imported = "using System;" + document.LineBreak;
+            IReadOnlyList<string> Invoked() =>
+                [.. fake.LinesStartingWith("signatureHelp ").Where(line => line.Split(' ')[2] == "1")];
+
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve"))
+            {
+                await OpenAsync(window, 2);
+                await fake.WaitForAsync("resolve ");
+                window.Type("(");
+                document.Text.ShouldBe("call()");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
+            {
+                await Wait.UntilAsync(() => Invoked().Count == 1);
+                Invoked()[0].ShouldEndWith($" {imported.Length + 5}");
+                document.Text.ShouldBe(imported + "call()");
+                // The using joins the commit's last step, its commit character's.
+                document.Undo();
+                document.Text.ShouldBe("call");
+            }
+
+            // Typed on after the commit character: the using takes a step of its own, and the command does not run.
+            document.Text = "ca";
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve", 2))
+            {
+                await OpenAsync(window, 2);
+                await fake.WaitForAsync("resolve ", 2);
+                window.Type("(1");
+                document.Text.ShouldBe("call(1)");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve", 2))
+            {
+                await Wait.UntilAsync(() => document.Text == imported + "call(1)");
+                await BarrierAsync(server, fake);
+                Invoked().Count.ShouldBe(1);
+                document.Undo();
+                document.Text.ShouldBe("call(1)");
+            }
+        });
+
+    [Fact]
     public Task Edits_replace_their_range_also_with_what_was_typed_since_and_an_insert_replace_edit_inserts_or_replaces() =>
         _ui.Run(async () =>
         {
@@ -2243,6 +2426,31 @@ public sealed class CompletionTests(UiFixture ui)
                 "newText": "using System;\n" } ] } } ] }
             """
         );
+
+    /// <summary>
+    /// Calls, as a server completes methods: "call" with the caret between its parentheses and the command that opens
+    /// signature help, and "reset" without parameters, with the caret after them. "(" commits them.
+    /// </summary>
+    internal static JsonNode CallItems() =>
+        Parse(
+            """
+            { "items": [
+              { "label": "call", "insertText": "call($0)", "insertTextFormat": 2, "commitCharacters": ["("],
+                "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" } },
+              { "label": "reset", "insertText": "reset()", "commitCharacters": ["("] } ] }
+            """
+        );
+
+    /// <summary>A language whose parentheses close as they are typed, once its rules are read.</summary>
+    private static async Task<CodeLanguage> PairsAsync()
+    {
+        var pairs = new CodeLanguage(
+            "pairs",
+            configuration: new Uri("avares://Darp.CodeEditor.Tests/Languages/pairs.language-configuration.json")
+        );
+        await pairs.Loaded;
+        return pairs;
+    }
 
     /// <summary>The details beside the list; null while none show.</summary>
     private static PopupFrame? Details(EditorWindow window) => PopupFrames.Find(window, "CompletionDetails");

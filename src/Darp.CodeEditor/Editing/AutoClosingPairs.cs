@@ -11,7 +11,8 @@ namespace Darp.CodeEditor.Editing;
 /// <see cref="CodeEditor.AutoClosing"/> is on; typing steps over, and Backspace deletes, only what the editor closed,
 /// while the caret stays inside, as VS Code's default <c>editor.autoClosingOvertype</c> and <c>autoClosingDelete</c>; an
 /// opening character typed over a selection surrounds it. A pair kept out of strings or comments closes only where the
-/// tokens, found within a short time on the UI thread, say neither.
+/// tokens, found within a short time on the UI thread, say neither. A pair around a snippet's empty stop, as a call's
+/// parentheses that completion put in, steps over and deletes as one that the editor closed.
 /// </summary>
 internal sealed class AutoClosingPairs : IDisposable
 {
@@ -70,7 +71,8 @@ internal sealed class AutoClosingPairs : IDisposable
 
     /// <summary>
     /// Typing <paramref name="typed"/> right before the same closing character that the editor typed steps over it:
-    /// only a single character, and not a quote that a backslash escapes.
+    /// only a single character, not a quote that a backslash escapes, and not while the text inside the pair leaves one
+    /// of its openings unclosed, as <c>List&lt;int</c> does, whose own closing character this one is.
     /// </summary>
     public bool TypeOver(char typed)
     {
@@ -82,11 +84,13 @@ internal sealed class AutoClosingPairs : IDisposable
         bool IsClosedBefore(int offset) =>
             offset < Buffer.TextLength
             && Buffer.GetCharAt(offset) == typed
-            && Configuration.AutoClosingPairs.Any(pair =>
-                pair is { Open.Length: 1, Close: [char close] } && close == typed
-            )
+            && Pairs().Any(pair => pair.Close == typed)
             && !(IsQuote(typed) && IsEscaped(offset))
-            && _autoClosed.Exists(pair => pair.Close.Offset == offset && pair.CloseText.Length == 1);
+            && _autoClosed.Exists(pair =>
+                pair.Close.Offset == offset
+                && pair.CloseText.Length == 1
+                && (pair.OpenText is not [char open] || ClosesAll(pair.Open.Offset + 1, offset, open, typed))
+            );
     }
 
     /// <summary>
@@ -122,17 +126,112 @@ internal sealed class AutoClosingPairs : IDisposable
             || !_changes.Apply([.. offsets.Select(offset => new TextEdit(offset, 0, pair.Close))], moved: 0)
         )
             return;
+        // Each line above got its closing text too.
         for (int i = 0; i < offsets.Length; i++)
+            Track(offsets[i] + i * pair.Close.Length, pair.Open, pair.Close);
+    }
+
+    /// <summary>
+    /// Takes the empty pair around the caret, at a snippet's stop, such as a call's parentheses that completion put in,
+    /// for one that the editor closed, while <see cref="CodeEditor.AutoClosing"/> is on (<see cref="IsPair"/>).
+    /// </summary>
+    public void TakeAroundCaret()
+    {
+        int caret = _area.Caret.Offset;
+        if (!_closes() || !_area.Selection.IsEmpty || caret == 0 || caret >= Buffer.TextLength)
+            return;
+        (char open, char close) = (Buffer.GetCharAt(caret - 1), Buffer.GetCharAt(caret));
+        if (IsPair(open, close))
+            Track(caret, open.ToString(), close.ToString());
+    }
+
+    /// <summary>
+    /// Whether <paramref name="open"/> and <paramref name="close"/> are a pair of single characters among the
+    /// language's auto-closing, bracket and surrounding pairs, as C#'s <c>&lt;</c> and <c>&gt;</c>, which only
+    /// surround. Of those, the editor tracks the ones that it closed, and the ones around a snippet's stop.
+    /// </summary>
+    public bool IsPair(char open, char close) => Pairs().Any(pair => pair == (open, close));
+
+    /// <summary>
+    /// Whether <paramref name="typed"/>, going in at <paramref name="offset"/>, closes the pair whose opening character
+    /// is right before <paramref name="start"/> (<see cref="IsPair"/>): not after a backslash that escapes it, and not
+    /// while the text from <paramref name="start"/> on leaves one of the pair's openings unclosed. Quotes open and
+    /// close alike, so only the backslash tells for them.
+    /// </summary>
+    public bool Closes(int start, int offset, char typed)
+    {
+        if (start == 0 || IsEscaped(offset))
+            return false;
+        char open = Buffer.GetCharAt(start - 1);
+        return IsPair(open, typed) && ClosesAll(start, offset, open, typed);
+    }
+
+    /// <summary>
+    /// Whether the text from <paramref name="start"/> to <paramref name="end"/> closes each <paramref name="open"/> in
+    /// it with a <paramref name="close"/>; always for a pair of one character, such as a quote. Those in strings and
+    /// comments don't count, as the tokens of their lines say, as they are now; without a grammar, there are none.
+    /// While a line's tokens are unknown, it does, as the closing character stepped over before it counted.
+    /// </summary>
+    private bool ClosesAll(int start, int end, char open, char close)
+    {
+        if (open == close)
+            return true;
+        bool hasGrammar = _document.Language.Loaded.Result.Grammar is not null;
+        DocumentLine? line = null;
+        int[]? tokens = null;
+        int unclosed = 0;
+        for (int i = start; i < end; i++)
         {
-            // Each line above got its closing text too.
-            int offset = offsets[i] + i * pair.Close.Length;
-            TextAnchor open = Buffer.CreateAnchor(offset - pair.Open.Length);
-            TextAnchor close = Buffer.CreateAnchor(offset);
-            // Text typed right before either one goes before it.
-            open.MovementType = AnchorMovementType.AfterInsertion;
-            close.MovementType = AnchorMovementType.AfterInsertion;
-            _autoClosed.Add(new AutoClosed(open, close, pair.Close));
+            char c = Buffer.GetCharAt(i);
+            if (c != open && c != close)
+                continue;
+            if (hasGrammar)
+            {
+                if (line is null || i > line.EndOffset)
+                {
+                    line = Buffer.GetLineByOffset(i);
+                    tokens = _highlighter.ExactTokensOf(line.LineNumber, tokenizeNow: true);
+                }
+                if (tokens is null)
+                    return true;
+                if (TokenTypes.At(tokens, i - line.Offset) != TokenType.Other)
+                    continue;
+            }
+            if (c == open)
+                unclosed++;
+            else if (unclosed > 0)
+                unclosed--;
         }
+        return unclosed == 0;
+    }
+
+    /// <summary>
+    /// The pairs of single characters among the language's auto-closing, bracket and surrounding pairs.
+    /// </summary>
+    private IEnumerable<(char Open, char Close)> Pairs()
+    {
+        LanguageConfiguration configuration = Configuration;
+        foreach (AutoClosingPair pair in configuration.AutoClosingPairs)
+        {
+            if (pair is { Open: [char open], Close: [char close] })
+                yield return (open, close);
+        }
+        foreach (CharacterPair pair in configuration.Brackets.Concat(configuration.SurroundingPairs))
+        {
+            if (pair is { Open: [char open], Close: [char close] })
+                yield return (open, close);
+        }
+    }
+
+    /// <summary>Keeps the closing text that starts at <paramref name="offset"/> as one that the editor typed.</summary>
+    private void Track(int offset, string openText, string closeText)
+    {
+        TextAnchor open = Buffer.CreateAnchor(offset - openText.Length);
+        TextAnchor close = Buffer.CreateAnchor(offset);
+        // Text typed right before either one goes before it.
+        open.MovementType = AnchorMovementType.AfterInsertion;
+        close.MovementType = AnchorMovementType.AfterInsertion;
+        _autoClosed.Add(new AutoClosed(open, close, openText, closeText));
     }
 
     /// <summary>
@@ -156,9 +255,7 @@ internal sealed class AutoClosingPairs : IDisposable
                 return false;
             char open = Buffer.GetCharAt(offset - 1);
             char close = Buffer.GetCharAt(offset);
-            return Configuration.AutoClosingPairs.Any(pair =>
-                    pair is { Open: [char o], Close: [char c] } && o == open && c == close
-                ) && _autoClosed.Exists(pair => pair.Close.Offset == offset);
+            return IsPair(open, close) && _autoClosed.Exists(pair => pair.Close.Offset == offset);
         }
     }
 
@@ -307,7 +404,7 @@ internal sealed class AutoClosingPairs : IDisposable
     private static bool IsQuote(char c) => c is '\'' or '"' or '`';
 
     /// <summary>A closing text that the editor typed, and where its pair starts.</summary>
-    private sealed record AutoClosed(TextAnchor Open, TextAnchor Close, string CloseText)
+    private sealed record AutoClosed(TextAnchor Open, TextAnchor Close, string OpenText, string CloseText)
     {
         /// <summary>
         /// Whether the closing text is still there, and <paramref name="caret"/> inside the pair: from before its

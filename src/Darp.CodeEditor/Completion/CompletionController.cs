@@ -32,8 +32,9 @@ namespace Darp.CodeEditor.Completion;
 /// Up, Down, Page Up and Page Down select among the rows that show, while there is more than one item; with one, they
 /// go on to the text, as in VS Code. The accept commands, a click or one of the selected item's commit characters commit
 /// it (<see cref="CompletionCommit"/>): accepting inserts or replaces, a click and a commit character insert, and a
-/// commit character then goes in. Then the item's command runs, if it is one of the editor's. A frozen list commits by
-/// accepting and by a click, but not by commit characters. A read-only editor neither completes nor commits.
+/// commit character then goes in, unless the item put it in already. Then the item's command runs, if it asks for
+/// completion or signature help. A frozen list commits by accepting and by a click, but not by commit characters. A
+/// read-only editor neither completes nor commits.
 /// </para>
 /// <para>
 /// <see cref="Close"/> ends completion, for every reason it ends: Escape, the caret leaving the line or moving back past
@@ -185,8 +186,9 @@ internal sealed class CompletionController : IEditorFeature
     /// <summary>
     /// Text the user types, before it goes in: one of the selected item's commit characters commits it, and then goes in
     /// after it, if the item is known to match the current text. A frozen list commits nothing so, as in VS Code. A
-    /// commit character that the item's text already ends with, as the colon of a named argument's <c>amount:</c>, goes
-    /// in once.
+    /// commit character that the item put in right before where the caret lands goes in once, as the colon of a named
+    /// argument's <c>amount:|</c> and the parenthesis of a call's <c>Name(|)</c>; so does one that the item closed
+    /// there, as in <c>Name()|</c>.
     /// </summary>
     public void OnTextInput(TextInputEventArgs e)
     {
@@ -201,8 +203,24 @@ internal sealed class CompletionController : IEditorFeature
         {
             TextSnapshot before = _document.CurrentSnapshot;
             Commit(_filter.Selected);
-            e.Handled = _document.CurrentSnapshot != before && item.Edit.NewText.EndsWith(typed);
+            e.Handled = _document.CurrentSnapshot != before && IsBeforeCaret(typed);
         }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="typed"/> is right before the caret, or right before a character there that closes it as
+    /// one of the language's brackets.
+    /// </summary>
+    private bool IsBeforeCaret(char typed)
+    {
+        int caret = _textArea.Caret.Offset;
+        if (caret > 0 && _buffer.GetCharAt(caret - 1) == typed)
+            return true;
+        return caret > 1
+            && _buffer.GetCharAt(caret - 2) == typed
+            && LanguageConfiguration
+                .Of(_document.Language)
+                .Brackets.Contains(new CharacterPair(typed.ToString(), _buffer.GetCharAt(caret - 1).ToString()));
     }
 
     /// <summary>Does the normal action of a key whose accept waited for the filter and found nothing to commit.</summary>
@@ -367,12 +385,15 @@ internal sealed class CompletionController : IEditorFeature
 
     /// <summary>
     /// A committed item's command, after the commit: asking for completion asks as typing would, such as for the value
-    /// after a property's name. No other command runs.
+    /// after a property's name, and asking for signature help asks as its key does, such as in the call whose
+    /// parentheses the item put in. No other command runs: these two follow from what an item puts in.
     /// </summary>
     private void RunFollowUp(string command)
     {
         if (command == CodeEditorCommands.TriggerSuggest)
             Ask(new CompletionTrigger(CompletionTriggerKind.Invoked));
+        else if (command == CodeEditorCommands.TriggerParameterHints)
+            _commands?.TryRunFromApp(command);
     }
 
     /// <summary>

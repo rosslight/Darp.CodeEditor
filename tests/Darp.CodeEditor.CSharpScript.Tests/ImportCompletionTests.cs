@@ -49,6 +49,33 @@ public sealed class ImportCompletionTests(ScriptServerFixture fixture)
     }
 
     [Fact]
+    public async Task An_extension_method_completes_as_a_call_as_one_that_the_script_imports()
+    {
+        using var script = await _fixture.OpenAsync("var data = await new HttpClient().GetFromJson|");
+        CompletionItem item = (await script.CompleteAsync()).Items.Single(i => i.Label == "GetFromJsonAsync");
+        item.Edit.NewText.ShouldBe("GetFromJsonAsync($0)");
+        item.Command.ShouldBe("editor.action.triggerParameterHints");
+        item.CommitCharacters.ShouldBe("(");
+
+        // Its arguments don't give its type argument.
+        using var attribute = await _fixture.OpenAsync("var obsolete = typeof(string).GetCustomAttribute|");
+        CompletionList attributes = await attribute.CompleteAsync();
+        CompletionItem generic = attributes.Items.Single(i => i.Label == "GetCustomAttribute<>");
+        generic.Edit.NewText.ShouldBe("GetCustomAttribute<$1>($0)");
+        generic.CommitCharacters.ShouldBe("<");
+        CompletionItem resolved = (
+            await attributes.ResolveAsync(generic, TestContext.Current.CancellationToken)
+        ).ShouldNotBeNull();
+        resolved.AdditionalEdits.ShouldNotBeNull().ShouldContain(edit => edit.NewText.Contains("System.Reflection"));
+
+        // Its receiver is its only parameter.
+        using var marked = await _fixture.OpenAsync("var number = 1;\nvar same = number.Repeat|");
+        CompletionItem repeated = (await marked.CompleteAsync()).Items.Single(i => i.Label == "Repeated");
+        repeated.Edit.NewText.ShouldBe("Repeated()");
+        repeated.Command.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task An_item_of_a_list_that_a_newer_list_replaces_still_resolves_its_using()
     {
         using var script = await _fixture.OpenAsync("var builder = new Str|");

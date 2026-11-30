@@ -61,7 +61,8 @@ internal sealed class CompletionCommit : IDisposable
     /// further, and its additional edits, in one step that the user undoes; the caret goes after the item's text. A
     /// snippet goes in as its text, and its first stop is selected. Additional edits that overlap others are left out,
     /// and stay plain text. Additional edits that a resolve still under way brings come later. Once the item went in,
-    /// and the key that committed it is handled, its command runs.
+    /// and the key that committed it is handled, its command runs. Asking for signature help waits for a resolve still
+    /// under way, and runs once its edits went in too: a call's parameter hints need the import that names the method.
     /// </summary>
     /// <param name="item">The item, as it was resolved.</param>
     /// <param name="answer">The answer that its list is.</param>
@@ -113,17 +114,23 @@ internal sealed class CompletionCommit : IDisposable
         _textArea.Caret.BringCaretToView();
         if (snippet is not null)
             _snippets.Start(snippet, start, mark);
+        string? waiting =
+            late is not null && item.Command == CodeEditorCommands.TriggerParameterHints ? item.Command : null;
         if (late is not null)
-            ApplyLateEdits(late, step, request.Snapshot);
-        if (item.Command is { } command)
-        {
-            _textArea.Dispatcher.Post(() =>
-            {
-                if (!_disposed)
-                    _runCommand(command);
-            });
-        }
+            ApplyLateEdits(late, request.Snapshot, waiting);
+        if (item.Command is { } command && command != waiting)
+            PostCommand(command);
     }
+
+    /// <summary>
+    /// Runs a committed item's command once the key that committed it is handled, unless the view ended meanwhile.
+    /// </summary>
+    private void PostCommand(string command) =>
+        _textArea.Dispatcher.Post(() =>
+        {
+            if (!_disposed)
+                _runCommand(command);
+        });
 
     public void Dispose()
     {
@@ -133,24 +140,31 @@ internal sealed class CompletionCommit : IDisposable
     }
 
     /// <summary>
-    /// Applies the additional edits that a committed item's resolve brings: in the commit's undo step while that is the
-    /// last one, and otherwise, as the user typed on, in a step of their own.
+    /// Applies the additional edits that a committed item's resolve brings, once the key that committed it is handled.
+    /// The commit is the text as that key left it, with a commit character that went in after the item, as the "(" after
+    /// a method's name. While the text is still the commit's, the edits join the last undo step, the commit's or its
+    /// commit character's, and then the <paramref name="command"/> that waited for them runs, if any. Once the user typed
+    /// on, they go in a step of their own, and the command does not run: what it would do is no longer about what the
+    /// item put in.
     /// </summary>
-    private async void ApplyLateEdits(ItemResolve late, object step, TextSnapshot snapshot)
+    private async void ApplyLateEdits(ItemResolve late, TextSnapshot snapshot, string? command)
     {
         try
         {
+            TextSnapshot committed = await _textArea.Dispatcher.InvokeAsync(() => _document.CurrentSnapshot);
             CompletionItem? item = await late.Task;
-            if (
-                late.Cancellation.IsCancellationRequested
-                || item?.AdditionalEdits is not { Count: > 0 } additional
-                || Mapped(snapshot, additional) is not { } mapped
-            )
+            if (late.Cancellation.IsCancellationRequested)
                 return;
-            List<CompletionEdit> edits = WithoutOverlaps([], mapped);
-            bool last = _buffer.UndoStack.LastGroupDescriptor == step;
-            if (edits.TrueForAll(CanChange))
-                Apply(last ? step : new object(), continued: last, edits, []);
+            bool untouched = _document.CurrentSnapshot == committed;
+            if (item?.AdditionalEdits is { Count: > 0 } additional && Mapped(snapshot, additional) is { } mapped)
+            {
+                List<CompletionEdit> edits = WithoutOverlaps([], mapped);
+                object step = untouched ? _buffer.UndoStack.LastGroupDescriptor ?? new object() : new object();
+                if (edits.TrueForAll(CanChange))
+                    Apply(step, continued: untouched, edits, []);
+            }
+            if (untouched && command is not null)
+                PostCommand(command);
         }
         catch (Exception e)
         {

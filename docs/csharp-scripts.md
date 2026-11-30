@@ -118,6 +118,8 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
   members. A named argument, such as `amount:`, brings its colon, and a colon typed after it stays single. In a
   documentation comment, `<` lists the tags, and in an interpolation `:` lists formats, as in
   `$"{DateTime.Now:yyyy}"`. Obsolete members are struck through.
+- **Calls:** accepting a method adds its parentheses and opens signature help. A generic method that can't infer its
+  type arguments, such as `Enum.Parse<TEnum>`, asks for them first: `Parse<|>()`.
 - **Signature help** shows one signature at a time, in calls and constructors, `this(` and `base(` initializers,
   attributes with their named arguments, indexers, collection initializers and type argument lists.
 - **Docs:** hover shows the symbol as code, then its XML docs. Hover, completion's details and signature help show the

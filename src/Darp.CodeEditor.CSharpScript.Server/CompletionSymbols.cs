@@ -6,13 +6,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Darp.CodeEditor.CSharpScript.Server;
 
 /// <summary>
-/// The symbols that the items of a completion list name, for their order and the types that their rows show, as Rider
-/// shows them: a variable's, field's or property's type, and a method's return type. Roslyn's items don't say which
-/// symbol they are, so an item's symbols are those of its name among what its word can name: the members of an object
-/// initializer's type in the place of a member's name; after a dot, the members that the receiver reaches, a type its
-/// static ones and a value its instance and extension ones; and what is in scope otherwise. A generic method's item,
-/// <c>Pick&lt;&gt;</c>, names the generic methods of its name and the other item the rest. Of a method's overloads,
-/// the first names the type.
+/// The symbols that the items of a completion list name: for their order; for the types that their rows show, as Rider
+/// shows them, a variable's, field's or property's type, and a method's return type; and for whether a method's call
+/// takes arguments (<see cref="CallCompletion"/>). Roslyn's items don't say which symbol they are, so an item's symbols
+/// are those of its name among what its word can name: the members of an object initializer's type in the place of a
+/// member's name; after a dot, the members that the receiver reaches, a type its static ones and a value its instance
+/// and extension ones; and what is in scope otherwise. A generic method's item, <c>Pick&lt;&gt;</c>, names the generic
+/// methods of its name and the other item the rest. Of a method's overloads, the first names the type.
 /// </summary>
 internal sealed class CompletionSymbols
 {
@@ -129,6 +129,12 @@ internal sealed class CompletionSymbols
     /// </summary>
     public bool IsScriptVariable(CompletionItem item) =>
         Of(item).Any(symbol => symbol is IFieldSymbol { ContainingType.IsScriptClass: true });
+
+    /// <summary>
+    /// The call of the methods that <paramref name="item"/> names (<see cref="CallCompletion.Of"/>): a reduced
+    /// extension method's receiver is no argument. Null when it names no method.
+    /// </summary>
+    public Call? CallOf(CompletionItem item) => CallCompletion.Of(Of(item), item.DisplayTextSuffix == "<>");
 
     /// <summary>
     /// Whose method <paramref name="item"/> names: the receiver's own, also an override, an inherited one, one that every
