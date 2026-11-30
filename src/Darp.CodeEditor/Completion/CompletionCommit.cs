@@ -15,7 +15,9 @@ namespace Darp.CodeEditor.Completion;
 /// unless the commit was undone. The edits go in through <see cref="TextChanges"/>: an item whose text would touch
 /// read-only text, such as protected text or a long line's hidden tail, does not go in. When one of its additional
 /// edits would, or would go over text that changed since its list was asked for, none of them does, as VS Code applies
-/// them together, and the item's own text still goes in.
+/// them together, and the item's own text still goes in. A pair of the item's own around the caret, as the parentheses
+/// of a call that the item puts in, is one that the editor closed: typing its closing character steps over it, and
+/// Backspace deletes both.
 /// </summary>
 internal sealed class CompletionCommit : IDisposable
 {
@@ -23,6 +25,7 @@ internal sealed class CompletionCommit : IDisposable
     private readonly TextDocument _buffer;
     private readonly CodeDocument _document;
     private readonly SnippetController _snippets;
+    private readonly AutoClosingPairs _pairs;
     private readonly TextChanges _changes;
 
     /// <summary>Runs a committed item's command.</summary>
@@ -37,12 +40,14 @@ internal sealed class CompletionCommit : IDisposable
     /// <param name="textArea">The text area of the view.</param>
     /// <param name="document">The view's document.</param>
     /// <param name="snippets">The view's snippets.</param>
+    /// <param name="pairs">The view's pairs that close as they are typed.</param>
     /// <param name="changes">How the view edits its document.</param>
     /// <param name="runCommand">Runs a committed item's command, once the key that committed is handled.</param>
     public CompletionCommit(
         TextArea textArea,
         CodeDocument document,
         SnippetController snippets,
+        AutoClosingPairs pairs,
         TextChanges changes,
         Action<string> runCommand
     )
@@ -51,6 +56,7 @@ internal sealed class CompletionCommit : IDisposable
         _buffer = textArea.Document;
         _document = document;
         _snippets = snippets;
+        _pairs = pairs;
         _changes = changes;
         _runCommand = runCommand;
     }
@@ -112,7 +118,13 @@ internal sealed class CompletionCommit : IDisposable
         _textArea.Caret.Offset = start + main.NewText.Length;
         _textArea.Caret.BringCaretToView();
         if (snippet is not null)
+        {
             _snippets.Start(snippet, start, mark);
+            // A stop inside the item's text, as in "Name(|)", may be between a pair of its own.
+            int stop = _textArea.Caret.Offset;
+            if (start < stop && stop < start + main.NewText.Length)
+                _pairs.TakeAroundCaret();
+        }
         if (late is not null)
             ApplyLateEdits(late, step, request.Snapshot);
         if (item.Command is { } command)

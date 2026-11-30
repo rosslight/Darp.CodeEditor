@@ -82,6 +82,7 @@ internal sealed class EditorView : IDisposable
             document,
             Highlighter,
             _snippets,
+            _pairs,
             _changes,
             _caretMoves,
             editor.BackgroundScheduler,

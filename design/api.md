@@ -516,18 +516,22 @@ How the client talks to a server, where the protocol leaves a choice:
     matches, and nothing left to show ends completion only once the new answer has nothing either.
   - **Committing:** Enter inserts, Tab and Shift+Enter replace, and a click or one of the item's commit characters, or
     the server's `allCommitCharacters` for an item that names none, insert; a commit character then goes in, and asks
-    again if it is a trigger character, as in VS Code, unless the item's text already ends with it, as the `:` that
-    commits a named argument's `amount:`: then it goes in once. A frozen list commits by keys and clicks, not by commit
-    characters. While the filter of the current text still runs, they commit the item that shows if it matches the
-    current text, which is checked for that item alone, on the first 128 characters of its typed text; otherwise an
-    accept commits what that filter selects once it has run, unless the text, by any editor of the document or by code,
-    or the caret changes before, and a commit character goes in as text, as when nothing matches: deciding later would
-    hold back or reorder what the user types. A read-only editor neither completes nor commits. Inserting, the item's
-    `textEdit` goes over a text edit's range, or the insert range of an insert and replace edit; replacing, over its
-    replace range. Its range grows by what was typed since it was asked, as in VS Code. Its `additionalTextEdits`, such
-    as an import, apply with it, as one step that the user undoes; ones that overlap another edit are left out. Then
-    an item's `editor.action.triggerSuggest` command asks for completion again, such as for a property's value. No other
-    command of an item runs.
+    again if it is a trigger character, as in VS Code, unless the item put it in right before where the caret lands, as
+    the `:` that commits a named argument's `amount:` and the `(` that commits a call's `Name(|)`, or right before one
+    of the language's brackets that closes it there, as in `Name()|`: then it goes in once. A frozen list commits by
+    keys and clicks, not by commit characters. While the filter of the current text still runs, they commit the item
+    that shows if it matches the current text, which is checked for that item alone, on the first 128 characters of its
+    typed text; otherwise an accept commits what that filter selects once it has run, unless the text, by any editor of
+    the document or by code, or the caret changes before, and a commit character goes in as text, as when nothing
+    matches: deciding later would hold back or reorder what the user types. A read-only editor neither completes nor
+    commits. Inserting, the item's `textEdit` goes over a text edit's range, or the insert range of an insert and
+    replace edit; replacing, over its replace range. Its range grows by what was typed since it was asked, as in VS
+    Code. Its `additionalTextEdits`, such as an import, apply with it, as one step that the user undoes; ones that
+    overlap another edit are left out. Then an item's `editor.action.triggerSuggest` command asks for completion again,
+    such as for a property's value, and its `editor.action.triggerParameterHints` command asks for signature help as
+    its key does, such as in a call that the item put in. No other command of an item runs. An empty pair of single
+    characters among the language's auto-closing pairs that a snippet's first stop is between, as `Name(|)`, steps
+    over and deletes as one that typing closed, while auto-closing is on.
   - **Resolving:** the selected item is resolved when it is selected, and the resolve of an item that is no longer
     selected is cancelled. Its detail, as code highlighted with the document's grammar, and below a line its
     documentation show beside the list, in the look of every popup of code and docs (section 2), as much of both as a
@@ -666,6 +670,15 @@ app's script environments.
   matches so, and after an escaped name's `@`; with more, or before a name is typed, the list is incomplete, so that
   typing on asks again. Resolving such an item adds its `using` where Roslyn puts it among the script's usings, after
   a leading comment, as an additional edit in the version that the list was asked for.
+- **Calls:** a method's item, also an extension method's from a namespace that the script does not import, puts in
+  `Name($0)`, with the caret between its parentheses, and has the command `editor.action.triggerParameterHints`, so
+  that signature help opens, as Rider completes a method. When none of the overloads that its item names takes an
+  argument, an extension method's receiver aside, it puts in `Name()`, with the caret after it, and has no command;
+  when the server finds none of them, it puts in `Name($0)`. Only `(` commits a call, where anything commits: `.`,
+  `;` or a space would go in between its parentheses. A method's item puts in its name alone where its arguments
+  follow already, inside a word, where its insert and replace ranges differ, in `nameof`, in a documentation comment,
+  and as the right operand of `+=` or `-=`. Other places that take a method group, such as an argument of a delegate's
+  type, get the call too: telling them apart would take the type that the place expects.
 - **Commit characters** are Roslyn's, as its own server gives them to clients that always select an item hard: its
   defaults, which the server names as `allCommitCharacters`, as each item's rules change them. Nothing commits in a
   list that only suggests, as where a lambda's parameter may be named, or after typed punctuation; before a name is
@@ -1218,7 +1231,10 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
   typing starts a word; not on typing on in a word, nor at the start of one that goes on, nor in a comment. A trigger
   character typed while a word's list shows asks again, and the new list shows, also when the server answers only
   after the word's list, filtered for the trigger character, has nothing left; one that is also the selected item's
-  commit character commits it, goes in, and then asks again; one that the item's text ends with goes in once;
+  commit character commits it, goes in, and then asks again; one that the item put in before the caret, as a named
+  argument's colon, a call's `(` between its parentheses or before them, goes in once, neither typed nor closed again;
+  an item's `editor.action.triggerParameterHints` command opens signature help, as its key asks; a call's parentheses
+  step over and delete as a pair that typing closed;
 - the ranking that the C# server will share gives the scores and the matched characters of VS Code's `fuzzyScore`
   and `anyScore`: compared with VS Code 1.145's own code, without its emoji separators, on 25,000 random texts, also
   beyond 128 characters, they agreed on all of them. Tests check prefixes before capitals inside words, equal scores
@@ -1322,7 +1338,10 @@ server process:
   descriptions, also inherited;
 - Roslyn's commit characters, none right after `.` nor where a lambda's parameter may be named; `:` opening a format's
   list and nothing after a named argument; a named argument's colon, left out where one follows, also after a line break
-  or a comment, where it does not commit; a documentation comment's tags, `<see cref=""/>` with the caret between its
+  or a comment, where it does not commit; methods as calls, with the caret between their parentheses and the command
+  that opens signature help, or after them without parameters, also an extension method's and one from a namespace
+  the script does not import, committed by `(` alone, and as their names before arguments, inside a word, in `nameof`,
+  a cref and after `+=` or `-=`; a documentation comment's tags, `<see cref=""/>` with the caret between its
   quotes; types and extension methods from namespaces the script does not import, with their `using` after a leading
   comment or among the usings, none from a dependency under the private alias and none before a name is typed; obsolete
   members; one error per rejected directive, none of them suggested; the script's variables, then named arguments,

@@ -745,6 +745,65 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task A_parenthesis_that_commits_a_call_goes_in_once_and_the_calls_command_opens_signature_help() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, CallItems());
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Type("(");
+
+            // Neither typed again nor closed again.
+            document.Text.ShouldBe("call()");
+            window.Editor.Selection.ShouldBe(new TextSelection(5));
+            // Asked for by the item's command, as by its key: no "(" was typed.
+            (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith(" 1 - False - 5");
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return PopupFrames.Find(window, "SignatureHelp") is not null;
+            });
+            document.Undo();
+            document.Text.ShouldBe("ca");
+
+            // A call without parameters, with the caret after its parentheses.
+            document.Text = "re";
+            await OpenAsync(window, 2);
+            window.Type("(");
+            document.Text.ShouldBe("reset()");
+            window.Editor.Selection.ShouldBe(new TextSelection(7));
+        });
+
+    [Fact]
+    public Task A_calls_parentheses_step_over_and_delete_as_a_pair_that_the_editor_closed() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, CallItems());
+            CodeLanguage pairs = await PairsAsync();
+            using CodeDocument document = server.CreateDocument(pairs, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Press(Key.Enter);
+            window.Type("1)");
+            document.Text.ShouldBe("call(1)");
+            window.Editor.Selection.ShouldBe(new TextSelection(7));
+
+            document.Text = "ca";
+            await OpenAsync(window, 2);
+            window.Press(Key.Enter);
+            window.Press(Key.Back);
+            document.Text.ShouldBe("call");
+        });
+
+    [Fact]
     public Task Edits_replace_their_range_also_with_what_was_typed_since_and_an_insert_replace_edit_inserts_or_replaces() =>
         _ui.Run(async () =>
         {
@@ -2243,6 +2302,31 @@ public sealed class CompletionTests(UiFixture ui)
                 "newText": "using System;\n" } ] } } ] }
             """
         );
+
+    /// <summary>
+    /// Calls, as a server completes methods: "call" with the caret between its parentheses and the command that opens
+    /// signature help, and "reset" without parameters, with the caret after them. "(" commits them.
+    /// </summary>
+    internal static JsonNode CallItems() =>
+        Parse(
+            """
+            { "items": [
+              { "label": "call", "insertText": "call($0)", "insertTextFormat": 2, "commitCharacters": ["("],
+                "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" } },
+              { "label": "reset", "insertText": "reset()", "commitCharacters": ["("] } ] }
+            """
+        );
+
+    /// <summary>A language whose parentheses close as they are typed, once its rules are read.</summary>
+    private static async Task<CodeLanguage> PairsAsync()
+    {
+        var pairs = new CodeLanguage(
+            "pairs",
+            configuration: new Uri("avares://Darp.CodeEditor.Tests/Languages/pairs.language-configuration.json")
+        );
+        await pairs.Loaded;
+        return pairs;
+    }
 
     /// <summary>The details beside the list; null while none show.</summary>
     private static PopupFrame? Details(EditorWindow window) => PopupFrames.Find(window, "CompletionDetails");

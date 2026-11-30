@@ -49,6 +49,22 @@ public sealed class ImportCompletionTests(ScriptServerFixture fixture)
     }
 
     [Fact]
+    public async Task An_extension_method_completes_as_a_call_as_one_that_the_script_imports()
+    {
+        using var script = await _fixture.OpenAsync("var data = await new HttpClient().GetFromJson|");
+        CompletionItem item = (await script.CompleteAsync()).Items.Single(i => i.Label == "GetFromJsonAsync");
+        item.Edit.NewText.ShouldBe("GetFromJsonAsync($0)");
+        item.Command.ShouldBe("editor.action.triggerParameterHints");
+        item.CommitCharacters.ShouldBe("(");
+
+        // Its receiver is its only parameter.
+        using var marked = await _fixture.OpenAsync("var number = 1;\nvar same = number.Repeat|");
+        CompletionItem repeated = (await marked.CompleteAsync()).Items.Single(i => i.Label == "Repeated");
+        repeated.Edit.NewText.ShouldBe("Repeated()");
+        repeated.Command.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task An_item_of_a_list_that_a_newer_list_replaces_still_resolves_its_using()
     {
         using var script = await _fixture.OpenAsync("var builder = new Str|");

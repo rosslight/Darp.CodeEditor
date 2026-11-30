@@ -11,7 +11,8 @@ namespace Darp.CodeEditor.Editing;
 /// <see cref="CodeEditor.AutoClosing"/> is on; typing steps over, and Backspace deletes, only what the editor closed,
 /// while the caret stays inside, as VS Code's default <c>editor.autoClosingOvertype</c> and <c>autoClosingDelete</c>; an
 /// opening character typed over a selection surrounds it. A pair kept out of strings or comments closes only where the
-/// tokens, found within a short time on the UI thread, say neither.
+/// tokens, found within a short time on the UI thread, say neither. A pair that completion put in around the caret, as
+/// a call's parentheses, steps over and deletes as one that the editor closed.
 /// </summary>
 internal sealed class AutoClosingPairs : IDisposable
 {
@@ -122,17 +123,39 @@ internal sealed class AutoClosingPairs : IDisposable
             || !_changes.Apply([.. offsets.Select(offset => new TextEdit(offset, 0, pair.Close))], moved: 0)
         )
             return;
+        // Each line above got its closing text too.
         for (int i = 0; i < offsets.Length; i++)
-        {
-            // Each line above got its closing text too.
-            int offset = offsets[i] + i * pair.Close.Length;
-            TextAnchor open = Buffer.CreateAnchor(offset - pair.Open.Length);
-            TextAnchor close = Buffer.CreateAnchor(offset);
-            // Text typed right before either one goes before it.
-            open.MovementType = AnchorMovementType.AfterInsertion;
-            close.MovementType = AnchorMovementType.AfterInsertion;
-            _autoClosed.Add(new AutoClosed(open, close, pair.Close));
-        }
+            Track(offsets[i] + i * pair.Close.Length, pair.Open, pair.Close);
+    }
+
+    /// <summary>
+    /// Takes the empty pair around the caret, which completion just put in, such as a call's parentheses, for one that
+    /// the editor closed, while <see cref="CodeEditor.AutoClosing"/> is on: a pair of single characters among the
+    /// language's auto-closing pairs.
+    /// </summary>
+    public void TakeAroundCaret()
+    {
+        int caret = _area.Caret.Offset;
+        if (!_closes() || !_area.Selection.IsEmpty || caret == 0 || caret >= Buffer.TextLength)
+            return;
+        (char open, char close) = (Buffer.GetCharAt(caret - 1), Buffer.GetCharAt(caret));
+        if (
+            Configuration.AutoClosingPairs.Any(pair =>
+                pair is { Open: [char o], Close: [char c] } && o == open && c == close
+            )
+        )
+            Track(caret, open.ToString(), close.ToString());
+    }
+
+    /// <summary>Keeps the closing text that starts at <paramref name="offset"/> as one that the editor typed.</summary>
+    private void Track(int offset, string openText, string closeText)
+    {
+        TextAnchor open = Buffer.CreateAnchor(offset - openText.Length);
+        TextAnchor close = Buffer.CreateAnchor(offset);
+        // Text typed right before either one goes before it.
+        open.MovementType = AnchorMovementType.AfterInsertion;
+        close.MovementType = AnchorMovementType.AfterInsertion;
+        _autoClosed.Add(new AutoClosed(open, close, closeText));
     }
 
     /// <summary>
