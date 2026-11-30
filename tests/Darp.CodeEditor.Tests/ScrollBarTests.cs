@@ -254,7 +254,7 @@ public sealed class ScrollBarTests(UiFixture ui)
         });
 
     [Fact]
-    public Task Marks_follow_their_lines_when_an_edit_inside_a_line_wraps_it_in_a_text_that_fits_the_view() =>
+    public Task Marks_follow_their_lines_and_the_bar_draws_again_when_lines_wrap_anew_in_a_text_that_fits_the_view() =>
         _ui.Run(async () =>
         {
             using CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, Lines(5));
@@ -264,16 +264,29 @@ public sealed class ScrollBarTests(UiFixture ui)
             document.SetDiagnostics([Diagnostic(document.CurrentSnapshot, 3, DiagnosticSeverity.Error)]);
             TextScrollBar bar = VerticalBar(window);
             await Wait.UntilAsync(() => window.RenderAndFindRows(s_error, RightLane(bar)).Count > 0);
+            // The headless capture draws the whole window, so the bar's own requests to draw again are counted.
+            ScrollBarMarks marks = window.Editor.GetValue(TextScrollBar.MarksProperty).ShouldNotBeNull();
+            int drawn = 0;
+            marks.Changed += () => drawn++;
             double before = MiddleOf(window, bar, 3);
 
             // The text still fits, so the scroll bar's range stays as it was, but line 1 now wraps.
             document.Replace(new TextRange(0, 0), string.Join(" ", Enumerable.Repeat("word", 200)));
             window.Layout();
 
-            double after = MiddleOf(window, bar, 3);
-            after.ShouldBeGreaterThan(before + 10);
+            drawn.ShouldBeGreaterThan(0);
+            double wrapped = MiddleOf(window, bar, 3);
+            wrapped.ShouldBeGreaterThan(before + 10);
             int[] rows = [.. window.RenderAndFindRows(s_error, RightLane(bar))];
-            after.ShouldBeInRange(rows[0], rows[^1] + 1);
+            wrapped.ShouldBeInRange(rows[0], rows[^1] + 1);
+
+            // A narrower window wraps line 1 into more rows, without an edit, and with the track as it was. (The
+            // text now scrolls, and the slider covers the mark.)
+            drawn = 0;
+            window.Window.Width -= 200;
+            window.Layout();
+
+            drawn.ShouldBeGreaterThan(0);
         });
 
     [Fact]

@@ -186,6 +186,8 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer, IDisposable
             if (_request?.Cancellation != request || _document.CurrentSnapshot != snapshot || WordAtSelection() != word)
                 return;
             _request = null;
+            if (found.Count == 0 && _highlights.Length == 0)
+                return;
             _highlights = [.. found.OrderBy(occurrence => occurrence.Range.Start)];
             _area.TextView.InvalidateVisual();
             Changed?.Invoke();

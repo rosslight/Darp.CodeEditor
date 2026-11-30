@@ -194,11 +194,13 @@ internal sealed class RulerMarks
                 bottom = Math.Min(_ruler._height, top + _minHeight);
             }
             List<(int Top, int Bottom)> runs = _runs[(int)kind];
-            // A short mark grows around its middle, so its top may lie above the last one's.
-            if (runs.Count > 0 && top <= runs[^1].Bottom + 1)
-                runs[^1] = (Math.Min(runs[^1].Top, top), Math.Max(runs[^1].Bottom, bottom));
-            else
-                runs.Add((top, bottom));
+            // A short mark grows around its middle, so its top may lie above the last runs': it takes in each it reaches.
+            while (runs.Count > 0 && top <= runs[^1].Bottom + 1)
+            {
+                (top, bottom) = (Math.Min(runs[^1].Top, top), Math.Max(runs[^1].Bottom, bottom));
+                runs.RemoveAt(runs.Count - 1);
+            }
+            runs.Add((top, bottom));
         }
 
         private int Y(int line) =>

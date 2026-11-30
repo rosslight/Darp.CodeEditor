@@ -103,6 +103,12 @@ public sealed class RulerMarksTests
         RulerMark[] marks = ruler.Lay(_document, [Error(51, 60), Error(51, 51)], [], []);
 
         marks.ShouldBe([new RulerMark(MarkKind.Error, new Rect(10, 47, 4, 13))]);
+
+        // Lines 40 to 49 cover pixels 39 to 48, lines 52 to 65 51 to 64, two pixels apart; line 52 alone, after
+        // the second mark's start, grows to 48 to 53, into both.
+        marks = ruler.Lay(_document, [Error(40, 49), Error(52, 65), Error(52, 52)], [], []);
+
+        marks.ShouldBe([new RulerMark(MarkKind.Error, new Rect(10, 39, 4, 26))]);
     }
 
     [Fact]
