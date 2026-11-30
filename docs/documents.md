@@ -74,7 +74,8 @@ starts. If you keep one editor per tab instead, each editor keeps its own place.
 the saved state doesn't keep the closed document in memory.
 
 The editor keeps the grammars it has loaded under its current color theme, and the semantic colors of each document it
-showed, so switching back shows a document's colors at once.
+showed, which it reuses while the document's text and server are unchanged. So switching back shows a document's
+colors at once.
 
 ## Positions
 

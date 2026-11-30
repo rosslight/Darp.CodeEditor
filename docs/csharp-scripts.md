@@ -40,6 +40,8 @@ directly:
 </ItemGroup>
 ```
 
+The package references leave out `Version`, as under central package management. Without it, add a version to each.
+
 A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on
 directly. Marked projects and packages are published once, together, so NuGet resolves one version of each dependency.
 A marked reference that needs another shared framework, such as ASP.NET Core, or a newer version of a package of the
@@ -140,9 +142,10 @@ start the script in it:
   `server.CompileAsync(environment, code)`.
 - **The session side:** `session.Remote` calls the session object, such as for the script API's setup before scripts
   run.
-- **Two kinds of token:** the token of `CompileAsync`, `StartAsync` and `StartScriptAsync` cancels only that step. Once
-  the session has started, or the runner has accepted the run, it changes nothing. `RunToEndAsync`'s token stops the
-  run: it cancels the script's stop token, then waits for the end. One Stop button may pass its token to all of them.
+- **Two kinds of token:** the token of `CompileAsync`, `StartAsync` and `StartScriptAsync` cancels only that step. It
+  doesn't stop a run: a run that the runner has admitted starts, even when the token is cancelled while
+  `StartScriptAsync` waits for the runner. `RunToEndAsync`'s token stops the run: it cancels the script's stop token,
+  then waits for the end. One Stop button may pass its token to all of them.
 - **Stopping:** with `killSessionAfter`, a script that doesn't stop in time gets the whole session killed. `StopAsync`
   stops a run without a token.
 - **Results:** a script's return value is ignored. Results go through the bridge.
@@ -159,7 +162,7 @@ Each outcome other than a normal end has its own signal:
 | The script doesn't compile | No `compilation.Script`, and the errors in `compilation.Diagnostics` |
 | The script or its globals threw | `CSharpScriptException` from the run |
 | The session object threw in `Create`, or in a call through `Remote`, also in a callback that a script left | `CSharpScriptException` from `StartAsync` or the call |
-| A session object's method cancelled itself | `OperationCanceledException` from the call |
+| A session object's method, called through `Remote`, cancelled itself | `OperationCanceledException` from the call |
 | Disposing the session object threw | Nothing thrown: `session.Exited` holds it as `DisposeException` |
 | The script ended with `OperationCanceledException` after its stop token was cancelled | `OperationCanceledException`. A script that catches it and returns completes normally |
 | The session's process ended first: killed, crashed or out of time | `ConnectionLostException`, and the reason in `session.Exited` |
