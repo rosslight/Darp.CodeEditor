@@ -120,8 +120,8 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
 - **Calls:** accepting a method brings its parentheses, with the caret between them and signature help open, or after
   them when the method takes no arguments. Only `(` accepts a method as it is typed, and it goes in once. A generic
   method whose type arguments its arguments can't give, such as `Enum.Parse<TEnum>`, brings `<>` first, with the caret
-  between them, and Tab goes on to the arguments; `<` accepts it. A method goes in as its name before arguments that
-  are already there, inside a word, in `nameof`, in documentation comments and after `+=` or `-=`.
+  between them, and Tab or `>` goes on to the arguments; `<` accepts it. A method goes in as its name before arguments
+  that are already there, inside a word, in `nameof`, in documentation comments and after `+=` or `-=`.
 - **Signature help** shows one signature at a time, in calls and constructors, `this(` and `base(` initializers,
   attributes with their named arguments, indexers, collection initializers and type argument lists.
 - **Docs:** hover shows the symbol as code, then its XML docs. Hover, completion's details and signature help show the

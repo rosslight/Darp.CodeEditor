@@ -171,8 +171,8 @@ internal sealed class EditorView : IDisposable
     }
 
     /// <summary>
-    /// Typed text, before AvaloniaEdit's text area takes it: a commit character commits completion's item, and the text
-    /// goes in by the rules of typing.
+    /// Typed text, before AvaloniaEdit's text area takes it: a commit character commits completion's item, the closing
+    /// character after a snippet's stop goes on to its next stop, and the text goes in by the rules of typing.
     /// </summary>
     public void OnTextInput(TextInputEventArgs e)
     {
@@ -180,6 +180,8 @@ internal sealed class EditorView : IDisposable
             return;
         _caretMoves.OnKeyboard();
         _completion.OnTextInput(e);
+        if (!e.Handled)
+            _snippets.OnTextInput(e);
         if (!e.Handled)
             _typing.OnTextInput(e);
     }

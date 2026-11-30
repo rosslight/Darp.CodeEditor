@@ -83,9 +83,7 @@ internal sealed class AutoClosingPairs : IDisposable
         bool IsClosedBefore(int offset) =>
             offset < Buffer.TextLength
             && Buffer.GetCharAt(offset) == typed
-            && Configuration.AutoClosingPairs.Any(pair =>
-                pair is { Open.Length: 1, Close: [char close] } && close == typed
-            )
+            && Pairs().Any(pair => pair.Close == typed)
             && !(IsQuote(typed) && IsEscaped(offset))
             && _autoClosed.Exists(pair => pair.Close.Offset == offset && pair.CloseText.Length == 1);
     }
@@ -130,8 +128,7 @@ internal sealed class AutoClosingPairs : IDisposable
 
     /// <summary>
     /// Takes the empty pair around the caret, at a snippet's stop, such as a call's parentheses that completion put in,
-    /// for one that the editor closed, while <see cref="CodeEditor.AutoClosing"/> is on: a pair of single characters
-    /// among the language's auto-closing pairs.
+    /// for one that the editor closed, while <see cref="CodeEditor.AutoClosing"/> is on (<see cref="IsPair"/>).
     /// </summary>
     public void TakeAroundCaret()
     {
@@ -139,12 +136,33 @@ internal sealed class AutoClosingPairs : IDisposable
         if (!_closes() || !_area.Selection.IsEmpty || caret == 0 || caret >= Buffer.TextLength)
             return;
         (char open, char close) = (Buffer.GetCharAt(caret - 1), Buffer.GetCharAt(caret));
-        if (
-            Configuration.AutoClosingPairs.Any(pair =>
-                pair is { Open: [char o], Close: [char c] } && o == open && c == close
-            )
-        )
+        if (IsPair(open, close))
             Track(caret, open.ToString(), close.ToString());
+    }
+
+    /// <summary>
+    /// Whether <paramref name="open"/> and <paramref name="close"/> are a pair of single characters among the
+    /// language's auto-closing, bracket and surrounding pairs, as C#'s <c>&lt;</c> and <c>&gt;</c>, which only
+    /// surround. Of those, the editor tracks the ones that it closed, and the ones around a snippet's stop.
+    /// </summary>
+    public bool IsPair(char open, char close) => Pairs().Any(pair => pair == (open, close));
+
+    /// <summary>
+    /// The pairs of single characters among the language's auto-closing, bracket and surrounding pairs.
+    /// </summary>
+    private IEnumerable<(char Open, char Close)> Pairs()
+    {
+        LanguageConfiguration configuration = Configuration;
+        foreach (AutoClosingPair pair in configuration.AutoClosingPairs)
+        {
+            if (pair is { Open: [char open], Close: [char close] })
+                yield return (open, close);
+        }
+        foreach (CharacterPair pair in configuration.Brackets.Concat(configuration.SurroundingPairs))
+        {
+            if (pair is { Open: [char open], Close: [char close] })
+                yield return (open, close);
+        }
     }
 
     /// <summary>Keeps the closing text that starts at <paramref name="offset"/> as one that the editor typed.</summary>
@@ -179,9 +197,7 @@ internal sealed class AutoClosingPairs : IDisposable
                 return false;
             char open = Buffer.GetCharAt(offset - 1);
             char close = Buffer.GetCharAt(offset);
-            return Configuration.AutoClosingPairs.Any(pair =>
-                    pair is { Open: [char o], Close: [char c] } && o == open && c == close
-                ) && _autoClosed.Exists(pair => pair.Close.Offset == offset);
+            return IsPair(open, close) && _autoClosed.Exists(pair => pair.Close.Offset == offset);
         }
     }
 

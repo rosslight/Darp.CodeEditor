@@ -133,7 +133,8 @@ These work without setup:
   completion (`editor.action.triggerSuggest`) or signature help (`editor.action.triggerParameterHints`). Signature help
   waits for an import that the item adds.
 - **Completion snippets:** `$1`, `${1}`, `${1:text}` and `$0` become stops. The first stop is selected, and Tab and
-  Shift+Tab move between stops. Other snippet syntax adds no stops: a choice inserts its first option, and a variable
+  Shift+Tab move between stops. Typing the closing character right after a stop, such as `>` in `Name<T|>()`, moves on
+  as Tab does. Other snippet syntax adds no stops: a choice inserts its first option, and a variable
   its default or nothing.
 - **Signature help:** a card shows one signature at a time. While the call has several, it shows which one, as `2/5`,
   between two buttons. Alt+Up and Alt+Down choose another, and so do Up and Down while no completion list shows.

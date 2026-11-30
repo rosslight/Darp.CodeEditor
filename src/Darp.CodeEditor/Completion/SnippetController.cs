@@ -11,7 +11,8 @@ namespace Darp.CodeEditor.Completion;
 
 /// <summary>
 /// The snippet session of one editor's view of a document: once a snippet goes in, its first stop is selected, and Tab
-/// and Shift+Tab select the next and the previous stop.
+/// and Shift+Tab select the next and the previous stop. Typing the closing character that follows the selected stop,
+/// of a pair around it, selects the next stop too (<see cref="OnTextInput"/>).
 /// </summary>
 /// <remarks>
 /// The stops follow the edits, and the selected stop grows as the user types at its edges. Once selected, an empty stop
@@ -121,6 +122,30 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Typed text, before typing takes it: the closing character of the pair around the selected stop
+    /// (<see cref="AutoClosingPairs.IsPair"/>), typed at the stop's end right before that character, goes on to the
+    /// next stop, as Tab does, as <c>&gt;</c> in <c>Name&lt;T|&gt;()</c> goes on to the arguments.
+    /// </summary>
+    public void OnTextInput(TextInputEventArgs e)
+    {
+        if (_session is not { } session || e.Text is not [char typed] || !_textArea.Selection.IsEmpty)
+            return;
+        Stop selected = session.Stops[session.Current];
+        int caret = _textArea.Caret.Offset;
+        if (
+            caret == selected.EndOffset
+            && selected.StartOffset > 0
+            && caret < _buffer.TextLength
+            && _buffer.GetCharAt(caret) == typed
+            && _pairs.IsPair(_buffer.GetCharAt(selected.StartOffset - 1), typed)
+        )
+        {
+            Move(session, 1);
+            e.Handled = true;
+        }
     }
 
     /// <summary>Ends the session; the text and the selection stay as they are.</summary>

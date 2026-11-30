@@ -790,14 +790,22 @@ public sealed class CompletionTests(UiFixture ui)
                 fake,
                 Parse(
                     """
-                    { "items": [ { "label": "make<>", "filterText": "make", "insertText": "make<$1>($0)",
-                      "insertTextFormat": 2, "commitCharacters": ["<"],
-                      "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" } } ] }
+                    { "items": [
+                      { "label": "make<>", "filterText": "make", "insertText": "make<$1>($0)",
+                        "insertTextFormat": 2, "commitCharacters": ["<"],
+                        "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" } },
+                      { "label": "none<>", "filterText": "none", "insertText": "none<$1>()$0",
+                        "insertTextFormat": 2, "commitCharacters": ["<"] } ] }
                     """
                 )
             );
-            CodeLanguage pairs = await PairsAsync();
-            using CodeDocument document = server.CreateDocument(pairs, "ma");
+            // As C#'s, whose "<" and ">" only surround.
+            var angles = new CodeLanguage(
+                "angles",
+                configuration: new Uri("avares://Darp.CodeEditor.Tests/Languages/angles.language-configuration.json")
+            );
+            await angles.Loaded;
+            using CodeDocument document = server.CreateDocument(angles, "ma");
             using var window = new EditorWindow(new CodeEditor { Document = document });
 
             await OpenAsync(window, 2);
@@ -812,6 +820,22 @@ public sealed class CompletionTests(UiFixture ui)
             window.Type("1)");
             document.Text.ShouldBe("make<T>(1)");
             window.Editor.Selection.ShouldBe(new TextSelection(10));
+
+            // Typed, ">" steps over the closing one, on to the arguments, as Tab does.
+            document.Text = "ma";
+            await OpenAsync(window, 2);
+            window.Type("<T>");
+            document.Text.ShouldBe("make<T>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(8));
+            window.Type("1)");
+            document.Text.ShouldBe("make<T>(1)");
+
+            // Without arguments, on past the parentheses.
+            document.Text = "no";
+            await OpenAsync(window, 2);
+            window.Type("<T>");
+            document.Text.ShouldBe("none<T>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(9));
         });
 
     [Fact]
