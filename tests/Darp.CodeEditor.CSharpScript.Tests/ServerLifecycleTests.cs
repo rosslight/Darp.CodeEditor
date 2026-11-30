@@ -251,6 +251,35 @@ public sealed class ServerLifecycleTests
             .ShouldBe(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "System.Runtime.dll"));
     }
 
+    [Fact]
+    public void The_frameworks_are_the_shared_ones_of_the_manifests_that_the_host_read_not_the_app()
+    {
+        // A .NET installation and an app, each in a folder with a semicolon, the app in one that looks like a framework's.
+        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "dot;net"));
+        string app = Path.Combine(root, "shared", "App", "1.0.0");
+        string aspNetCore = Path.Combine(root, "dotnet", "shared", "Microsoft.AspNetCore.App", "10.0.1");
+        string netCore = Path.Combine(root, "dotnet", "shared", "Microsoft.NETCore.App", "10.0.1");
+        string tool = Path.Combine(root, "Tool", "1.0.0");
+        string manifests = string.Join(
+            ';',
+            Path.Combine(app, "App.deps.json"),
+            Path.Combine(tool, "Tool.deps.json"),
+            Path.Combine(aspNetCore, "Microsoft.AspNetCore.App.deps.json"),
+            Path.Combine(netCore, "Microsoft.NETCore.App.deps.json")
+        );
+
+        ScriptAppFiles
+            .Frameworks(manifests, app + Path.DirectorySeparatorChar)
+            .ShouldBe(
+                new Dictionary<string, string>
+                {
+                    ["Microsoft.AspNetCore.App"] = aspNetCore,
+                    ["Microsoft.NETCore.App"] = netCore,
+                }
+            );
+        ScriptAppFiles.Frameworks(null, app).ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("/apps/Company.App/Company.App", "Company.App", "", true)]
     [InlineData("/apps/App/App", "App", "", true)]

@@ -21,18 +21,11 @@ internal sealed class ScriptAppFiles
 
     private static readonly string s_helpers = Path.Combine(s_app, "helpers");
 
-    /// <summary>
-    /// The folders of the shared frameworks that run the app, by name, from the manifests that its host read, which it
-    /// joins with semicolons on every platform: a framework's is &lt;name&gt;/&lt;version&gt;/&lt;name&gt;.deps.json.
-    /// None for a self-contained or NativeAOT app.
-    /// </summary>
-    private static readonly Dictionary<string, string> s_frameworks = (
-        AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string ?? ""
-    )
-        .Split(';', StringSplitOptions.RemoveEmptyEntries)
-        .Select(file => new FileInfo(file))
-        .Where(file => file.Name == file.Directory?.Parent?.Name + ".deps.json")
-        .ToDictionary(file => file.Directory!.Parent!.Name, file => file.DirectoryName!);
+    /// <summary>The folders of the shared frameworks that run the app, by name: none for a self-contained or NativeAOT app.</summary>
+    private static readonly Dictionary<string, string> s_frameworks = Frameworks(
+        AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string,
+        AppContext.BaseDirectory
+    );
 
     /// <summary>The marked assemblies' paths, by assembly name.</summary>
     private readonly Dictionary<string, string> _marked;
@@ -47,21 +40,23 @@ internal sealed class ScriptAppFiles
     }
 
     /// <summary>
-    /// How to start the server, with the frameworks' XML docs from the folders that a development build names, or from
-    /// <c>helpers/framework-docs</c>, where a published app has them.
+    /// How to start the server, with the shared frameworks' XML docs from the folders that a development build names, or
+    /// from <c>helpers/framework-docs</c>, where a published app has them, and their assemblies from the frameworks that
+    /// run the app.
     /// </summary>
     public static (string FileName, string[] Arguments) ServerCommand() =>
-        ServerCommand(
-            Lines("script-framework-docs.txt") is { Length: > 0 } folders
-                ? folders
-                : [Path.Combine(s_helpers, "framework-docs")]
-        );
+        ServerCommand([
+            .. Lines("script-framework-docs.txt") is { Length: > 0 } docs
+                ? docs
+                : [Path.Combine(s_helpers, "framework-docs")],
+            .. s_frameworks.Values,
+        ]);
 
-    /// <summary>How to start the server with the frameworks' XML docs from <paramref name="frameworkDocs"/>.</summary>
-    internal static (string FileName, string[] Arguments) ServerCommand(params string[] frameworkDocs)
+    /// <summary>How to start the server with the shared frameworks' XML docs and assemblies in <paramref name="frameworkFolders"/>.</summary>
+    internal static (string FileName, string[] Arguments) ServerCommand(params string[] frameworkFolders)
     {
         (string fileName, string[] arguments) = HelperCommand("csharp-server", ServerName);
-        return (fileName, [.. arguments, .. frameworkDocs]);
+        return (fileName, [.. arguments, .. frameworkFolders]);
     }
 
     /// <summary>How to start a session's runner.</summary>
@@ -143,6 +138,25 @@ internal sealed class ScriptAppFiles
         file.Split('/') is ["shared", string framework, string name]
             ? Path.Combine(s_frameworks.GetValueOrDefault(framework, ""), name)
             : Path.Combine(s_app, file);
+
+    /// <summary>
+    /// The folders of the shared frameworks in <paramref name="depsFiles"/>, the manifests that the app's host read, by
+    /// name. The host joins them with semicolons on every platform, which a path may hold too. A framework's is
+    /// <c>shared/&lt;name&gt;/&lt;version&gt;/&lt;name&gt;.deps.json</c>; the app's own, in <paramref name="appFolder"/>,
+    /// is none, wherever the app lies.
+    /// </summary>
+    internal static Dictionary<string, string> Frameworks(string? depsFiles, string appFolder) =>
+        (depsFiles ?? "")
+            .Split(".deps.json;", StringSplitOptions.RemoveEmptyEntries)
+            .Select(file => new FileInfo(
+                file.EndsWith(".deps.json", StringComparison.Ordinal) ? file : file + ".deps.json"
+            ))
+            .Where(file =>
+                file.Directory is { Parent: { Parent.Name: "shared" } framework } folder
+                && file.Name == framework.Name + ".deps.json"
+                && folder.FullName != Path.TrimEndingDirectorySeparator(Path.GetFullPath(appFolder))
+            )
+            .ToDictionary(file => file.Directory!.Parent!.Name, file => file.DirectoryName!);
 
     /// <summary>The lines of a file that the build wrote in <c>helpers/</c>; none without it.</summary>
     private static string[] Lines(string name) =>

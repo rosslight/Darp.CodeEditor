@@ -1,6 +1,6 @@
 // An app that runs on ASP.NET Core too. A script uses a type of a marked package that the shared framework also has:
-// it compiles and runs in a session on the assembly that the app uses, and the C# server completes its members as an
-// editor asks. Exits with 0 if so.
+// it compiles and runs in a session on the assembly that the app uses, also where the script API alone is named, and
+// the C# server completes its members as an editor asks. Exits with 0 if so.
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -18,6 +18,17 @@ CSharpScriptCompilation<WebHostGlobals> compiled = await server.CompileAsync(
 if (compiled.Script is not { } script)
 {
     Console.Error.WriteLine(string.Join("; ", compiled.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
+    return 1;
+}
+
+// Named alone, the script API depends on the package privately: the compiler still reads it, from the framework.
+CSharpScriptCompilation<WebHostGlobals> named = await server.CompileAsync(
+    new CSharpScriptEnvironment<WebHostGlobals> { References = ["Api"] },
+    "var threshold = Threshold.ToString();"
+);
+if (named.Script is null)
+{
+    Console.Error.WriteLine(string.Join("; ", named.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
     return 1;
 }
 var app = new WebHostApp();

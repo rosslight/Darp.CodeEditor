@@ -59,14 +59,14 @@ internal sealed class ScriptContext
     private readonly string? _error;
 
     /// <summary>
-    /// Loads <paramref name="environment"/> on <paramref name="framework"/>, with XML docs from the folders
-    /// <paramref name="frameworkDocs"/> for references that have none next to them. What can't be loaded, as a file that
-    /// changed since the app checked it, becomes an error on each of its documents rather than the end of the server.
+    /// Loads <paramref name="environment"/> on <paramref name="framework"/>, with what the shared frameworks have in the
+    /// folders <paramref name="frameworkFolders"/>. What can't be loaded, as a file that changed since the app checked
+    /// it, becomes an error on each of its documents rather than the end of the server.
     /// </summary>
     public ScriptContext(
         ScriptEnvironmentData environment,
         ImmutableArray<MetadataReference> framework,
-        string[] frameworkDocs
+        string[] frameworkFolders
     )
     {
         if (!LanguageVersionFacts.TryParse(environment.LanguageVersion, out LanguageVersion version))
@@ -82,7 +82,7 @@ internal sealed class ScriptContext
         );
         try
         {
-            _references = [.. framework, .. LoadReferences(environment, frameworkDocs)];
+            _references = [.. framework, .. LoadReferences(environment, frameworkFolders)];
             _globals = LoadGlobals(environment);
         }
         // Whatever is wrong with the app's files is the script's error to show.
@@ -93,7 +93,7 @@ internal sealed class ScriptContext
         }
     }
 
-    /// <summary>.NET's assemblies, with their XML docs from the folders <paramref name="docs"/>, for every environment.</summary>
+    /// <summary>.NET's assemblies, with their XML docs from one of the folders <paramref name="docs"/>, for every environment.</summary>
     public static ImmutableArray<MetadataReference> Framework(string[] docs)
     {
         var provider = new FrameworkDocs(docs, s_frameworkPaths);
@@ -130,12 +130,12 @@ internal sealed class ScriptContext
 
     /// <summary>
     /// The assemblies scripts may name, with their XML docs, then what they depend on, found next to them, under the
-    /// private alias. A file that is no .NET assembly, such as a native library of the same name, is left out. An
-    /// assembly of a shared framework has its XML docs in one of the folders <paramref name="frameworkDocs"/>.
+    /// private alias. A file that is no .NET assembly, such as a native library of the same name, is left out. What a
+    /// shared framework of the app has, its XML docs too, is in one of the folders <paramref name="frameworkFolders"/>.
     /// </summary>
     private static IEnumerable<MetadataReference> LoadReferences(
         ScriptEnvironmentData environment,
-        string[] frameworkDocs
+        string[] frameworkFolders
     )
     {
         var loaded = new HashSet<string>(s_frameworkPaths.Select(Path.GetFileNameWithoutExtension).OfType<string>());
@@ -153,7 +153,7 @@ internal sealed class ScriptContext
                 continue;
             }
             AssemblyMetadata metadata = AssemblyMetadata.CreateFromFile(next.Path);
-            string? xml = frameworkDocs
+            string? xml = frameworkFolders
                 .Select(folder => Path.Combine(folder, Path.GetFileNameWithoutExtension(next.Path) + ".xml"))
                 .Prepend(Path.ChangeExtension(next.Path, ".xml"))
                 .FirstOrDefault(File.Exists);
@@ -167,8 +167,11 @@ internal sealed class ScriptContext
             foreach (AssemblyReferenceHandle handle in reader.AssemblyReferences)
             {
                 string name = reader.GetString(reader.GetAssemblyReference(handle).Name);
-                string dependency = Path.Combine(directory, name + ".dll");
-                if (File.Exists(dependency) && loaded.Add(name))
+                string? dependency = frameworkFolders
+                    .Prepend(directory)
+                    .Select(folder => Path.Combine(folder, name + ".dll"))
+                    .FirstOrDefault(File.Exists);
+                if (dependency is not null && loaded.Add(name))
                     pending.Enqueue((dependency, false));
             }
         }
