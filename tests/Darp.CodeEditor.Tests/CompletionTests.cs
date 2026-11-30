@@ -2156,6 +2156,116 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task Ctrl_Space_while_the_server_starts_says_Loading_and_asks_once_the_server_serves_the_document() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer("--completion-items", "3");
+            var time = new ManualTime();
+            var release = new ManualResetEventSlim();
+            await using var server = new LanguageServer(
+                fake.Options with
+                {
+                    TimeProvider = time,
+                    Settings = HoldStart(release),
+                }
+            );
+            try
+            {
+                using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
+                using var window = new EditorWindow(new CodeEditor { Document = document });
+                // The server runs, and the start's settings hold back the document's opening.
+                await fake.WaitForAsync("initialized");
+                window.Editor.Selection = new TextSelection(4);
+
+                window.Press(Key.Space, KeyModifiers.Control);
+
+                Hovers.Pass(window, time, TimeSpan.FromMilliseconds(49));
+                List(window).ShouldBeNull();
+                Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
+                List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+                // Asked once the server serves the document, at the caret then.
+                window.Type("b");
+                release.Set();
+                (await fake.WaitForAsync("completion ")).ShouldEndWith(" 1 - 5");
+                await WaitForLabelsAsync(window, ["beta1"]);
+            }
+            finally
+            {
+                release.Set();
+            }
+        });
+
+    [Fact]
+    public Task Ctrl_Space_while_the_server_starts_says_No_suggestions_when_the_server_has_no_completion() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer("--no-completion");
+            var release = new ManualResetEventSlim();
+            await using var server = new LanguageServer(fake.Options with { Settings = HoldStart(release) });
+            try
+            {
+                using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
+                using var window = new EditorWindow(new CodeEditor { Document = document });
+                await fake.WaitForAsync("initialized");
+                window.Editor.Selection = new TextSelection(4);
+
+                window.Press(Key.Space, KeyModifiers.Control);
+                release.Set();
+
+                await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+                fake.LinesStartingWith("completion ").ShouldBeEmpty();
+            }
+            finally
+            {
+                release.Set();
+            }
+        });
+
+    [Fact]
+    public Task Ctrl_Space_while_the_server_starts_says_No_suggestions_when_the_start_fails() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer("--initialize", "never");
+            var time = new ManualTime();
+            using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await fake.WaitForAsync("initialize ");
+            window.Editor.Selection = new TextSelection(4);
+            window.Press(Key.Space, KeyModifiers.Control);
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+
+            // A new server has 60 s to answer initialize; then its process ends.
+            time.Advance(TimeSpan.FromSeconds(60));
+
+            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            server.State.ShouldBe(LanguageServerState.Restarting);
+        });
+
+    [Fact]
+    public Task Ctrl_Space_does_not_apply_without_a_server_nor_once_the_server_stopped_which_ends_its_wait() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer("--initialize", "never");
+            var server = new LanguageServer(fake.Options);
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await fake.WaitForAsync("initialize ");
+            window.Editor.Selection = new TextSelection(1);
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeTrue();
+
+            server.Dispose();
+
+            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            window.Press(Key.Escape);
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeFalse();
+            window.Editor.Document = CodeDocument.Create(CodeLanguage.PlainText, "x");
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeFalse();
+            List(window).ShouldBeNull();
+        });
+
+    [Fact]
     public Task Asked_by_key_a_list_that_typing_filters_empty_stays_frozen_while_the_caret_is_in_a_word() =>
         _ui.Run(async () =>
         {
@@ -2418,6 +2528,18 @@ public sealed class CompletionTests(UiFixture ui)
         using CodeDocument barrier = server.CreateDocument(FakeServer.Commands, $"stderr {mark}");
         await fake.WaitForAsync(mark);
     }
+
+    /// <summary>
+    /// The app's settings for a server whose start waits for <paramref name="release"/>: documents open in it only once
+    /// the start's settings went out.
+    /// </summary>
+    private static Func<LanguageServerSettingsRequest, JsonNode?> HoldStart(ManualResetEventSlim release) =>
+        request =>
+        {
+            if (request.Section is null)
+                release.Wait();
+            return null;
+        };
 
     /// <summary>Puts the caret at <paramref name="offset"/>, presses Ctrl+Space and waits for the list.</summary>
     internal static async Task OpenAsync(EditorWindow window, int offset)

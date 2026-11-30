@@ -33,7 +33,9 @@ namespace Darp.CodeEditor.Completion;
 /// 50 ms for its answer while the list shows nothing says "Loading…", and an answer with nothing says
 /// "No suggestions.", until completion ends or a newer answer has items. That goes on for the requests that completion
 /// asks after the key until it ends, as when the caret moves back. While it says "No suggestions.", a word that typing
-/// starts after where completion was asked asks again, where typing opens completion.
+/// starts after where completion was asked asks again, where typing opens completion. While the document's server
+/// starts, the key applies too: its request waits, unsent, until the server serves the document, and then asks at the
+/// caret; a server without completion, or a process that ends first, answers it with nothing.
 /// </para>
 /// <para>
 /// Up, Down, Page Up and Page Down select among the rows that show, while there is more than one item; with one, they
@@ -48,10 +50,10 @@ namespace Darp.CodeEditor.Completion;
 /// the word, a selection, a command other than completion's that moves the caret, and any other caret move that is not
 /// the keyboard's (<see cref="CaretMoves"/>), as by a click, an undo, code or another editor's edit before the caret, the
 /// editor becoming read-only, the list scrolling out of view, the text losing the keyboard focus, also to the search
-/// bar, which ends an accept that waits for the filter, a server that starts or stops serving the document, new colors,
-/// the list running out of matches, and the editor no longer showing the document. Ending it hides its message too,
-/// and cancels the request still under way with <c>$/cancelRequest</c>, and so does a newer request; a late answer is
-/// dropped.
+/// bar, which ends an accept that waits for the filter, a server that starts or stops serving the document, unless
+/// completion waits for it, new colors, the list running out of matches, and the editor no longer showing the
+/// document. Ending it hides its message too, and cancels the request still under way with <c>$/cancelRequest</c>, and
+/// so does a newer request; a late answer is dropped.
 /// </para>
 /// </remarks>
 internal sealed class CompletionController : IEditorFeature
@@ -117,7 +119,7 @@ internal sealed class CompletionController : IEditorFeature
         _textArea.Caret.PositionChanged += OnCaretPositionChanged;
         _textArea.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, true);
         _textArea.LostFocus += OnClosingChange;
-        _document.LanguageFeaturesChanged += OnClosingChange;
+        _document.LanguageFeaturesChanged += OnLanguageFeaturesChanged;
         _view.LeftView += OnClosingChange;
     }
 
@@ -151,7 +153,7 @@ internal sealed class CompletionController : IEditorFeature
             () => Ask(new CompletionTrigger(CompletionTriggerKind.Invoked), byKey: true),
             needs,
             () =>
-                _document.Features?.Completion is not null
+                (_document.Features?.Completion is not null || _document.IsServerStarting)
                 && _textArea.ReadOnlySectionProvider.CanInsert(_textArea.Caret.Offset)
         );
         commands.Add(
@@ -264,7 +266,7 @@ internal sealed class CompletionController : IEditorFeature
         _textArea.Caret.PositionChanged -= OnCaretPositionChanged;
         _textArea.RemoveHandler(InputElement.PointerPressedEvent, OnPointerPressed);
         _textArea.LostFocus -= OnClosingChange;
-        _document.LanguageFeaturesChanged -= OnClosingChange;
+        _document.LanguageFeaturesChanged -= OnLanguageFeaturesChanged;
         _view.LeftView -= OnClosingChange;
     }
 
@@ -284,7 +286,10 @@ internal sealed class CompletionController : IEditorFeature
         session.Pending?.Cancellation.Cancel();
         session.Pending = request;
         session.LoadingDelay = session.ByKey ? ShowLoadingLater(session, request) : null;
-        AskAsync(session, request, trigger);
+        // While the server starts, the request waits until it serves the document.
+        session.WaitsForServer = _document.IsServerStarting;
+        if (!session.WaitsForServer)
+            AskAsync(session, request, trigger);
     }
 
     /// <summary>
@@ -315,36 +320,42 @@ internal sealed class CompletionController : IEditorFeature
                 trigger,
                 request.Cancellation.Token
             );
-            if (_session != session || session.Pending != request)
-                return;
-            session.Pending = null;
-            session.LoadingDelay = null;
-            if (list is null || list.Items.Count == 0)
-            {
-                // Asked by key, the list says that nothing matches, as the filter finds. Otherwise a complete list
-                // without items ends completion.
-                if (!session.ByKey)
-                {
-                    // An accept that waits for the text and caret that this answer is for does its key's normal
-                    // action: there is nothing to commit from, as when the list that showed matched nothing. Some
-                    // servers answer nothing, incomplete, in strings and comments: asking again on each key there
-                    // would never end.
-                    KeyGesture? pressed = _filter.TakeWaitingKey();
-                    Close();
-                    _quickSuggest.Quiet(request);
-                    if (pressed is { } key)
-                        _performKey(key);
-                    return;
-                }
-                list ??= new CompletionList([], isIncomplete: false, resolve: null);
-            }
-            session.Answer = new CompletionAnswer(list, request);
-            Update();
+            if (_session == session && session.Pending == request)
+                Answer(session, request, list);
         }
         catch (Exception e)
         {
             Logger.TryGet(LogEventLevel.Error, AssetFiles.LogArea)?.Log(this, "Completion failed: {Exception}", e);
         }
+    }
+
+    /// <summary>Shows <paramref name="list"/>, the answer to <paramref name="request"/>, which was under way.</summary>
+    private void Answer(CompletionSession session, CompletionRequest request, CompletionList? list)
+    {
+        session.Pending = null;
+        session.LoadingDelay = null;
+        session.WaitsForServer = false;
+        if (list is null || list.Items.Count == 0)
+        {
+            // Asked by key, the list says that nothing matches, as the filter finds. Otherwise a complete list
+            // without items ends completion.
+            if (!session.ByKey)
+            {
+                // An accept that waits for the text and caret that this answer is for does its key's normal
+                // action: there is nothing to commit from, as when the list that showed matched nothing. Some
+                // servers answer nothing, incomplete, in strings and comments: asking again on each key there
+                // would never end.
+                KeyGesture? pressed = _filter.TakeWaitingKey();
+                Close();
+                _quickSuggest.Quiet(request);
+                if (pressed is { } key)
+                    _performKey(key);
+                return;
+            }
+            list ??= new CompletionList([], isIncomplete: false, resolve: null);
+        }
+        session.Answer = new CompletionAnswer(list, request);
+        Update();
     }
 
     /// <summary>Follows the caret: filters the list with what is typed, asks again, or ends completion.</summary>
@@ -482,6 +493,24 @@ internal sealed class CompletionController : IEditorFeature
     private void OnBufferTextChanged(object? sender, EventArgs e) => Update();
 
     private void OnClosingChange(object? sender, EventArgs e) => Close();
+
+    /// <summary>
+    /// A server that starts or stops serving the document ends completion: what it asked is outdated. A request that
+    /// waits for the server to start is asked now, at the caret, once the server serves the document with completion;
+    /// otherwise, as when its process ended first, it is answered with nothing.
+    /// </summary>
+    private void OnLanguageFeaturesChanged(object? sender, EventArgs e)
+    {
+        if (_session is not { WaitsForServer: true, Pending: { } waiting } session)
+            Close();
+        else if (
+            _document.Features?.Completion is not null
+            && _textArea.ReadOnlySectionProvider.CanInsert(_textArea.Caret.Offset)
+        )
+            Ask(new CompletionTrigger(CompletionTriggerKind.Invoked));
+        else
+            Answer(session, waiting, null);
+    }
 
     /// <summary>A click in the text ends completion, also one that leaves the caret where it is.</summary>
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e) => Close();

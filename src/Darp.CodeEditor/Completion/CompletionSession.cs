@@ -73,6 +73,9 @@ internal sealed class CompletionSession
     /// <summary>Whether the user asked by key: when nothing matches, the list freezes or says so.</summary>
     public bool ByKey { get; set; }
 
+    /// <summary>Whether the request under way waits for the server to start serving the document, unsent.</summary>
+    public bool WaitsForServer { get; set; }
+
     /// <summary>
     /// The wait before "Loading…" shows for the request under way, asked by key; null for none. Setting it ends the
     /// wait before.

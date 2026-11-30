@@ -373,6 +373,14 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
     /// </summary>
     internal ServerFeatures? FeaturesOf(ServerDocument document) => Connection()?.FeaturesOf(document);
 
+    /// <summary>
+    /// Whether a process serves the documents or will: one starts, runs or restarts; not once the server failed or
+    /// stopped. Editors that wait for it to open a document learn the end of that wait from the document's
+    /// <see cref="CodeDocument.LanguageFeaturesChanged"/>, also when the process ends before it opened it.
+    /// </summary>
+    internal bool WillServe =>
+        State is LanguageServerState.Starting or LanguageServerState.Running or LanguageServerState.Restarting;
+
     /// <summary>The id of the running process; null without one. Tests of a real server use it to end it.</summary>
     internal int? ProcessId => Connection()?.ProcessId;
 
@@ -423,6 +431,7 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         {
             if (_connection != connection)
                 return;
+            EndWaits(connection);
             if (!hung && ranFor >= s_stableAfter)
                 (_failures, _hangs) = (0, 0);
             _failures++;
@@ -499,10 +508,24 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         SetState(LanguageServerState.Stopped);
         _restartTimer?.Dispose();
         _restartTimer = null;
+        EndWaits(_connection);
         _documents.Clear();
         ServerConnection? connection = _connection;
         _connection = null;
         return connection;
+    }
+
+    /// <summary>
+    /// Guarded: <paramref name="connection"/> will not serve the documents, as it ended or the server stopped: if it
+    /// had not opened them, their editors, which may wait for it, learn it now. Those that it opened learn it as it
+    /// ends.
+    /// </summary>
+    private void EndWaits(ServerConnection? connection)
+    {
+        if (connection is { AreDocumentsOpen: true })
+            return;
+        foreach (ServerDocument document in _documents)
+            document.Owner.OnLanguageFeaturesChanged();
     }
 
     /// <summary>Guarded.</summary>

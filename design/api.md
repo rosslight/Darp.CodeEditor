@@ -177,7 +177,7 @@ On macOS, Cmd takes Ctrl's place, except in Ctrl+Space. Where a key has two comm
 runs.
 
 - **A key whose command does not apply goes on** to the next binding and to the app: Ctrl+Z with nothing to undo,
-  Ctrl+Space without a server that completes, and every key of an editor
+  Ctrl+Space without a server that completes or starts, and every key of an editor
   without a document. Commands on the text need
   the text to have the keyboard, so the search bar's text boxes keep their own clipboard keys; the find commands work
   from the search bar too.
@@ -412,7 +412,8 @@ How the client talks to a server, where the protocol leaves a choice:
   completion's, which the typing since filters. Editors ask only once the document is open in the server's process,
   after the start's settings went out: until then they get nothing, and when it opens there, not when the server
   runs, they learn that the server serves it, so a hover, completion and signature help end, and semantic tokens are
-  asked for again.
+  asked for again. A process that ends before it opened its documents tells their editors too, and so does disposing
+  the server then: completion asked for by key waits for the server to start (section 6).
 - **Hover** is asked when the pointer has rested on a character for a fixed 300 ms on the document's clock, at that
   character's position, or at a line's end within a space's width after it, where an empty diagnostic's squiggle is;
   moving to another character starts the wait again, and no hover starts while a button is down. The diagnostics show
@@ -515,7 +516,11 @@ How the client talks to a server, where the protocol leaves a choice:
     completion ends or a newer answer has items; a word that typing starts after where it was asked asks again, where
     typing opens completion. Asked for by key, a request that has waited 50 ms on the document's clock while the list
     shows nothing says "Loading…" until its answer shows, as in VS Code; completion opened by typing shows neither
-    message. Matching runs off the UI thread,
+    message. Ctrl+Space also applies while the server starts, restarts, or runs without having opened the document
+    yet: its request waits, unsent, says "Loading…" as any other, and is asked at the caret once the server has opened
+    the document; a server that opens it without completion, a process that ends first and a server that is disposed
+    answer it with nothing, so it says "No suggestions.". Without a server, or once it failed or was disposed, the key
+    does not apply. Matching runs off the UI thread,
     whatever the list's length and the typed text's: each change cancels the filter under way, and the list shows the
     newest result, the previous one meanwhile. The UI thread reads no text for it, and matching reads the first 128
     characters of an item's typed text, as VS Code's does: an edit that starts further before the caret, also when
@@ -1323,7 +1328,11 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
   millisecond before, and stays while the user types and while moving back asks again, until the answer's list shows;
   typing that opens completion shows no such message. An empty answer says "No suggestions." while the user types on
   in the word and moves on in the line, until Escape, and a word typed after it asks again and its list shows. A
-  trigger character typed while a list asked for by key shows asks again, and the new list shows;
+  trigger character typed while a list asked for by key shows asks again, and the new list shows. Ctrl+Space while
+  the start's settings hold back the document says "Loading…" at 50 ms and asks once the server opened it, for the
+  word typed meanwhile; it says "No suggestions." when the server opens it without completion, when the process does
+  not answer `initialize` within its 60 s, and when the server is disposed, after which the key no longer applies, as
+  without a server;
 - signature help opens on "(" with the active parameter in bold and its Markdown, moves the parameter at once on ",",
   asks again only after 120 ms without an edit, with a clock that the test advances, also after an edit that leaves
   the caret where it was, shows the other signatures on

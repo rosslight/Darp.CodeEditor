@@ -284,8 +284,8 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     internal event EventHandler? Disposed;
 
     /// <summary>
-    /// Raised on the UI thread when a server started or stopped serving the document, for the editors that show it:
-    /// what they asked the server before is outdated, and they ask again.
+    /// Raised on the UI thread when a server started or stopped serving the document, or a process ended before it
+    /// served it, for the editors that show it: what they asked the server before is outdated, and they ask again.
     /// </summary>
     internal event EventHandler? LanguageFeaturesChanged;
 
@@ -365,6 +365,12 @@ public abstract class CodeDocument : INotifyPropertyChanged, IDisposable
     /// completion; null without a running server.
     /// </summary>
     internal ServerFeatures? Features => ServerBinding?.Features;
+
+    /// <summary>
+    /// Whether the server that serves the document is still to open it: its process starts, runs without having opened
+    /// it yet, or restarts. <see cref="LanguageFeaturesChanged"/> ends that, also when the process ends first.
+    /// </summary>
+    internal bool IsServerStarting => Features is null && ServerBinding?.WillServe == true;
 
     /// <summary>
     /// The clock of the editors' pauses before they ask the server: its options' <c>TimeProvider</c>, so that tests can

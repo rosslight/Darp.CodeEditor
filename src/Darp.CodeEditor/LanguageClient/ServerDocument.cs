@@ -104,6 +104,9 @@ internal sealed class ServerDocument
 
     public ServerFeatures? Features => _server.FeaturesOf(this);
 
+    /// <inheritdoc cref="LanguageServer.WillServe" />
+    public bool WillServe => _server.WillServe;
+
     public TimeProvider TimeProvider => _server.TimeProvider;
 
     public void OnDisposed() => _server.Close(this);
