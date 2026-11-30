@@ -24,8 +24,17 @@ internal sealed class CompletionSymbols
 
     private readonly Dictionary<string, List<ISymbol>> _byName = [];
 
-    private CompletionSymbols(IEnumerable<ISymbol> symbols)
+    /// <summary>The type whose own methods come first; null for none.</summary>
+    private readonly ITypeSymbol? _receiver;
+
+    /// <param name="symbols">What the word can name.</param>
+    /// <param name="receiver">
+    /// The type whose members the word names: the receiver's after a dot, the base type after <c>base.</c>, the
+    /// initialized type in an initializer, and the enclosing type otherwise.
+    /// </param>
+    private CompletionSymbols(IEnumerable<ISymbol> symbols, ITypeSymbol? receiver)
     {
+        _receiver = receiver?.OriginalDefinition;
         foreach (ISymbol symbol in symbols)
         {
             if (!_byName.TryGetValue(symbol.Name, out List<ISymbol>? named))
@@ -38,41 +47,50 @@ internal sealed class CompletionSymbols
     public static CompletionSymbols At(SemanticModel model, int position, CancellationToken cancellationToken)
     {
         SyntaxToken before = SignatureCandidates.TokenBefore(model.SyntaxTree.GetRoot(cancellationToken), position);
+        INamedTypeSymbol? enclosing = model.GetEnclosingSymbol(position, cancellationToken) switch
+        {
+            INamedTypeSymbol type => type,
+            { } symbol => symbol.ContainingType,
+            null => null,
+        };
         // An entry of an initializer, after its "{" or a ",".
         if (
             before.Kind() is SyntaxKind.OpenBraceToken or SyntaxKind.CommaToken
             && before.Parent is InitializerExpressionSyntax initializer
-            && Entries(model, initializer, position, cancellationToken) is { } entries
+            && Entries(model, initializer, position, cancellationToken) is ({ } entries, var initialized)
         )
         {
-            return new(entries);
+            return new(entries, initialized ?? enclosing);
         }
         // Through "base", its protected members are reachable too, and its static ones are not.
         if (before.Parent is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
-            return new(model.LookupBaseMembers(position).Where(symbol => !symbol.IsStatic));
+            return new(model.LookupBaseMembers(position).Where(symbol => !symbol.IsStatic), enclosing?.BaseType);
         if (SignatureCandidates.ReceiverOf(before.Parent) is { } receiver)
         {
+            ITypeSymbol? type = SignatureCandidates.ReceiverTypeOf(model, before.Parent, cancellationToken);
             return new(
-                SignatureCandidates.ReceiverTypeOf(model, before.Parent, cancellationToken) is { } type
-                    ? SignatureCandidates.OfReceiver(
+                type is null
+                    ? []
+                    : SignatureCandidates.OfReceiver(
                         model,
                         receiver,
                         model.LookupSymbols(position, type, includeReducedExtensionMethods: true),
                         cancellationToken
-                    )
-                    : []
+                    ),
+                type
             );
         }
-        return new(model.LookupSymbols(position));
+        return new(model.LookupSymbols(position), enclosing);
     }
 
     /// <summary>
     /// What an entry of <paramref name="initializer"/> names: the members of an object initializer's type, or of a
     /// <c>with</c> expression's, also of one that Roslyn parses as a collection initializer until its first <c>=</c>, as
     /// <c>new C { Na</c>, for a type that is no collection; and for a collection's entries, values in scope and then its
-    /// members. Null for any other initializer.
+    /// members. Null for any other initializer. The type is the initialized one for an object's entries, and null for a
+    /// collection's, which are values in scope.
     /// </summary>
-    private static IEnumerable<ISymbol>? Entries(
+    private static (IEnumerable<ISymbol> Entries, ITypeSymbol? Type)? Entries(
         SemanticModel model,
         InitializerExpressionSyntax initializer,
         int position,
@@ -90,8 +108,8 @@ internal sealed class CompletionSymbols
             ? []
             : model.LookupSymbols(position, type).Where(symbol => !symbol.IsStatic);
         return isObject || (type is not null && !IsCollection(type))
-            ? members
-            : model.LookupSymbols(position).Concat(members);
+            ? (members, type)
+            : (model.LookupSymbols(position).Concat(members), null);
     }
 
     private static bool IsCollection(ITypeSymbol type) =>
@@ -112,11 +130,35 @@ internal sealed class CompletionSymbols
     public bool IsScriptVariable(CompletionItem item) =>
         Of(item).Any(symbol => symbol is IFieldSymbol { ContainingType.IsScriptClass: true });
 
-    /// <summary>Whether <paramref name="item"/> names only methods that every object has, or overrides of them.</summary>
-    public bool IsObjectMethod(CompletionItem item)
+    /// <summary>
+    /// Whose method <paramref name="item"/> names: the receiver's own, also an override, an inherited one, one that every
+    /// object has, also as a base type's override, or an extension method. Of several methods of its name, the first of
+    /// these; null for an item of no known method.
+    /// </summary>
+    public MethodOwner? OwnerOf(CompletionItem item)
     {
-        IReadOnlyList<ISymbol> symbols = Of(item);
-        return symbols.Count > 0 && symbols.All(symbol => symbol is IMethodSymbol method && IsObjects(method));
+        MethodOwner? owner = null;
+        foreach (ISymbol symbol in Of(item))
+        {
+            if (symbol is IMethodSymbol method && OwnerOf(method) is var next && (owner is null || next < owner))
+                owner = next;
+        }
+        return owner;
+    }
+
+    private MethodOwner OwnerOf(IMethodSymbol method)
+    {
+        // A static class's extension methods are its own where it is the receiver, as in "Enumerable.".
+        if (SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, _receiver))
+            return MethodOwner.Own;
+        // Classic extension methods, and the members of C# 14's extension blocks.
+        if (
+            method.ReducedFrom is not null
+            || method.IsExtensionMethod
+            || method.ContainingType is { IsExtension: true }
+        )
+            return MethodOwner.Extension;
+        return IsObjects(method) ? MethodOwner.Object : MethodOwner.Inherited;
     }
 
     /// <summary>The symbols of <paramref name="item"/>'s name, its generic methods for a generic method's item.</summary>
@@ -157,4 +199,23 @@ internal sealed class CompletionSymbols
             // A range variable's type is not public.
             _ => null,
         };
+}
+
+/// <summary>
+/// Whose method an item of a completion list names, in the order of the list
+/// (<see cref="CompletionSymbols.OwnerOf(CompletionItem)"/>).
+/// </summary>
+internal enum MethodOwner
+{
+    /// <summary>The receiver's type, also as an override.</summary>
+    Own,
+
+    /// <summary>A base type of the receiver's, or another type that it reaches.</summary>
+    Inherited,
+
+    /// <summary><see cref="object"/>, also as a base type's override.</summary>
+    Object,
+
+    /// <summary>An extension method.</summary>
+    Extension,
 }
