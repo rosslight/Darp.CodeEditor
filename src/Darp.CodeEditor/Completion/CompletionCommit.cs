@@ -71,11 +71,14 @@ internal sealed class CompletionCommit : IDisposable
     public void Commit(CompletionItem item, CompletionAnswer answer, bool replace, ItemResolve? late)
     {
         CompletionRequest request = answer.Request;
+        // The text that the server answered for, which the item's edits are offsets of: the request's, or a later one
+        // that had the same text up to where completion was asked, when the request waited for the server's start.
+        TextSnapshot asked = answer.List.Snapshot;
         int caret = _textArea.Caret.Offset;
         // Text typed at the caret goes in the range, and once the rest of the word is deleted, also by another editor or
         // code, the text after it stays out.
         TextRange since = TextRange.FromBounds(request.Offset, replace ? item.ReplaceRange.End : item.Edit.Range.End);
-        int end = _document.MapToCurrent(request.Snapshot, since).End;
+        int end = _document.MapToCurrent(asked, since).End;
         var range = TextRange.FromBounds(
             item.Edit.Range.Start,
             Math.Min(_buffer.GetLineByOffset(caret).EndOffset, Math.Max(caret, end))
@@ -88,7 +91,7 @@ internal sealed class CompletionCommit : IDisposable
             late?.Cancellation.Cancel();
             return;
         }
-        List<CompletionEdit> edits = Mapped(request.Snapshot, item.AdditionalEdits ?? []) is { } additional
+        List<CompletionEdit> edits = Mapped(asked, item.AdditionalEdits ?? []) is { } additional
             ? WithoutOverlaps([main], additional)
             : [main];
         if (!edits.TrueForAll(CanChange))
@@ -117,7 +120,7 @@ internal sealed class CompletionCommit : IDisposable
         string? waiting =
             late is not null && item.Command == CodeEditorCommands.TriggerParameterHints ? item.Command : null;
         if (late is not null)
-            ApplyLateEdits(late, request.Snapshot, waiting);
+            ApplyLateEdits(late, asked, waiting);
         if (item.Command is { } command && command != waiting)
             PostCommand(command);
     }

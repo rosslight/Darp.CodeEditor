@@ -2578,12 +2578,13 @@ public sealed class CompletionTests(UiFixture ui)
             using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
             ranking.Hold();
 
-            // Enter comes before the filter of the dot has run: both rows still match "System.".
+            // Enter comes before the filter of the dot has run: both rows still match "System.", but they are left
+            // behind, so Enter breaks the line at once.
             TypeAlone(window, ".");
             await fake.WaitForAsync("completion ", 2);
             PressAlone(window, Key.Enter);
 
-            document.Text.ShouldBe("System.");
+            document.Text.ShouldBe("System." + document.LineBreak);
             await ranking.ReleaseAndWaitAsync();
             await EditorWindow.RunPostedJobsAsync();
             document.Text.ShouldBe("System." + document.LineBreak);
@@ -2612,6 +2613,178 @@ public sealed class CompletionTests(UiFixture ui)
             await EditorWindow.RunPostedJobsAsync();
             Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
             List(window).ShouldNotBeNull().Message.ShouldBe("No suggestions.");
+        });
+
+    [Fact]
+    public Task Tab_on_an_item_asked_for_while_the_server_started_replaces_the_word_that_the_server_has() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var release = new ManualResetEventSlim();
+            await using var server = new LanguageServer(fake.Options with { Settings = HoldStart(release) });
+            try
+            {
+                // As a server answers at "Con|sole": the item inserts over "Con" and replaces "Console".
+                JsonNode items = Parse(
+                    """
+                    { "items": [ { "label": "Console", "textEdit": { "newText": "Console",
+                      "insert": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } },
+                      "replace": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 7 } }
+                    } } ] }
+                    """
+                );
+                using CodeDocument answer = server.CreateDocument(
+                    FakeServer.Commands,
+                    $"completion {items.ToJsonString()}"
+                );
+                using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Conole.WriteLine()");
+                using var window = new EditorWindow(new CodeEditor { Document = document });
+                await fake.WaitForAsync("initialized");
+                window.Editor.Selection = new TextSelection(3);
+                window.Press(Key.Space, KeyModifiers.Control);
+                // Typed while the request waits: the server opens the document with it.
+                window.Type("s");
+                release.Set();
+                await WaitForLabelsAsync(window, ["Console"]);
+
+                window.Press(Key.Tab);
+
+                document.Text.ShouldBe("Console.WriteLine()");
+            }
+            finally
+            {
+                release.Set();
+            }
+        });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Tab)]
+    public Task An_accept_of_rows_that_a_trigger_character_left_commits_no_row_of_the_answer_that_follows(Key key) =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Items("System.Console", "System.Collections")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 6);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            ranking.Hold();
+            TypeAlone(window, ".");
+            await fake.WaitForAsync("completion ", 2);
+
+            // The key comes while the request and the filter for the dot wait, and the new answer comes first.
+            PressAlone(window, key);
+            using CodeDocument members = await SetCompletionAsync(server, fake, Items("Math"));
+            using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
+            await Wait.UntilAsync(() => ranking.Held >= 2 || List(window) is null);
+            await ranking.ReleaseAndWaitAsync();
+            await EditorWindow.RunPostedJobsAsync();
+
+            document.Text.ShouldNotContain("Math");
+            if (key == Key.Enter)
+                document.Text.ShouldBe("System." + document.LineBreak);
+        });
+
+    [Fact]
+    public Task A_click_on_a_frozen_row_that_a_trigger_character_left_commits_nothing() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("System.Console"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 6);
+            window.Type("z");
+            await WaitForFrozenAsync(window, "System.Console");
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            ranking.Hold();
+            TypeAlone(window, ".");
+            await fake.WaitForAsync("completion ", 2);
+
+            window.Click(RowCenter(window, 0), MouseButton.Left);
+
+            document.Text.ShouldBe("Systemz.");
+        });
+
+    [Fact]
+    public Task Asked_by_key_No_suggestions_stays_while_moving_back_in_the_word_asks_again() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items());
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "one");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            window.Editor.Selection = new TextSelection(3);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+
+            window.Press(Key.Left);
+
+            await fake.WaitForAsync("completion ", 2);
+            await ranking.RanAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldNotBeNull().Message.ShouldBe("No suggestions.");
+        });
+
+    [Fact]
+    public Task No_row_of_an_answer_from_a_server_that_stopped_shows_again() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var server = new LanguageServer(fake.Options);
+            try
+            {
+                using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Print"));
+                using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "p");
+                int changes = 0;
+                document.LanguageFeaturesChanged += (_, _) => changes++;
+                var ranking = new HeldScheduler();
+                using var window = new EditorWindow(
+                    new CodeEditor { Document = document, BackgroundScheduler = ranking }
+                );
+                await StartServingAsync(server, document);
+                await EditorWindow.RunPostedJobsAsync();
+                changes = 0;
+                using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+                window.Editor.Selection = new TextSelection(1);
+                window.Press(Key.Space, KeyModifiers.Control);
+                await fake.WaitForAsync("completion ");
+                window.Type("x");
+                using CodeDocument release = await CommandAsync(
+                    server,
+                    fake,
+                    "release-completion",
+                    "released completion"
+                );
+                await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+
+                server.Dispose();
+                await Wait.UntilAsync(() => changes > 0);
+                window.Press(Key.Back);
+
+                await ranking.RanAsync();
+                await EditorWindow.RunPostedJobsAsync();
+                Labels(window).ShouldBeEmpty();
+                List(window).ShouldNotBeNull().Message.ShouldBe("No suggestions.");
+            }
+            finally
+            {
+                server.Dispose();
+            }
         });
 
     [Fact]

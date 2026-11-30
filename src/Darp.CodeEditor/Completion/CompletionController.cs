@@ -127,6 +127,12 @@ internal sealed class CompletionController : IEditorFeature
     /// <summary>Whether the list shows items, frozen or not.</summary>
     private bool IsShowing => _session is not null && _filter.IsShowing;
 
+    /// <summary>
+    /// Whether the accept keys apply: the list shows items that are not left behind. Otherwise the key does its normal
+    /// action, as without a list.
+    /// </summary>
+    private bool CanAccept => IsShowing && !_filter.IsLeftBehind;
+
     /// <summary>Whether the user asked by key: when nothing matches, the list freezes or says so.</summary>
     public bool ByKey => _session?.ByKey == true;
 
@@ -163,12 +169,12 @@ internal sealed class CompletionController : IEditorFeature
             CommandNeeds.TextFocus,
             () => IsShowing
         );
-        commands.Add(CodeEditorCommands.AcceptSelectedSuggestion, () => Accept(replace: false), needs, () => IsShowing);
+        commands.Add(CodeEditorCommands.AcceptSelectedSuggestion, () => Accept(replace: false), needs, () => CanAccept);
         commands.Add(
             CodeEditorCommands.AcceptAlternativeSelectedSuggestion,
             () => Accept(replace: true),
             needs,
-            () => IsShowing
+            () => CanAccept
         );
     }
 
@@ -249,7 +255,7 @@ internal sealed class CompletionController : IEditorFeature
         _session = null;
         session.Pending?.Cancellation.Cancel();
         session.LoadingDelay = null;
-        _filter.Hide();
+        _filter.End();
         _view.Hide();
         _resolver.Clear();
         return showed;
@@ -368,7 +374,7 @@ internal sealed class CompletionController : IEditorFeature
                     _performKey(key);
                 return;
             }
-            list ??= new CompletionList([], isIncomplete: false, resolve: null);
+            list ??= new CompletionList([], isIncomplete: false, resolve: null, request.Snapshot);
         }
         session.Answer = new CompletionAnswer(list, request);
         Update();
@@ -440,13 +446,14 @@ internal sealed class CompletionController : IEditorFeature
 
     /// <summary>
     /// A click on a row commits its item where a commit may: also on a frozen list while the filter of what was typed
-    /// last still runs, as the frozen list's rows show what the click commits.
+    /// last still runs, as the frozen list's rows show what the click commits; never from rows left behind.
     /// </summary>
     private void OnClicked(int index)
     {
         if (
             _session is { } session
             && _filter.IsShowing
+            && !_filter.IsLeftBehind
             && index >= 0
             && index < _filter.Items.Count
             && (_filter.IsFrozen || _filter.CanCommit(index, session.Answer))
@@ -522,12 +529,25 @@ internal sealed class CompletionController : IEditorFeature
 
     /// <summary>
     /// A server that starts or stops serving the document ends a list that shows: its rows are the server's before. A
-    /// request under way ends with its answer, nothing from a server that ended, and "No suggestions." stays.
+    /// request under way ends with its answer, nothing from a server that ended, and "No suggestions." stays. An answer
+    /// held, as for "No suggestions.", is the server's before too: an answer with nothing, but incomplete, takes its
+    /// place, so that none of its rows shows again and the next character typed in the word asks again.
     /// </summary>
     private void OnLanguageFeaturesChanged(object? sender, EventArgs e)
     {
         if (_filter.IsShowing)
+        {
             Close();
+            return;
+        }
+        if (_session?.Answer is not { } answer)
+            return;
+        _session.Answer = answer with
+        {
+            List = new CompletionList([], isIncomplete: true, resolve: null, answer.List.Snapshot),
+        };
+        // The filter of the answer before, if one runs, gives way.
+        _filter.Run(_session.Answer);
     }
 
     /// <summary>A click in the text ends completion, also one that leaves the caret where it is.</summary>

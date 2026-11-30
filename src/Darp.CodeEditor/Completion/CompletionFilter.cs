@@ -87,6 +87,13 @@ internal sealed class CompletionFilter
     public CompletionAnswer? ShownAnswer => _shown?.Answer;
 
     /// <summary>
+    /// Whether the rows that show are left behind: the caret left the word that their answer was asked for, as for a
+    /// trigger character, while a newer request is under way, whose answer takes their place. No key, click or commit
+    /// character commits from them, and an accept does not wait for a later answer either.
+    /// </summary>
+    public bool IsLeftBehind => _shown is { } shown && IsLeftBehindAt(CurrentKey(shown.Answer));
+
+    /// <summary>
     /// Filters <paramref name="answer"/> for the text up to the caret, off the UI thread, unless that filter runs or
     /// shows already: the filter under way stops, and the list shows the new one's result once it has run.
     /// </summary>
@@ -150,7 +157,7 @@ internal sealed class CompletionFilter
     /// </summary>
     public bool CanCommit(int index, CompletionAnswer? answer)
     {
-        if (_shown is not { } shown || IsLeftBehind(CurrentKey(shown.Answer)))
+        if (_shown is not { } shown || IsLeftBehind)
             return false;
         if (answer is not null && shown == CurrentKey(answer))
             return true;
@@ -191,23 +198,28 @@ internal sealed class CompletionFilter
     }
 
     /// <summary>
-    /// Hides the list, as completion waits for an answer or ends: the filter under way stops, and an accept that waits
-    /// for it is dropped. Only what the filter showed goes: "Loading…" stays while a newer request waits, and shows
-    /// once its wait is long enough.
+    /// Hides the rows, as completion waits for an answer: the filter under way stops, and an accept that waits for it
+    /// is dropped. "No suggestions." stays until completion ends or a newer answer has items, and so does "Loading…"
+    /// while a newer request waits; it shows once that request's wait is long enough.
     /// </summary>
     public void Hide()
     {
-        if (!Forget())
+        bool showedRows = IsShowing;
+        bool saysNoMatch = ShowsNoMatch;
+        End();
+        ShowsNoMatch = saysNoMatch;
+        if (!showedRows)
             return;
         _view.Hide();
         _owner.ShowLoadingIfDue();
     }
 
-    /// <summary>Forgets what the list shows, without hiding it, as <see cref="Hide"/> does.</summary>
-    /// <returns>Whether the list showed items or said that nothing matches.</returns>
-    private bool Forget()
+    /// <summary>
+    /// Forgets what the list shows, without hiding it, as completion ends or replaces it: the filter under way stops,
+    /// and an accept that waits for it is dropped.
+    /// </summary>
+    public void End()
     {
-        bool showed = IsShowing || ShowsNoMatch;
         ShowsNoMatch = false;
         _frozenAt = null;
         _filtering?.Cancellation.Cancel();
@@ -216,7 +228,6 @@ internal sealed class CompletionFilter
         _shown = null;
         Items = [];
         _resolver.Hide();
-        return showed;
     }
 
     /// <summary>
@@ -252,7 +263,7 @@ internal sealed class CompletionFilter
     /// </summary>
     private void Show(FilterKey key, RankedItems filtered)
     {
-        bool leftBehind = IsLeftBehind(key);
+        bool leftBehind = IsLeftBehindAt(key);
         if (filtered.Items.Count == 0 || leftBehind)
         {
             KeyGesture? pressed = _waiting is { } waiting && waiting.At == key ? waiting.Key : null;
@@ -262,14 +273,10 @@ internal sealed class CompletionFilter
             bool byKey = _owner.ByKey;
             bool more = key.Answer.List.IsIncomplete || _owner.Asking;
             if (leftBehind)
-            {
-                // "No suggestions." stays until a newer answer has items, as in VS Code.
-                if (!ShowsNoMatch)
-                    Hide();
-            }
+                Hide();
             else if (byKey && _shown?.Answer != key.Answer)
             {
-                Forget();
+                End();
                 ShowsNoMatch = true;
                 _view.ShowNoSuggestions(key.Answer.Request.Word.Start);
             }
@@ -337,7 +344,7 @@ internal sealed class CompletionFilter
     /// Whether the rows for <paramref name="key"/> are left behind: the caret left the word that their answer was asked
     /// for, as for a trigger character, while a newer request is under way, whose answer takes their place.
     /// </summary>
-    private bool IsLeftBehind(FilterKey key) => _owner.Asking && !IsInAskedWord(key);
+    private bool IsLeftBehindAt(FilterKey key) => _owner.Asking && !IsInAskedWord(key);
 
     /// <summary>Whether the caret of <paramref name="key"/> is in the word that its answer was asked for.</summary>
     private bool IsInAskedWord(FilterKey key) =>

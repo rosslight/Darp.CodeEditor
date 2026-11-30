@@ -274,8 +274,17 @@ internal sealed class ServerConnection
     /// <paramref name="cancellationToken"/> cancelled the request. The list resolves its items with this process only,
     /// while the document stays open in it.
     /// </summary>
+    /// <remarks>
+    /// The request goes out for the text that the server has, read in one step with sending it, so that no change comes
+    /// between; the list's edits are offsets of that text. A request that waited for the server's start was asked for
+    /// an older text, the same up to its position while its answer counts: a change before the position makes the
+    /// editor ask again, and drop this answer.
+    /// </remarks>
     /// <param name="document">The document.</param>
-    /// <param name="snapshot">The document's text that the word is in.</param>
+    /// <param name="snapshot">
+    /// The document's text that the word is in; the server's text, which the request goes out for, may be later, the
+    /// same up to the word's end while the answer counts.
+    /// </param>
     /// <param name="word">The word before the caret, which ends at the caret: what items without an edit replace.</param>
     /// <param name="trigger">How completion was asked for.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -287,36 +296,46 @@ internal sealed class ServerConnection
         CancellationToken cancellationToken
     )
     {
-        if (Target(document) is not { Features.Completion: { } provider } target)
-            return Task.FromResult<CompletionList?>(null);
-        var parameters = new CompletionParams(
-            new TextDocumentIdentifier(target.Uri),
-            Positions.ToLsp(snapshot.GetPosition(word.End)),
-            new CompletionContext(trigger.Kind, trigger.Character?.ToString())
-        );
-        (JsonRpcConnection rpc, string uri, _) = target;
-        Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve = provider.Resolves
-            ? (item, token) =>
-                // Only while the document is open in this process as it was when the item came, as every request.
-                Target(document) is { } now
-                && now.Rpc == rpc
-                && now.Uri == uri
-                    ? RequestForEditorAsync(
-                        rpc,
-                        "completionItem/resolve",
-                        writer => item.Source.WriteTo(writer),
-                        result => CompletionList.Resolved(item, result, snapshot),
-                        token
-                    )
-                    : Task.FromResult<CompletionItem?>(null)
-            : null;
-        return RequestForEditorAsync(
-            rpc,
-            "textDocument/completion",
-            writer => JsonSerializer.Serialize(writer, parameters, LspJsonContext.Default.CompletionParams),
-            result => CompletionList.Read(result, snapshot, word, provider.CommitCharacters, resolve),
-            cancellationToken
-        );
+        lock (_lock)
+        {
+            if (
+                _running is not { Features.Completion: { } provider } running
+                || !_documents.TryGetValue(document, out OpenDocument? open)
+                || open.Latest is not { } known
+            )
+            {
+                return Task.FromResult<CompletionList?>(null);
+            }
+            JsonRpcConnection rpc = running.Rpc;
+            string uri = open.Uri;
+            var parameters = new CompletionParams(
+                new TextDocumentIdentifier(uri),
+                Positions.ToLsp(known.GetPosition(word.End)),
+                new CompletionContext(trigger.Kind, trigger.Character?.ToString())
+            );
+            Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve = provider.Resolves
+                ? (item, token) =>
+                    // Only while the document is open in this process as it was when the item came, as every request.
+                    Target(document) is { } now
+                    && now.Rpc == rpc
+                    && now.Uri == uri
+                        ? RequestForEditorAsync(
+                            rpc,
+                            "completionItem/resolve",
+                            writer => item.Source.WriteTo(writer),
+                            result => CompletionList.Resolved(item, result, known),
+                            token
+                        )
+                        : Task.FromResult<CompletionItem?>(null)
+                : null;
+            return RequestForEditorAsync(
+                rpc,
+                "textDocument/completion",
+                writer => JsonSerializer.Serialize(writer, parameters, LspJsonContext.Default.CompletionParams),
+                result => CompletionList.Read(result, known, word, provider.CommitCharacters, resolve),
+                cancellationToken
+            );
+        }
     }
 
     /// <summary>
@@ -1038,6 +1057,9 @@ internal sealed class ServerConnection
 
         /// <summary>The URI that the server knows the document by.</summary>
         public string Uri { get; }
+
+        /// <summary>Guarded: what the server has once the queued message is written; null once closed.</summary>
+        public TextSnapshot? Latest => _latest;
 
         /// <summary>What names the document in the server's URIs, whatever form they take.</summary>
         public string Identity { get; }

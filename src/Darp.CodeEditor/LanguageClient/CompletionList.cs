@@ -17,15 +17,18 @@ internal sealed class CompletionList
     /// <param name="items">The items, sorted by their <see cref="CompletionItem.SortKey"/>.</param>
     /// <param name="isIncomplete">Whether typing more asks the server again.</param>
     /// <param name="resolve">Asks the server that answered to resolve an item; null when it does not resolve.</param>
+    /// <param name="snapshot">The text that the list was asked for, whose offsets its edits are in.</param>
     public CompletionList(
         IReadOnlyList<CompletionItem> items,
         bool isIncomplete,
-        Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve
+        Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve,
+        TextSnapshot snapshot
     )
     {
         Items = items;
         IsIncomplete = isIncomplete;
         _resolve = resolve;
+        Snapshot = snapshot;
     }
 
     /// <summary>The items, sorted by their <see cref="CompletionItem.SortKey"/>.</summary>
@@ -33,6 +36,12 @@ internal sealed class CompletionList
 
     /// <summary>Whether the list may lack items for more typed text: typing more asks the server again.</summary>
     public bool IsIncomplete { get; }
+
+    /// <summary>
+    /// The text that the list was asked for, the server's: its items' edits, also those that their resolve adds, are
+    /// offsets of it.
+    /// </summary>
+    public TextSnapshot Snapshot { get; }
 
     /// <summary>Whether the server resolves items: adds their details, documentation and additional edits.</summary>
     public bool Resolves => _resolve is not null;
@@ -90,7 +99,7 @@ internal sealed class CompletionList
             if (ReadItem(item, snapshot, line, word, wholeWord, commitCharacters) is { } completion)
                 read.Add(completion);
         }
-        return new CompletionList([.. read.OrderBy(item => item.SortKey)], isIncomplete, resolve);
+        return new CompletionList([.. read.OrderBy(item => item.SortKey)], isIncomplete, resolve, snapshot);
     }
 
     /// <summary>
