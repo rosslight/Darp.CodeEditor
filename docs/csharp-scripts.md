@@ -219,8 +219,13 @@ MyApp/
   dotnet/            for a self-contained, trimmed or NativeAOT app
 ```
 
-A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there. A single-file
-app keeps the marked references and what they need outside its bundle.
+A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there, so its
+single file can't use `EnableCompressionInSingleFile`. A single-file app keeps the marked references outside its bundle,
+with every package and project they depend on, as the app resolved them.
+
+A publish for a runtime identifier gets the helpers' runtime, ReadyToRun compiler and app host from NuGet. To publish
+with `--no-restore` and no package source, set `PublishReadyToRun` in the project file: the app's restore then fetches
+them.
 
 ```sh
 dotnet publish -c Release -r linux-x64 -p:PublishAot=true
