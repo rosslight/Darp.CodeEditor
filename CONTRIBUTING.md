@@ -42,5 +42,7 @@ compiles the apps and builds the site, so a broken example, region or internal l
 
 ## Benchmarks
 
-`dotnet run -c Release --project benchmarks/Darp.CodeEditor.Benchmarks -- --filter '*'` runs all benchmarks. Each pull
-request compares only the `CI` category (`--anyCategories CI`) with its target branch.
+Each pull request that changes the product compares a small core set of benchmarks with its target branch. The other
+benchmarks run on your machine: compare the ones of the area you change with `benchmarks/compare.sh` and paste the table
+into the pull request. [`benchmarks/README.md`](benchmarks/README.md) says which to run and when a new case may join the
+core set.
