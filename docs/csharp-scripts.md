@@ -41,7 +41,8 @@ The package references leave out `Version`, as under central package management.
 A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on
 directly. A publish restores the marked projects and packages together, so marked references that can't share a version
 of a dependency fail it. So does a marked reference that needs another shared framework, such as ASP.NET Core, or a
-newer version of a package of the bridge than the runner loads.
+newer version of a package of the bridge than the runner loads. The app itself may use one: a marked package that the
+framework also has, such as `Microsoft.Extensions.Logging.Abstractions`, still reaches the scripts.
 
 ## Define the script API
 
@@ -224,8 +225,9 @@ single file can't use `EnableCompressionInSingleFile`. A single-file app keeps t
 with every package and project they depend on, as the app resolved them.
 
 A publish for a runtime identifier gets the helpers' runtime, ReadyToRun compiler and app host from NuGet. To publish
-with `--no-restore` and no package source, set `PublishReadyToRun` in the project file: the app's restore then fetches
-them.
+with `--no-restore` and no package source, pass the same `-p:PublishReadyToRun=true` to the restore and the publish, or
+`false`, which needs no compiler. The app's restore then puts all that the publish needs in the package cache, which must
+still hold it.
 
 ```sh
 dotnet publish -c Release -r linux-x64 -p:PublishAot=true
