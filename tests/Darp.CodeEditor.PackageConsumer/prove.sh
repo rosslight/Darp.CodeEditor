@@ -27,6 +27,12 @@ cd "$work"
 export DarpCodeEditorVersion=$version
 DarpStreamJsonRpcVersion=$(sed -n 's/.*Include="StreamJsonRpc" Version="\([^"]*\)".*/\1/p' "$repo/Directory.Packages.props")
 export DarpStreamJsonRpcVersion
+# A package in two versions, of which only the second needs another package at run time, and one with a native library.
+export ConsumerPackageVersion=1.0.0-${version#*-} ConsumerVersionedNew=2.0.0-${version#*-}
+dotnet pack Native -c Release -o feed "-p:Version=$ConsumerPackageVersion"
+dotnet pack VersionedDependency -c Release -o feed "-p:Version=$ConsumerPackageVersion"
+dotnet pack Versioned -c Release -o feed "-p:Version=$ConsumerPackageVersion"
+dotnet pack Versioned -c Release -o feed "-p:Version=$ConsumerVersionedNew" -p:WithDependency=true
 dotnet build PayloadProbe -c Release -o out/probe
 
 fail() {
@@ -109,6 +115,10 @@ echo "=== Framework-dependent for $rid"
 dotnet publish Consumer -c Release -r "$rid" -o out/framework-dependent
 DOTNET_ROOT=$dotnet_root "out/framework-dependent/Consumer$extension"
 expect_layout out/framework-dependent 0 shared
+[[ -f out/framework-dependent/consumer_native.dll ]] || fail "The native library of a marked package is missing."
+if grep -q consumer_native out/framework-dependent/helpers/script-references.txt; then
+    fail "A native library is listed as a script reference."
+fi
 "out/probe/PayloadProbe$extension" out/framework-dependent/Consumer.dll
 
 echo "=== Self-contained: the app and the helpers share dotnet/"
@@ -117,13 +127,20 @@ without_dotnet "$PWD/out/self-contained/Consumer$extension"
 expect_layout out/self-contained 1 shared
 "out/probe/PayloadProbe$extension" out/self-contained/Consumer.dll
 
-echo "=== Self-contained single file: the script API stays next to the bundle"
+echo "=== Self-contained single file: the script API and what it needs, as the app resolved it, stay next to the bundle"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o out/single-file
 without_dotnet "$PWD/out/single-file/Consumer$extension"
 expect_layout out/single-file 1 shared
 [[ ! -e out/single-file/Consumer.dll && -f out/single-file/ScriptApi.dll ]] ||
     fail "The single-file app bundled its script API, or not itself."
+[[ -f out/single-file/ConsumerVersionedDependency.dll && -f out/single-file/consumer_native.dll ]] ||
+    fail "The single-file app bundled what the app's version of a marked reference's package needs."
 "out/probe/PayloadProbe$extension" "out/single-file/Consumer$extension"
+
+echo "=== A single file that extracts all its content still finds the helpers and the script API next to it"
+dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true \
+    -p:IncludeAllContentForSelfExtract=true -o out/extracting
+without_dotnet "$PWD/out/extracting/Consumer$extension"
 
 echo "=== Trimmed: the app keeps its own runtime, and the helpers get one with an untrimmed script API"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishTrimmed=true -o out/trimmed
@@ -135,11 +152,16 @@ echo "=== NativeAOT"
 dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -o out/aot
 without_dotnet "$PWD/out/aot/Consumer$extension"
 expect_layout out/aot 1 api
+if grep -q consumer_native out/aot/helpers/script-references.txt; then
+    fail "A native library is listed as a script reference."
+fi
 "out/probe/PayloadProbe$extension" out/aot/helpers/script-api/CSharpScriptApiRoot.dll
 
-echo "=== The app host of a publish looks for .NET where that publish says, whatever an earlier one said"
-dotnet publish Consumer -c Release -r "$rid" --self-contained -p:AppHostRelativeDotNet=elsewhere -o out/self-contained
-dotnet publish Consumer -c Release -r "$rid" --self-contained -o out/self-contained
+echo "=== A self-contained app looks for .NET in dotnet/ only, whatever the app or an earlier publish set"
+# A framework-dependent publish whose app host looks elsewhere leaves that host in obj/.
+dotnet publish Consumer -c Release -r "$rid" -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=elsewhere \
+    -o out/framework-dependent
+dotnet publish Consumer -c Release -r "$rid" --self-contained -p:AppHostDotNetSearch=Global -o out/self-contained
 without_dotnet "$PWD/out/self-contained/Consumer$extension"
 dotnet publish Consumer -c Release -r "$rid" -o out/framework-dependent
 DOTNET_ROOT=$dotnet_root "out/framework-dependent/Consumer$extension"
@@ -152,10 +174,28 @@ if [[ -e out/trimmed/helpers/script-api/CompatibleA.dll ]] || grep -q Compatible
 fi
 [[ ! -e out/trimmed/helpers/framework-docs ]] || fail "The XML docs of .NET stayed in the payload."
 
+# Over the NativeAOT app, which has no DLLs of its own: the SDK keeps a trimmed app's newer DLLs in its folder.
+echo "=== A republish of the NativeAOT app as a self-contained one into its folder lists the app's DLLs"
+dotnet publish Consumer -c Release -r "$rid" --self-contained -o out/aot
+if [[ -e out/aot/helpers/script-api ]] || grep -q script-api out/aot/helpers/script-references.txt; then
+    fail "The republish kept the script API of the NativeAOT app."
+fi
+without_dotnet "$PWD/out/aot/Consumer$extension"
+
 echo "=== What must fail"
 expect_failure Incompatible/App NU1107
 expect_failure SharedFramework/App Microsoft.AspNetCore.App
 expect_failure NewerBridge/App "NU1605.*Nerdbank.Streams"
+
+# The helpers' runtime, ReadyToRun compiler and app host come from the app's restore when its project sets
+# PublishReadyToRun: a publish without restore then needs no package from the internet, only those of this folder.
+echo "=== A publish without restore, offline, from what the restore of a project with PublishReadyToRun fetched"
+export NUGET_PACKAGES=$work/offline-packages
+dotnet restore Consumer -r "$rid" -p:SelfContained=true -p:PublishReadyToRun=true
+dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishReadyToRun=true --no-restore \
+    "-p:RestoreSources=$work/feed" -o out/offline
+without_dotnet "$PWD/out/offline/Consumer$extension"
+unset NUGET_PACKAGES
 
 if [[ $rid == win-* ]]; then
     echo "=== A script calls a Windows Runtime API"

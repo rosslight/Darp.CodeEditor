@@ -23,5 +23,10 @@
     />
     <ProjectReference Include="..\CompatibleB\CompatibleB.csproj" CSharpScriptReference="true" />
     <ProjectReference Include="..\MultiTargeted\MultiTargeted.csproj" CSharpScriptReference="true" />
+    <!-- Built against the first version of a package, while the app resolves the second, which needs another one. -->
+    <ProjectReference Include="..\UsesVersioned\UsesVersioned.csproj" CSharpScriptReference="true" />
+    <PackageReference Include="ConsumerVersioned" Version="$(ConsumerVersionedNew)" />
+    <!-- A marked package with a native library named like an assembly, which is no script reference. -->
+    <PackageReference Include="ConsumerNative" Version="$(ConsumerPackageVersion)" CSharpScriptReference="true" />
   </ItemGroup>
 </Project>

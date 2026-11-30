@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Darp.CodeEditor.CSharpScript.Protocol;
@@ -176,6 +177,41 @@ public sealed class ServerLifecycleTests
         }
     }
 
+    [Fact]
+    public async Task A_reference_that_is_no_dotnet_assembly_is_left_out()
+    {
+        string folder = Directory.CreateTempSubdirectory("script-native").FullName;
+        try
+        {
+            // A native library, as a publish for a runtime identifier puts next to the assemblies.
+            string native = Path.Combine(folder, "native.dll");
+            File.WriteAllBytes(native, [0x7F, (byte)'E', (byte)'L', (byte)'F', 0, 0, 0, 0]);
+            await using var server = RawServer.Start();
+            await server.InitializeAsync();
+            await server.WriteAsync([
+                RawServer.Open("untitled:a", "Gree", native),
+                RawServer.Request(2, "textDocument/completion", RawServer.Position("untitled:a", 0, 4)),
+            ]);
+            JsonElement items = (await server.ReadUntilAsync(m => IsAnswerTo(m, 2)))[^1]
+                .GetProperty("result")
+                .GetProperty("items");
+            items.EnumerateArray().ShouldContain(i => i.GetProperty("label").ValueEquals("Greeting"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_helper_on_the_installed_dotnet_runs_on_the_runtime_that_runs_the_app()
+    {
+        (_, string[] arguments) = ScriptAppFiles.RunnerCommand();
+        Assert.SkipWhen(arguments is [], "This app starts its helpers through their app hosts.");
+        string runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory()).Name;
+        arguments[..3].ShouldBe(["exec", "--fx-version", runtime]);
+    }
+
     private static bool IsAnswerTo(JsonElement message, int id) =>
         message.TryGetProperty("id", out JsonElement value) && value.GetInt32() == id;
 
@@ -212,11 +248,12 @@ public sealed class ServerLifecycleTests
             await ReadUntilAsync(m => IsAnswerTo(m, 1));
         }
 
-        public static string Open(string uri, string text)
+        public static string Open(string uri, string text, params string[] moreReferences)
         {
             ScriptEnvironmentData data = ScriptAppFiles
                 .Read()
                 .Describe(new CSharpScriptEnvironment<ScriptTestGlobals>());
+            data = data with { References = [.. data.References, .. moreReferences] };
             string environment = JsonSerializer.Serialize(data, ScriptProtocolJson.Default.ScriptEnvironmentData);
             string document =
                 $"\"uri\":\"{uri}\",\"languageId\":\"csharp\",\"version\":0,\"text\":{Quoted(text)},\"data\":{environment}";

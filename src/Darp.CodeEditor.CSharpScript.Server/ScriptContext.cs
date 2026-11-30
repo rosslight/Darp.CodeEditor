@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using System.Text;
 using Darp.CodeEditor.CSharpScript.Protocol;
@@ -124,7 +125,7 @@ internal sealed class ScriptContext
 
     /// <summary>
     /// The assemblies scripts may name, with their XML docs, then what they depend on, found next to them, under the
-    /// private alias.
+    /// private alias. A file that is no .NET assembly, such as a native library of the same name, is left out.
     /// </summary>
     private static IEnumerable<MetadataReference> LoadReferences(ScriptEnvironmentData environment)
     {
@@ -137,6 +138,11 @@ internal sealed class ScriptContext
         }
         while (pending.TryDequeue(out (string Path, bool IsVisible) next))
         {
+            if (!IsAssembly(next.Path))
+            {
+                Console.Error.WriteLine($"Left out {next.Path}: it is no .NET assembly.");
+                continue;
+            }
             AssemblyMetadata metadata = AssemblyMetadata.CreateFromFile(next.Path);
             string xml = Path.ChangeExtension(next.Path, ".xml");
             yield return metadata.GetReference(
@@ -153,6 +159,20 @@ internal sealed class ScriptContext
                 if (File.Exists(dependency) && loaded.Add(name))
                     pending.Enqueue((dependency, false));
             }
+        }
+    }
+
+    /// <summary>Whether <paramref name="path"/> is a file with .NET metadata.</summary>
+    private static bool IsAssembly(string path)
+    {
+        try
+        {
+            using var reader = new PEReader(File.OpenRead(path));
+            return reader.HasMetadata;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
         }
     }
 

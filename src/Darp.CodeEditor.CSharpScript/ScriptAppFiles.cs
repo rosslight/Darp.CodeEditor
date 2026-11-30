@@ -12,7 +12,17 @@ internal sealed class ScriptAppFiles
     private const string ServerName = "Darp.CodeEditor.CSharpScript.Server";
     private const string RunnerName = "Darp.CodeEditor.CSharpScript.Runner.Process";
 
-    private static readonly string s_helpers = Path.Combine(AppContext.BaseDirectory, "helpers");
+    /// <summary>
+    /// The app's folder: that of its own executable, next to which a single-file app keeps its helpers and loose
+    /// references even when it extracts its other files to a cache, or else that of its assemblies.
+    /// </summary>
+    private static readonly string s_app =
+        Environment.ProcessPath is { } process
+        && Path.GetFileNameWithoutExtension(process) == Assembly.GetEntryAssembly()?.GetName().Name
+            ? Path.GetDirectoryName(process)!
+            : AppContext.BaseDirectory;
+
+    private static readonly string s_helpers = Path.Combine(s_app, "helpers");
 
     /// <summary>The marked assemblies' paths, by assembly name.</summary>
     private readonly Dictionary<string, string> _marked;
@@ -53,7 +63,7 @@ internal sealed class ScriptAppFiles
     public static string ScriptApiRoot()
     {
         string published = Path.Combine(s_helpers, "script-api", "CSharpScriptApiRoot.dll");
-        string app = Path.Combine(AppContext.BaseDirectory, Assembly.GetEntryAssembly()?.GetName().Name + ".dll");
+        string app = Path.Combine(s_app, Assembly.GetEntryAssembly()?.GetName().Name + ".dll");
         return File.Exists(published) ? published
             : File.Exists(app) ? app
             : Environment.ProcessPath ?? app;
@@ -62,15 +72,17 @@ internal sealed class ScriptAppFiles
     /// <summary>
     /// How to start a helper. A published app with a <c>dotnet</c> folder has the helper's app host, which runs on the
     /// runtime there. Otherwise the helper runs on the <c>dotnet</c> host of the installation whose runtime runs the app,
-    /// never on one from <c>PATH</c>, which may lack that runtime.
+    /// never on one from <c>PATH</c>, which may lack that runtime, and on that very runtime, also when the app rolled
+    /// forward to a newer one.
     /// </summary>
     private static (string FileName, string[] Arguments) HelperCommand(string folder, string name)
     {
         string helper = Path.Combine(s_helpers, folder, name);
         string extension = OperatingSystem.IsWindows() ? ".exe" : "";
         string appHost = helper + extension;
-        return !File.Exists(appHost) && InstalledHost(RuntimeEnvironment.GetRuntimeDirectory(), extension) is { } host
-            ? (host, [helper + ".dll"])
+        string runtime = RuntimeEnvironment.GetRuntimeDirectory();
+        return !File.Exists(appHost) && InstalledHost(runtime, extension) is { } host
+            ? (host, ["exec", "--fx-version", new DirectoryInfo(runtime).Name, helper + ".dll"])
             : (appHost, []);
     }
 
@@ -94,7 +106,7 @@ internal sealed class ScriptAppFiles
     {
         var marked = new Dictionary<string, string>();
         foreach (string file in Lines("script-references.txt"))
-            marked[Path.GetFileNameWithoutExtension(file)] = Path.Combine(AppContext.BaseDirectory, file);
+            marked[Path.GetFileNameWithoutExtension(file)] = Path.Combine(s_app, file);
         return new ScriptAppFiles(marked, [.. Lines("script-framework.txt")]);
     }
 

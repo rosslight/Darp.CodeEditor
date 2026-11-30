@@ -6,6 +6,7 @@
   <ItemGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
     <_CSharpScriptHelper
       Include="csharp-runner"
+      Main="Darp.CodeEditor.CSharpScript.Runner.Process"
       HelperProject="$(MSBuildThisFileDirectory)..\..\Darp.CodeEditor.CSharpScript.Runner.Process\Darp.CodeEditor.CSharpScript.Runner.Process.csproj"
       Tools="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools', 'csharp-runner'))"
     />

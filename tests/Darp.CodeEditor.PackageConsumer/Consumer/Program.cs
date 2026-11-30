@@ -22,7 +22,7 @@ const string Runs = """
     connection.Open();
     var command = connection.CreateCommand();
     command.CommandText = "select 40 + 2";
-    string used = $"{command.ExecuteScalar()} {ConsumerCompatibleB.Json.Write()} {ConsumerMultiTargeted.Target.Name}";
+    string used = $"{command.ExecuteScalar()} {ConsumerCompatibleB.Json.Write()} {ConsumerMultiTargeted.Target.Name} {ConsumerUsesVersioned.Use.Text()}";
     Console.WriteLine("printed by " + Input.Name);
     await AskAsync($"{Input.Name}: {used} {Hello()}{FromBase()}");
     """;
@@ -120,7 +120,7 @@ async Task ProveSessionAsync()
     Check(!first.Completion.IsCompleted, "The first run did not overlap the second.");
     secondEnded.SetResult();
     await first.Completion.WaitAsync(TimeSpan.FromSeconds(60));
-    const string Used = """42 {"from":"B"} net10.0 hello from the base""";
+    const string Used = """42 {"from":"B"} net10.0 versioned hello from the base""";
     Check(questions.Contains($"first: {Used}"), $"The first run asked: {string.Join(" | ", questions)}");
     Check(questions.Contains($"second: {Used}"), $"The second run asked: {string.Join(" | ", questions)}");
 

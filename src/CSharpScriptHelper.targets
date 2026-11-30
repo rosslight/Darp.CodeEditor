@@ -16,8 +16,6 @@
     <PublishTrimmed>false</PublishTrimmed>
     <PublishSingleFile>false</PublishSingleFile>
     <PublishReadyToRun>false</PublishReadyToRun>
-    <!-- On the installed .NET it starts with the runtime of an app that runs on a newer one. -->
-    <RollForward>Major</RollForward>
     <!-- Messages in English, instead of a dozen folders of resources next to the app. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

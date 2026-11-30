@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A package in two versions, which prove.sh packs: the second, with WithDependency=true, needs a package at run time
+    that the first doesn't.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ConsumerVersioned</AssemblyName>
+    <DefineConstants Condition="'$(WithDependency)' == 'true'">$(DefineConstants);WITH_DEPENDENCY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithDependency)' == 'true'">
+    <PackageReference Include="ConsumerVersionedDependency" Version="$(ConsumerPackageVersion)" />
+  </ItemGroup>
+</Project>
