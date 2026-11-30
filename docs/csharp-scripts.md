@@ -118,11 +118,8 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
   members. A named argument, such as `amount:`, brings its colon, and a colon typed after it stays single. In a
   documentation comment, `<` lists the tags, and in an interpolation `:` lists formats, as in
   `$"{DateTime.Now:yyyy}"`. Obsolete members are struck through.
-- **Calls:** accepting a method brings its parentheses, with the caret between them and signature help open, or after
-  them when the method takes no arguments. Only `(` accepts a method as it is typed, and it goes in once. A generic
-  method whose type arguments its arguments can't give, such as `Enum.Parse<TEnum>`, brings `<>` first, with the caret
-  between them, and Tab or `>` goes on to the arguments; `<` accepts it. A method goes in as its name before arguments
-  that are already there, inside a word, in `nameof`, in documentation comments and after `+=` or `-=`.
+- **Calls:** accepting a method adds its parentheses and opens signature help. A generic method that can't infer its
+  type arguments, such as `Enum.Parse<TEnum>`, asks for them first: `Parse<|>()`.
 - **Signature help** shows one signature at a time, in calls and constructors, `this(` and `base(` initializers,
   attributes with their named arguments, indexers, collection initializers and type argument lists.
 - **Docs:** hover shows the symbol as code, then its XML docs. Hover, completion's details and signature help show the

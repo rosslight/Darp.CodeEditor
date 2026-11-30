@@ -128,15 +128,10 @@ These work without setup:
   occurrences of the symbol at the caret, from the server or else by whole word.
 - **Completion:** inside a word, Enter takes the item's insert range, by default the word up to the caret, and keeps
   the rest, as VS Code does. Tab and Shift+Enter take its replace range, by default the whole word. A server that sends
-  a single edit range gives both keys that range. A commit character that the item already put in before the caret,
-  such as the `(` of `Name()`, goes in once. A pair that the item puts in around the caret, such as those parentheses,
-  steps over and deletes like a pair that typing closed. After the item goes in, its command runs when it asks for
-  completion (`editor.action.triggerSuggest`) or signature help (`editor.action.triggerParameterHints`). Signature help
-  waits for an import that the item adds.
+  a single edit range gives both keys that range.
 - **Completion snippets:** `$1`, `${1}`, `${1:text}` and `$0` become stops. The first stop is selected, and Tab and
-  Shift+Tab move between stops. Typing the closing character right after a stop, such as `>` in `Name<T|>()`, moves on
-  as Tab does, unless a backslash escapes it or the stop's text still needs it, as `List<int` does. Other snippet
-  syntax adds no stops: a choice inserts its first option, and a variable its default or nothing.
+  Shift+Tab move between stops. Other snippet syntax adds no stops: a choice inserts its first option, and a variable
+  its default or nothing.
 - **Signature help:** a card shows one signature at a time. While the call has several, it shows which one, as `2/5`,
   between two buttons. Alt+Up and Alt+Down choose another, and so do Up and Down while no completion list shows.
 - **Hover:** shows the diagnostics under the pointer, above the server's Markdown, each with its source and code when
