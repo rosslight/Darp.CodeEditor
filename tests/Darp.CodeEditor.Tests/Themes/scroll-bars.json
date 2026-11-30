@@ -1,0 +1,20 @@
+{
+	"$schema": "vscode://schemas/color-theme",
+	"name": "Scroll bars (tests)",
+	"comment": "Light+ with opaque, distinct colors for the text's scroll bars and their marks, so that tests find them in pixels.",
+	"include": "avares://Darp.CodeEditor/Themes/light_plus.json",
+	"colors": {
+		"scrollbarSlider.background": "#203040",
+		"scrollbarSlider.hoverBackground": "#203050",
+		"scrollbarSlider.activeBackground": "#203060",
+		"editorOverviewRuler.border": "#C0C0C0",
+		"editorOverviewRuler.errorForeground": "#E00070",
+		"editorOverviewRuler.warningForeground": "#00B050",
+		"editorOverviewRuler.infoForeground": "#3050F0",
+		"editorOverviewRuler.findMatchForeground": "#F0A000",
+		"editorOverviewRuler.wordHighlightForeground": "#00A0A0",
+		"editorOverviewRuler.wordHighlightStrongForeground": "#A000A0",
+		"editorOverviewRuler.wordHighlightTextForeground": "#808000",
+		"editorCursor.foreground": "#FF0000"
+	}
+}

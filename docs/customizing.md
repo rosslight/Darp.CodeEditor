@@ -37,7 +37,8 @@ To use your own colors in every editor, override the `CodeEditorColorTheme` reso
 
 Completion, hover and signature help use the color theme, and your app's styles don't reach them. The hover,
 completion's details and signature help share one look: code in the theme's token colors on the popup's background, a
-line, then the docs, in the theme's hover colors (`editorHoverWidget.*`). The search bar and the scroll bars use your
+line, then the docs, in the theme's hover colors (`editorHoverWidget.*`). The scroll bars are the editor's too, as
+VS Code's, with the theme's slider (`scrollbarSlider.*`) and marks (`editorOverviewRuler.*`). The search bar uses your
 app's theme. A missing or invalid theme file falls back to Light+ or Dark+, and the error goes
 to Avalonia's log.
 
@@ -140,6 +141,9 @@ These work without setup:
   between two buttons. Alt+Up and Alt+Down choose another, and so do Up and Down while no completion list shows.
 - **Hover:** shows the diagnostics under the pointer, above the server's Markdown, each with its source and code when
   the server gives them. A code links to its page when the server names one. Code blocks use the document's grammar.
+- **Scroll bar marks:** under the vertical scroll bar's slider, as in VS Code: errors, warnings and information on the
+  right, search matches and occurrences in the middle, and the caret across both. Hints have none. A click on the bar
+  beside its slider brings the text there to the middle of the view.
 - **Long lines:** the full line shows, but squiggles and semantic colors stop after its first 3,000 characters. With the
   caret past that point, typing, Delete and Backspace work, while Paste, Enter and Tab do nothing.
 

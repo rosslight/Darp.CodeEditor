@@ -248,6 +248,24 @@ internal sealed class EditorWindow : IDisposable
         return new Rect(origin, new Size(bounds.Max(b => b.Right) - left, bottom - top));
     }
 
+    /// <summary>
+    /// Renders a frame, and finds the rows of <paramref name="area"/> of the window that have a pixel of
+    /// <paramref name="color"/>, give or take <paramref name="tolerance"/>: in the window's pixels, from its top.
+    /// </summary>
+    public IReadOnlyList<int> RenderAndFindRows(Color color, Rect area, int tolerance = 8)
+    {
+        using WriteableBitmap frame =
+            Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
+        PixelRect bounds = PixelRect.FromRect(area, 1);
+        var rows = new List<int>();
+        for (int y = bounds.Y; y < bounds.Bottom; y++)
+        {
+            if (CountPixels(frame, color, tolerance, bounds.WithY(y).WithHeight(1)) > 0)
+                rows.Add(y);
+        }
+        return rows;
+    }
+
     private static int CountPixels(WriteableBitmap frame, Color color, int tolerance = 8, PixelRect? area = null)
     {
         using ILockedFramebuffer buffer = frame.Lock();

@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Darp.CodeEditor.Completion;
 using Darp.CodeEditor.Popups;
+using Darp.CodeEditor.Scrolling;
 using static Darp.CodeEditor.Tests.CompletionTests;
 
 namespace Darp.CodeEditor.Tests;
@@ -35,7 +36,7 @@ public sealed class PopupLookTests(UiFixture ui)
             window.Render();
             CompletionListBox list = List(window).ShouldNotBeNull();
             ScrollBar bar = list.GetVisualDescendants().OfType<PopupScrollBar>().Single();
-            Thumb thumb = bar.GetVisualDescendants().OfType<PopupThumb>().Single();
+            Thumb thumb = bar.GetVisualDescendants().OfType<ScrollSlider>().Single();
 
             window.Window.MouseWheel(BoundsInWindow(list).Center, new Vector(0, -1));
             window.Render();
@@ -81,7 +82,7 @@ public sealed class PopupLookTests(UiFixture ui)
             window.Render();
             CompletionListBox list = List(window).ShouldNotBeNull();
             ScrollBar bar = list.GetVisualDescendants().OfType<PopupScrollBar>().Single();
-            Thumb thumb = bar.GetVisualDescendants().OfType<PopupThumb>().Single();
+            Thumb thumb = bar.GetVisualDescendants().OfType<ScrollSlider>().Single();
             TextBlock label = list.RowOf(0).ShouldNotBeNull().Label;
 
             bar.Bounds.Width.ShouldBe(10);

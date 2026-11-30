@@ -227,7 +227,11 @@ otherwise (#114).
   after a hyphen or a slash, where Unicode's rules break; a line in `editorHoverWidget.border` between the code that opens a part, as a signature, and
   the docs below it; and the docs as text in the muted `editorHoverWidget.foreground`. Signature help's active
   parameter is bold in `editorHoverWidget.highlightForeground`, over its tokens' colors.
-- **The search bar and the text's scroll bars** are the app's controls, in its theme.
+- **The text's scroll bars** are the editor's own, as VS Code's (#154): 14 pixels wide when vertical and 12 when
+  horizontal, also at rest, with the popups' slider in `scrollbarSlider.*` on a transparent track. An app's styles
+  for scroll viewers, scroll bars, thumbs and repeat buttons don't reach them. The vertical one shows marks under its
+  slider (below).
+- **The search bar** is the app's controls, in its theme.
 - **Popups stay inside the window**, as in the prototype (#19).
 
 Apps add one line to `App.axaml`, after their theme. It brings AvaloniaEdit's styles along:
@@ -280,10 +284,17 @@ high contrast inherits from Light, so it shows Light+ without one. To make one e
   in the theme's highlight color, and below it the parameter's and the signature's documentation. It is as wide as its
   content, up to a hover's width, where its text wraps. While the call has several signatures, a column at its left
   gives the shown one's number, as `2/5`, between buttons for the one before and after.
-
-**Before v1, additive:** marks beside the scroll bar for errors, warnings and search matches, as Monaco's overview
-ruler shows them. Scripts of 5,000 lines need them to find errors outside the view. They add to the API without
-changing it, so they wait until the core works.
+- **Scroll bar marks:** under the vertical scroll bar's slider, as Monaco's overview ruler shows them with its two
+  lanes, so that scripts of 5,000 lines show their problems outside the view: errors, warnings and information in the
+  right lane, in `editorOverviewRuler.errorForeground`, `.warningForeground` and `.infoForeground`, or else
+  `editorWarning.foreground` and `editorInfo.foreground`; search matches and the occurrences of the symbol at the
+  caret in the left lane, in `.findMatchForeground`, `.wordHighlightForeground`, `.wordHighlightStrongForeground`
+  and `.wordHighlightTextForeground`; the caret across both, in `editorCursor.foreground` at 70 %; and a line in
+  `.border` at half its opacity at the left edge. Hints have none. A line's place in the track is as far down as its top in the height
+  that the text scrolls over, the room below the document included, so that a mark lines up with the slider when its
+  line is at the view's top; marks of a kind on the same or adjacent lines are one, at least 6 pixels high. The
+  horizontal bar starts after the line numbers. A press on either track brings the text there to the
+  middle of the view, and follows the pointer until it is released.
 
 **Later, when asked for:** whitespace display modes, rulers, folding, a minimap, placeholder text for empty
 documents, markers that the app adds, and a view state that can be stored across
@@ -1116,6 +1127,17 @@ with Skia:
   caret move or keystroke spends on it (BenchmarkDotNet). In 5,000 lines, from text that an undo just changed and with
   the frame after it, typing a bracket that closes takes 28 ms where a digit takes 27 ms, Backspace between the pair
   13 ms, and commenting all 5,000 lines 41 ms;
+- the text's scroll bars keep VS Code's size at rest and under app styles for scroll viewers, scroll bars, thumbs
+  and repeat buttons, with the slider over the marks; errors, warnings and information mark the right lane where
+  their lines are, 6 pixels high, and hints nothing; search matches mark the left lane until the search closes,
+  and so do the occurrences; the caret marks both lanes 2 pixels high; and a press on the track brings the text there
+  to the middle of the view, and follows the pointer, in the rendered pixels. The marks are laid out again only when
+  what they show or the text changes, or when the text's height, the height that it scrolls over or the track
+  changes; lines and their tops come from AvaloniaEdit's trees, and no line out of view is laid out. In
+  5,000 lines with 10,000 diagnostics and 10,000 search matches, in the bar of a 4K window, laying them out and
+  drawing them again takes the UI thread 2.6 ms, and drawing them as they were, after a caret move, 6 µs; the
+  headless frame, which also rasterizes the window, takes about 90 ms after the marks changed and about 100 ms after
+  a caret move, which draws the text's lines again too (BenchmarkDotNet, i7-13700);
 - spaces and tabs show inside the selection only, in the theme's `editorWhitespace.foreground`, in a layer of the text
   view above the selection;
 - search finds plain text, with Match Case and Whole Word, in the background, line by line, and the replacement is
