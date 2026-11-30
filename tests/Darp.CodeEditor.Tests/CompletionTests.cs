@@ -886,6 +886,8 @@ public sealed class CompletionTests(UiFixture ui)
             using CodeDocument document = server.CreateDocument(pairs, "ca");
             using var window = new EditorWindow(new CodeEditor { Document = document });
             // Signature help that the item's command asks for, rather than the typed "(" or an edit.
+            // The using goes in with the document's line break.
+            string imported = "using System;" + document.LineBreak;
             IReadOnlyList<string> Invoked() =>
                 [.. fake.LinesStartingWith("signatureHelp ").Where(line => line.Split(' ')[2] == "1")];
 
@@ -899,8 +901,8 @@ public sealed class CompletionTests(UiFixture ui)
             using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
             {
                 await Wait.UntilAsync(() => Invoked().Count == 1);
-                Invoked()[0].ShouldEndWith(" 19");
-                document.Text.ShouldBe("using System;\ncall()");
+                Invoked()[0].ShouldEndWith($" {imported.Length + 5}");
+                document.Text.ShouldBe(imported + "call()");
                 // The using joins the commit's last step, its commit character's.
                 document.Undo();
                 document.Text.ShouldBe("call");
@@ -917,7 +919,7 @@ public sealed class CompletionTests(UiFixture ui)
             }
             using (await CommandAsync(server, fake, "release-resolve", "released resolve", 2))
             {
-                await Wait.UntilAsync(() => document.Text == "using System;\ncall(1)");
+                await Wait.UntilAsync(() => document.Text == imported + "call(1)");
                 await BarrierAsync(server, fake);
                 Invoked().Count.ShouldBe(1);
                 document.Undo();

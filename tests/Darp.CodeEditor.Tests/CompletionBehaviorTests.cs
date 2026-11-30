@@ -624,9 +624,10 @@ public sealed class CompletionBehaviorTests(UiFixture ui)
             }
             using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
             {
-                // Asked for once the using went in before the call.
-                (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith(" 1 - False - 19");
-                document.Text.ShouldBe("using System;\ncall()");
+                // Asked for once the using went in before the call, in the document's line break.
+                string imported = "using System;" + document.LineBreak;
+                (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith($" 1 - False - {imported.Length + 5}");
+                document.Text.ShouldBe(imported + "call()");
             }
         });
 
