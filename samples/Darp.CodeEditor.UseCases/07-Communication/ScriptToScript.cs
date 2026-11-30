@@ -34,9 +34,17 @@ public sealed class ScriptToScript
         """;
 
     private readonly CSharpScriptServer _scripts;
+    private readonly TimeProvider _time;
 
-    /// <summary>Compiles with <paramref name="scripts"/>.</summary>
-    public ScriptToScript(CSharpScriptServer scripts) => _scripts = scripts;
+    /// <summary>
+    /// Compiles with <paramref name="scripts"/>, and counts the duration of the runs on <paramref name="time"/>, by
+    /// default the system's clock.
+    /// </summary>
+    public ScriptToScript(CSharpScriptServer scripts, TimeProvider? time = null)
+    {
+        _scripts = scripts;
+        _time = time ?? TimeProvider.System;
+    }
 
     /// <summary>
     /// Runs both scripts for <paramref name="duration"/>, or until one of them ends early, handing the reader's values
@@ -67,6 +75,8 @@ public sealed class ScriptToScript
             Reader,
             cancellationToken
         );
+        // The duration starts with the runs.
+        Task elapsed = Task.Delay(duration, _time, cancellationToken);
         CSharpScriptRun writer = await session.StartScriptAsync(
             writerScript,
             new RunInput("writer", "none"),
@@ -77,7 +87,7 @@ public sealed class ScriptToScript
         {
             reader = await session.StartScriptAsync(readerScript, cancellationToken);
             // Until the duration has passed, or one of them has ended early, for example because it failed.
-            await Task.WhenAny(writer.Completion, reader.Completion, Task.Delay(duration, cancellationToken));
+            await Task.WhenAny(writer.Completion, reader.Completion, elapsed);
         }
         finally
         {

@@ -1043,7 +1043,8 @@ public sealed class ScriptSessionTests
     {
         var messages = new LineLog();
         long values = 0;
-        await new ScriptToApp(_server).RunAsync(
+        var clock = new ManualTime();
+        Task running = new ScriptToApp(_server, clock).RunAsync(
             (_, _) => Task.FromResult("yes"),
             (runId, message) => messages.Add($"{runId}: {message}"),
             (runId, batch) =>
@@ -1055,6 +1056,11 @@ public sealed class ScriptSessionTests
         );
         await messages.WaitForAsync("asking: The answer was yes.");
         await messages.WaitForAsync("ticking: tick 0");
+
+        // The app's three seconds, which started before the ticking run, pass: it stops the run.
+        clock.Advance(TimeSpan.FromSeconds(3));
+
+        await Wait.ForAsync(running);
         values.ShouldBe(1_000_000);
     }
 
@@ -1062,7 +1068,8 @@ public sealed class ScriptSessionTests
     public async Task Use_case_07_script_to_script()
     {
         var received = Gate();
-        await new ScriptToScript(_server).RunAsync(
+        var clock = new ManualTime();
+        Task running = new ScriptToScript(_server, clock).RunAsync(
             (runId, values) =>
             {
                 if (runId == "reader" && values.Length > 0)
@@ -1072,6 +1079,11 @@ public sealed class ScriptSessionTests
             Token
         );
         await Wait.ForAsync(received.Task);
+
+        // The duration, which started before the runs, passes: the app stops both.
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        await Wait.ForAsync(running);
     }
 
     [Fact]
