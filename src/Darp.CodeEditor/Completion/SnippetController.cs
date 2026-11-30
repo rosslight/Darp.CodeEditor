@@ -125,9 +125,11 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
     }
 
     /// <summary>
-    /// Typed text, before typing takes it: the closing character of the pair around the selected stop
-    /// (<see cref="AutoClosingPairs.IsPair"/>), typed at the stop's end right before that character, goes on to the
-    /// next stop, as Tab does, as <c>&gt;</c> in <c>Name&lt;T|&gt;()</c> goes on to the arguments.
+    /// Typed text, before typing takes it: the closing character of the pair around the selected stop, typed at the
+    /// stop's end right before that character, goes on to the next stop, as Tab does, as <c>&gt;</c> in
+    /// <c>Name&lt;T|&gt;()</c> goes on to the arguments; not after a backslash that escapes it, nor while the stop's
+    /// text leaves one of the pair's openings unclosed, as <c>List&lt;int</c> does
+    /// (<see cref="AutoClosingPairs.Closes"/>).
     /// </summary>
     public void OnTextInput(TextInputEventArgs e)
     {
@@ -137,10 +139,9 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
         int caret = _textArea.Caret.Offset;
         if (
             caret == selected.EndOffset
-            && selected.StartOffset > 0
             && caret < _buffer.TextLength
             && _buffer.GetCharAt(caret) == typed
-            && _pairs.IsPair(_buffer.GetCharAt(selected.StartOffset - 1), typed)
+            && _pairs.Closes(selected.StartOffset, caret, typed)
         )
         {
             Move(session, 1);

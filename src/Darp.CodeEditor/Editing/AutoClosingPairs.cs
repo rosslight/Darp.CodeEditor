@@ -71,7 +71,8 @@ internal sealed class AutoClosingPairs : IDisposable
 
     /// <summary>
     /// Typing <paramref name="typed"/> right before the same closing character that the editor typed steps over it:
-    /// only a single character, and not a quote that a backslash escapes.
+    /// only a single character, not a quote that a backslash escapes, and not while the text inside the pair leaves one
+    /// of its openings unclosed, as <c>List&lt;int</c> does, whose own closing character this one is.
     /// </summary>
     public bool TypeOver(char typed)
     {
@@ -85,7 +86,11 @@ internal sealed class AutoClosingPairs : IDisposable
             && Buffer.GetCharAt(offset) == typed
             && Pairs().Any(pair => pair.Close == typed)
             && !(IsQuote(typed) && IsEscaped(offset))
-            && _autoClosed.Exists(pair => pair.Close.Offset == offset && pair.CloseText.Length == 1);
+            && _autoClosed.Exists(pair =>
+                pair.Close.Offset == offset
+                && pair.CloseText.Length == 1
+                && (pair.OpenText is not [char open] || ClosesAll(pair.Open.Offset + 1, offset, open, typed))
+            );
     }
 
     /// <summary>
@@ -148,6 +153,40 @@ internal sealed class AutoClosingPairs : IDisposable
     public bool IsPair(char open, char close) => Pairs().Any(pair => pair == (open, close));
 
     /// <summary>
+    /// Whether <paramref name="typed"/>, going in at <paramref name="offset"/>, closes the pair whose opening character
+    /// is right before <paramref name="start"/> (<see cref="IsPair"/>): not after a backslash that escapes it, and not
+    /// while the text from <paramref name="start"/> on leaves one of the pair's openings unclosed. Quotes open and
+    /// close alike, so only the backslash tells for them.
+    /// </summary>
+    public bool Closes(int start, int offset, char typed)
+    {
+        if (start == 0 || IsEscaped(offset))
+            return false;
+        char open = Buffer.GetCharAt(start - 1);
+        return IsPair(open, typed) && ClosesAll(start, offset, open, typed);
+    }
+
+    /// <summary>
+    /// Whether the text from <paramref name="start"/> to <paramref name="end"/> closes each <paramref name="open"/> in
+    /// it with a <paramref name="close"/>; always for a pair of one character, such as a quote.
+    /// </summary>
+    private bool ClosesAll(int start, int end, char open, char close)
+    {
+        if (open == close)
+            return true;
+        int unclosed = 0;
+        for (int i = start; i < end; i++)
+        {
+            char c = Buffer.GetCharAt(i);
+            if (c == open)
+                unclosed++;
+            else if (c == close && unclosed > 0)
+                unclosed--;
+        }
+        return unclosed == 0;
+    }
+
+    /// <summary>
     /// The pairs of single characters among the language's auto-closing, bracket and surrounding pairs.
     /// </summary>
     private IEnumerable<(char Open, char Close)> Pairs()
@@ -173,7 +212,7 @@ internal sealed class AutoClosingPairs : IDisposable
         // Text typed right before either one goes before it.
         open.MovementType = AnchorMovementType.AfterInsertion;
         close.MovementType = AnchorMovementType.AfterInsertion;
-        _autoClosed.Add(new AutoClosed(open, close, closeText));
+        _autoClosed.Add(new AutoClosed(open, close, openText, closeText));
     }
 
     /// <summary>
@@ -346,7 +385,7 @@ internal sealed class AutoClosingPairs : IDisposable
     private static bool IsQuote(char c) => c is '\'' or '"' or '`';
 
     /// <summary>A closing text that the editor typed, and where its pair starts.</summary>
-    private sealed record AutoClosed(TextAnchor Open, TextAnchor Close, string CloseText)
+    private sealed record AutoClosed(TextAnchor Open, TextAnchor Close, string OpenText, string CloseText)
     {
         /// <summary>
         /// Whether the closing text is still there, and <paramref name="caret"/> inside the pair: from before its

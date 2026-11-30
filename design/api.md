@@ -571,9 +571,11 @@ How the client talks to a server, where the protocol leaves a choice:
     text of a snippet without stops. Tab selects the next stop and Shift+Tab the previous one; on the first stop,
     Shift+Tab outdents, as in VS Code. Typed at the end of the selected stop, the closing character of a pair around it
     that follows, as `>` in `Name<T|>()`, selects the next stop too, as Rider does: of the language's auto-closing,
-    bracket and surrounding pairs. Typing in a stop replaces its text, and the selected stop grows as the user types
-    at its edges. Completion and signature help work in a stop: a committed item keeps the session, and a snippet with
-    stops committed there starts its own session in place of it.
+    bracket and surrounding pairs; not after a backslash that escapes it, as `\"` in a string, and not while the stop's
+    text leaves one of the pair's openings unclosed, as `List<int` does, whose own `>` goes in. A closing character
+    that the editor closed or took from a stop steps over by the same count. Typing in a stop replaces its text, and
+    the selected stop grows as the user types at its edges. Completion and signature help work in a stop: a committed
+    item keeps the session, and a snippet with stops committed there starts its own session in place of it.
   - **The session ends** at the final stop; on Escape, after completion's list and signature help, while the text area
     has the keyboard, so that the search bar closes first when it has the keyboard, as in VS Code; when the selection
     leaves the stops; when the step that inserted the snippet is undone; when a change removes all of the snippet's
