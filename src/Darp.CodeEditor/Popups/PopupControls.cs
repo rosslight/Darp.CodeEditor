@@ -107,11 +107,8 @@ internal sealed class PopupButton : Control
 /// </summary>
 internal sealed class PopupScrollViewer : ScrollViewer;
 
-/// <summary>The bar of a <see cref="PopupScrollViewer"/>, in the color theme's <c>scrollbarSlider.*</c> colors.</summary>
+/// <summary>
+/// The bar of a <see cref="PopupScrollViewer"/>: the slider of the text's bars, in the color theme's
+/// <c>scrollbarSlider.*</c> colors, and a click beside it pages.
+/// </summary>
 internal sealed class PopupScrollBar : ScrollBar;
-
-/// <summary>The part of a <see cref="PopupScrollBar"/> that is dragged.</summary>
-internal sealed class PopupThumb : Thumb;
-
-/// <summary>The part of a <see cref="PopupScrollBar"/> beside its thumb: a click there pages.</summary>
-internal sealed class PopupTrackButton : RepeatButton;

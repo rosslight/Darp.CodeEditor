@@ -78,8 +78,11 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer, IDisposable
         }
     }
 
-    /// <summary>The occurrences highlighted, for tests.</summary>
-    internal IReadOnlyList<Occurrence> Highlights => _highlights;
+    /// <summary>The occurrences highlighted, in the order of the text.</summary>
+    public IReadOnlyList<Occurrence> Highlights => _highlights;
+
+    /// <summary>Raised when <see cref="Highlights"/> changed.</summary>
+    public event Action? Changed;
 
     /// <summary>Whether a request is under way, for tests.</summary>
     internal bool IsAsking => _request is not null;
@@ -125,6 +128,7 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer, IDisposable
             return;
         _highlights = [];
         _area.TextView.InvalidateVisual();
+        Changed?.Invoke();
     }
 
     public void Dispose()
@@ -182,8 +186,11 @@ internal sealed class OccurrenceHighlighter : IBackgroundRenderer, IDisposable
             if (_request?.Cancellation != request || _document.CurrentSnapshot != snapshot || WordAtSelection() != word)
                 return;
             _request = null;
+            if (found.Count == 0 && _highlights.Length == 0)
+                return;
             _highlights = [.. found.OrderBy(occurrence => occurrence.Range.Start)];
             _area.TextView.InvalidateVisual();
+            Changed?.Invoke();
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception e)

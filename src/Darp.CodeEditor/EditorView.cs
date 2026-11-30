@@ -8,6 +8,7 @@ using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.LanguageClient;
 using Darp.CodeEditor.Loading;
 using Darp.CodeEditor.Popups;
+using Darp.CodeEditor.Scrolling;
 using Darp.CodeEditor.Search;
 
 namespace Darp.CodeEditor;
@@ -35,6 +36,7 @@ internal sealed class EditorView : IDisposable
     private readonly OccurrenceHighlighter _occurrences;
     private readonly WhitespaceLayer _whitespace;
     private readonly SquiggleLayer _squiggles;
+    private readonly ScrollBarMarks _scrollBarMarks;
     private readonly HoverController _hover;
     private readonly SnippetController _snippets;
     private readonly CompletionController _completion;
@@ -72,6 +74,7 @@ internal sealed class EditorView : IDisposable
         _occurrences = new OccurrenceHighlighter(area, document, _changes);
         _whitespace = new WhitespaceLayer(area);
         _squiggles = new SquiggleLayer(area, document);
+        _scrollBarMarks = new ScrollBarMarks(editor, area, document, _occurrences, searchBar);
         SemanticHighlighter = new SemanticHighlighter(area.TextView, document, editor.Dispatcher, semanticTokens);
         _hover = new HoverController(editor, area, document, _squiggles, Highlighter);
         _snippets = new SnippetController(area, document);
@@ -102,6 +105,7 @@ internal sealed class EditorView : IDisposable
             _occurrences,
             _whitespace,
             _squiggles,
+            _scrollBarMarks,
             SemanticHighlighter,
             _hover,
             new DiagnosticNavigation(editor, area, document, _hover),
@@ -184,6 +188,9 @@ internal sealed class EditorView : IDisposable
             _typing.OnTextInput(e);
     }
 
+    /// <summary>The search bar shows other matches, or none: the scroll bar's marks follow.</summary>
+    public void OnSearchMatchesChanged() => _scrollBarMarks.OnSearchMatchesChanged();
+
     /// <summary>The occurrences of the symbol at the caret, for tests.</summary>
     internal IReadOnlyList<Occurrence> Occurrences => _occurrences.Highlights;
 
@@ -199,7 +206,13 @@ internal sealed class EditorView : IDisposable
     }
 
     /// <summary>The colors of the color theme, once it is loaded.</summary>
-    public void SetColors(ColorThemeFile? theme, TextAreaColors? colors, SymbolIconColors? icons, PopupColors popups)
+    public void SetColors(
+        ColorThemeFile? theme,
+        TextAreaColors? colors,
+        SymbolIconColors? icons,
+        PopupColors popups,
+        ScrollBarColors? scrollBars
+    )
     {
         _completion.SetColors(popups, icons);
         _snippets.Colors = colors;
@@ -208,6 +221,7 @@ internal sealed class EditorView : IDisposable
         _occurrences.Colors = colors;
         _whitespace.Colors = colors;
         _squiggles.Colors = colors;
+        _scrollBarMarks.Colors = scrollBars;
         _hover.Colors = popups;
         SemanticHighlighter.Theme = theme;
     }

@@ -98,9 +98,7 @@ internal sealed class PopupFrame : Border
         BorderBrush = IsKeyboardFocusWithin ? _focusBorder : _border;
         BoxShadow = colors.Shadow;
         TextElement.SetForeground(this, foreground);
-        Resources["CodeEditorPopupSlider"] = colors.Slider.Normal;
-        Resources["CodeEditorPopupSliderHover"] = colors.Slider.Hover;
-        Resources["CodeEditorPopupSliderActive"] = colors.Slider.Active;
+        colors.Slider.ApplyTo(Resources);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

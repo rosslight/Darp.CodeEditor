@@ -167,6 +167,12 @@ internal sealed class SearchBar : UserControl
     /// <summary>Why the result is partial; null when it is complete.</summary>
     internal string? Message => _message.IsVisible ? _message.Text : null;
 
+    /// <summary>The matches highlighted in the text, in its order; null for none.</summary>
+    public TextSegmentCollection<TextSegment>? Matches => _shown?.Layer.Matches;
+
+    /// <summary>Raised when <see cref="Matches"/> is replaced, or cleared.</summary>
+    public event Action? MatchesChanged;
+
     /// <summary>Searches the document that <paramref name="editor"/> shows now, until <see cref="Detach"/>.</summary>
     public void Attach(CodeEditor editor, TextArea textArea, CodeDocument document)
     {
@@ -220,7 +226,7 @@ internal sealed class SearchBar : UserControl
         CancelSearch();
         _move = Move.None;
         _result = null;
-        _shown?.Layer.Matches = null;
+        ShowMatches(null);
         UpdateStatus();
         _shown?.TextArea.Focus();
     }
@@ -316,7 +322,7 @@ internal sealed class SearchBar : UserControl
         {
             _move = Move.None;
             _result = null;
-            _shown?.Layer.Matches = null;
+            ShowMatches(null);
             UpdateStatus();
             return;
         }
@@ -355,15 +361,26 @@ internal sealed class SearchBar : UserControl
         if (_searching != searching)
             return;
         _searching = null;
-        if (search.Exception is not null || _shown is not { } shown)
+        if (search.Exception is not null || _shown is null)
             return;
         SearchResult result = search.Result;
         _result = result;
-        shown.Layer.Matches = result.Matches;
+        ShowMatches(result.Matches);
         Move move = _move;
         _move = Move.None;
         Perform(move, result);
         UpdateStatus();
+    }
+
+    private void ShowMatches(TextSegmentCollection<TextSegment>? matches)
+    {
+        if (_shown is not { } shown || shown.Layer.Matches == matches)
+            return;
+        bool wereNone = shown.Layer.Matches is not { Count: > 0 };
+        shown.Layer.Matches = matches;
+        // A search without matches after another changes no marks.
+        if (!wereNone || matches is { Count: > 0 })
+            MatchesChanged?.Invoke();
     }
 
     private void CancelSearch()

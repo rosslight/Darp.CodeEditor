@@ -4,6 +4,7 @@
     xmlns:ce="using:Darp.CodeEditor"
     xmlns:ae="using:AvaloniaEdit"
     xmlns:popups="using:Darp.CodeEditor.Popups"
+    xmlns:scrolling="using:Darp.CodeEditor.Scrolling"
     x:Class="Darp.CodeEditor.CodeEditorStyles"
 >
     <Styles.Resources>
@@ -31,10 +32,116 @@
                                 Padding="{TemplateBinding Padding}"
                                 WordWrap="{TemplateBinding WordWrap}"
                                 ShowLineNumbers="{TemplateBinding ShowLineNumbers}"
-                            />
+                            >
+                                <!-- AvaloniaEdit's template, with the editor's own scroll viewer and bars. -->
+                                <ae:TextEditor.Template>
+                                    <ControlTemplate TargetType="ae:TextEditor">
+                                        <Border
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                        >
+                                            <scrolling:TextScrollViewer
+                                                Name="PART_ScrollViewer"
+                                                Focusable="False"
+                                                VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"
+                                                HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
+                                                VerticalContentAlignment="Top"
+                                                HorizontalContentAlignment="Left"
+                                                Padding="{TemplateBinding Padding}"
+                                            />
+                                        </Border>
+                                    </ControlTemplate>
+                                </ae:TextEditor.Template>
+                            </ae:TextEditor>
                         </Panel>
                     </ControlTemplate>
                 </Setter>
+            </ControlTheme>
+
+            <!--
+              The scrolling of the editor's text, as VS Code's: the vertical bar always at the right, across the
+              horizontal one's row, and the horizontal one while lines are wider than the view.
+            -->
+            <ControlTheme x:Key="{x:Type scrolling:TextScrollViewer}" TargetType="scrolling:TextScrollViewer">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                            <ScrollContentPresenter
+                                Name="PART_ContentPresenter"
+                                Background="Transparent"
+                                Padding="{TemplateBinding Padding}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ScrollViewer.IsScrollInertiaEnabled="{TemplateBinding IsScrollInertiaEnabled}"
+                            >
+                                <!-- Touch scrolls, as in Avalonia's own scroll viewers. -->
+                                <ScrollContentPresenter.GestureRecognizers>
+                                    <ScrollGestureRecognizer
+                                        CanHorizontallyScroll="{CompiledBinding #PART_ContentPresenter.CanHorizontallyScroll}"
+                                        CanVerticallyScroll="{CompiledBinding #PART_ContentPresenter.CanVerticallyScroll}"
+                                        IsScrollInertiaEnabled="{CompiledBinding #PART_ContentPresenter.(ScrollViewer.IsScrollInertiaEnabled)}"
+                                    />
+                                </ScrollContentPresenter.GestureRecognizers>
+                            </ScrollContentPresenter>
+                            <scrolling:TextScrollBar
+                                Name="PART_HorizontalScrollBar"
+                                Orientation="Horizontal"
+                                Grid.Row="1"
+                            />
+                            <!-- Always there, with or without a slider, as the marks are. -->
+                            <scrolling:TextScrollBar
+                                Name="PART_VerticalScrollBar"
+                                Orientation="Vertical"
+                                Visibility="Visible"
+                                Grid.Column="1"
+                                Grid.RowSpan="2"
+                            />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <!-- VS Code's sizes; the colors of the sliders are resources that CodeEditor sets on its part. -->
+            <ControlTheme x:Key="{x:Type scrolling:TextScrollBar}" TargetType="scrolling:TextScrollBar">
+                <Setter Property="AllowAutoHide" Value="False" />
+                <Setter Property="Focusable" Value="False" />
+                <Style Selector="^:vertical">
+                    <Setter Property="Width" Value="14" />
+                    <Setter Property="Template">
+                        <ControlTemplate>
+                            <!-- The marks are drawn by the bar, under the track. A press beside the slider jumps there, on both bars. -->
+                            <Track
+                                Name="PART_Track"
+                                Minimum="{TemplateBinding Minimum}"
+                                Maximum="{TemplateBinding Maximum}"
+                                Value="{TemplateBinding Value, Mode=TwoWay}"
+                                ViewportSize="{TemplateBinding ViewportSize}"
+                                Orientation="Vertical"
+                                IsDirectionReversed="True"
+                            >
+                                <scrolling:ScrollSlider MinHeight="20" />
+                            </Track>
+                        </ControlTemplate>
+                    </Setter>
+                </Style>
+                <Style Selector="^:horizontal">
+                    <Setter Property="Height" Value="12" />
+                    <Setter Property="Template">
+                        <ControlTemplate>
+                            <Track
+                                Name="PART_Track"
+                                Minimum="{TemplateBinding Minimum}"
+                                Maximum="{TemplateBinding Maximum}"
+                                Value="{TemplateBinding Value, Mode=TwoWay}"
+                                ViewportSize="{TemplateBinding ViewportSize}"
+                                Orientation="Horizontal"
+                            >
+                                <scrolling:ScrollSlider MinWidth="20" />
+                            </Track>
+                        </ControlTemplate>
+                    </Setter>
+                </Style>
             </ControlTheme>
 
             <!--
@@ -74,34 +181,34 @@
                             IsDirectionReversed="True"
                         >
                             <Track.DecreaseButton>
-                                <popups:PopupTrackButton Name="PART_PageUpButton" />
+                                <scrolling:ScrollTrackButton Name="PART_PageUpButton" />
                             </Track.DecreaseButton>
                             <Track.IncreaseButton>
-                                <popups:PopupTrackButton Name="PART_PageDownButton" />
+                                <scrolling:ScrollTrackButton Name="PART_PageDownButton" />
                             </Track.IncreaseButton>
-                            <popups:PopupThumb />
+                            <scrolling:ScrollSlider MinHeight="20" />
                         </Track>
                     </ControlTemplate>
                 </Setter>
             </ControlTheme>
 
-            <ControlTheme x:Key="{x:Type popups:PopupThumb}" TargetType="popups:PopupThumb">
-                <Setter Property="MinHeight" Value="20" />
-                <Setter Property="Background" Value="{DynamicResource CodeEditorPopupSlider}" />
+            <!-- The slider of the text's and the popups' bars, in the colors that SliderColors.ApplyTo sets. -->
+            <ControlTheme x:Key="{x:Type scrolling:ScrollSlider}" TargetType="scrolling:ScrollSlider">
+                <Setter Property="Background" Value="{DynamicResource CodeEditorSlider}" />
                 <Setter Property="Template">
                     <ControlTemplate>
                         <popups:PopupBox Background="{TemplateBinding Background}" />
                     </ControlTemplate>
                 </Setter>
                 <Style Selector="^:pointerover">
-                    <Setter Property="Background" Value="{DynamicResource CodeEditorPopupSliderHover}" />
+                    <Setter Property="Background" Value="{DynamicResource CodeEditorSliderHover}" />
                 </Style>
                 <Style Selector="^:pressed">
-                    <Setter Property="Background" Value="{DynamicResource CodeEditorPopupSliderActive}" />
+                    <Setter Property="Background" Value="{DynamicResource CodeEditorSliderActive}" />
                 </Style>
             </ControlTheme>
 
-            <ControlTheme x:Key="{x:Type popups:PopupTrackButton}" TargetType="popups:PopupTrackButton">
+            <ControlTheme x:Key="{x:Type scrolling:ScrollTrackButton}" TargetType="scrolling:ScrollTrackButton">
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="Template">
                     <ControlTemplate>
