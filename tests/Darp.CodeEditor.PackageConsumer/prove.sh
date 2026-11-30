@@ -86,6 +86,17 @@ expect_layout() {
     fi
 }
 
+# A single file bundles its assemblies and manifests: next to it is only what .NET leaves out, as native libraries,
+# symbols and XML docs. An assembly has .NET metadata, which starts with BSJB.
+expect_single() {
+    local file
+    for file in "$1"/*.dll "$1"/*.json; do
+        if [[ -e $file ]] && { [[ $file == *.json ]] || grep -q BSJB "$file"; }; then
+            fail "$1 has $file next to its single file."
+        fi
+    done
+}
+
 # The publish must fail, and say this.
 expect_failure() {
     local project=$1 message=$2 log
@@ -127,29 +138,25 @@ without_dotnet "$PWD/out/self-contained/Consumer$extension"
 expect_layout out/self-contained 1 shared
 "out/probe/PayloadProbe$extension" out/self-contained/Consumer.dll
 
-echo "=== Self-contained single file: the script API and what it needs, as the app resolved it, stay next to the bundle"
+echo "=== Self-contained single file: the helpers share dotnet/, and scripts use a script API of their own"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o out/single-file
 without_dotnet "$PWD/out/single-file/Consumer$extension"
-expect_layout out/single-file 1 shared
-[[ ! -e out/single-file/Consumer.dll && -f out/single-file/ScriptApi.dll ]] ||
-    fail "The single-file app bundled its script API, or not itself."
-[[ -f out/single-file/ConsumerVersionedDependency.dll && -f out/single-file/consumer_native.dll ]] ||
-    fail "The single-file app bundled what the app's version of a marked reference's package needs."
-"out/probe/PayloadProbe$extension" "out/single-file/Consumer$extension"
+expect_layout out/single-file 1 api
+expect_single out/single-file
+"out/probe/PayloadProbe$extension" out/single-file/helpers/script-api/CSharpScriptApiRoot.dll
 
 echo "=== A single file with dots in its name that extracts all its content finds the helpers and script API next to it"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true \
     -p:IncludeAllContentForSelfExtract=true -p:ConsumerName=Company.Consumer -o out/extracting
 without_dotnet "$PWD/out/extracting/Company.Consumer$extension"
 
-# A cross-publish wherever this runs: the Windows API projection that a runtime pack copies stays next to the bundle.
-echo "=== A Windows single file keeps the Windows API projection that its script API needs next to its bundle"
+# A cross-publish wherever this runs: the Windows API projection that a runtime pack copies is in the script API.
+echo "=== A Windows single file has the Windows API projection that scripts need in its script API"
 dotnet publish WindowsRuntime/App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true \
     -p:EnableWindowsTargeting=true -o out/windows-single-file
-for file in App.exe App.deps.json Api.dll Microsoft.Windows.SDK.NET.dll WinRT.Runtime.dll; do
-    [[ -f out/windows-single-file/$file ]] || fail "The Windows single file bundled $file."
-done
-"out/probe/PayloadProbe$extension" out/windows-single-file/App.exe Api Microsoft.Windows.SDK.NET WinRT.Runtime
+expect_single out/windows-single-file
+"out/probe/PayloadProbe$extension" out/windows-single-file/helpers/script-api/CSharpScriptApiRoot.dll Api \
+    Microsoft.Windows.SDK.NET WinRT.Runtime
 
 echo "=== Trimmed: the app keeps its own runtime, and the helpers get one with an untrimmed script API"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishTrimmed=true -o out/trimmed
@@ -191,25 +198,60 @@ if [[ -e out/aot/helpers/script-api ]] || grep -q script-api out/aot/helpers/scr
 fi
 without_dotnet "$PWD/out/aot/Consumer$extension"
 
-echo "=== An app that runs on ASP.NET Core too has it in dotnet/, and scripts use the packages that it also has"
-# A script uses a type of such a package, runs, and completes its members; the app's own output has no copy of it.
-expect_shadowed_package() {
-    grep -q Microsoft.Extensions.Logging.Abstractions.dll "$1/helpers/script-references.txt" &&
-        [[ -f $1/Microsoft.Extensions.Logging.Abstractions.dll ]] ||
-        fail "$1 has no script reference to the package that ASP.NET Core also has."
+echo "=== An app that runs on ASP.NET Core too has it in dotnet/, and scripts use the packages that it also has from it"
+# A script uses a type of such a package, runs on the assembly that the app uses, and completes its members. The list
+# names the framework's assembly, and nothing of the package is next to the app.
+expect_framework_package() {
+    grep -q '^shared/Microsoft.AspNetCore.App/Microsoft.Extensions.Logging.Abstractions.dll' \
+        "$1/helpers/script-references.txt" || fail "$1 doesn't list ASP.NET Core's assembly of the package."
+    [[ -z $(find "$1" -name Microsoft.Extensions.Logging.Abstractions.dll -not -path "*/dotnet/shared/*") ]] ||
+        fail "$1 has a copy of the package that ASP.NET Core has."
 }
 dotnet build WebHost/App -c Debug
 "WebHost/App/bin/Debug/net10.0/App$extension"
-expect_shadowed_package WebHost/App/bin/Debug/net10.0
+expect_framework_package WebHost/App/bin/Debug/net10.0
+grep -q Microsoft.AspNetCore.App.Ref WebHost/App/bin/Debug/net10.0/helpers/script-framework-docs.txt ||
+    fail "The build named no folder of ASP.NET Core's XML docs."
 dotnet publish WebHost/App -c Release -r "$rid" --self-contained -o out/webhost
 for framework in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
     compgen -G "out/webhost/dotnet/shared/$framework/*" >/dev/null || fail "out/webhost/dotnet has no $framework."
 done
 without_dotnet "$PWD/out/webhost/App$extension"
-expect_shadowed_package out/webhost
+expect_framework_package out/webhost
+[[ -f out/webhost/helpers/framework-docs/Microsoft.Extensions.Logging.Abstractions.xml ]] ||
+    fail "out/webhost has no XML docs of the package that ASP.NET Core has."
 dotnet publish WebHost/App -c Release -r "$rid" -o out/webhost-framework-dependent
 DOTNET_ROOT=$dotnet_root "out/webhost-framework-dependent/App$extension"
-expect_shadowed_package out/webhost-framework-dependent
+expect_framework_package out/webhost-framework-dependent
+dotnet publish WebHost/App -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o out/webhost-single-file
+without_dotnet "$PWD/out/webhost-single-file/App$extension"
+expect_framework_package out/webhost-single-file
+
+echo "=== A trimmed or NativeAOT app that runs on ASP.NET Core too has the package in its script API"
+for way in PublishTrimmed=true PublishAot=true; do
+    dotnet publish WebHost/App -c Release -r "$rid" --self-contained "-p:$way" -o "out/webhost-${way%=*}"
+    without_dotnet "$PWD/out/webhost-${way%=*}/App$extension"
+    grep -q '^helpers/script-api/Microsoft.Extensions.Logging.Abstractions.dll' \
+        "out/webhost-${way%=*}/helpers/script-references.txt" || fail "out/webhost-${way%=*} lists no copy of the package."
+done
+
+# .NET leaves the newer copy of an earlier publish in the folder; the runner loads the framework's assembly all the same.
+echo "=== A newer version of that package than ASP.NET Core's comes with the app, and a republish with an older one doesn't"
+dotnet publish WebHost/App -c Release -r "$rid" --self-contained -p:WebHostLoggingVersion=11.0.0 -o out/webhost-version
+without_dotnet "$PWD/out/webhost-version/App$extension"
+grep -q '^Microsoft.Extensions.Logging.Abstractions.dll' out/webhost-version/helpers/script-references.txt ||
+    fail "out/webhost-version doesn't list its newer copy of the package."
+dotnet publish WebHost/App -c Release -r "$rid" --self-contained -o out/webhost-version
+without_dotnet "$PWD/out/webhost-version/App$extension"
+grep -q '^shared/' out/webhost-version/helpers/script-references.txt ||
+    fail "out/webhost-version doesn't list ASP.NET Core's assembly of the package after the republish."
+
+echo "=== A republish without the mark lists nothing of that package and leaves nothing of it next to the app"
+dotnet publish WebHost/App -c Release -r "$rid" --self-contained -p:WebHostLoggingMarked=false -o out/webhost
+if grep -q Logging.Abstractions out/webhost/helpers/script-references.txt ||
+    [[ -n $(find out/webhost -name 'Microsoft.Extensions.Logging.Abstractions.*' -not -path "*/dotnet/shared/*") ]]; then
+    fail "The republish without the mark kept the package in the payload."
+fi
 
 echo "=== What must fail"
 expect_failure Incompatible/App NU1107
@@ -217,13 +259,17 @@ expect_failure SharedFramework/App Microsoft.AspNetCore.App
 expect_failure NewerBridge/App "NU1605.*Nerdbank.Streams"
 
 # The helpers' runtime, ReadyToRun compiler and app host come from the app's restore when its project sets
-# PublishReadyToRun: a publish without restore then needs no package from the internet, only those of this folder.
-echo "=== A publish without restore, offline, from what the restore of a project with PublishReadyToRun fetched"
+# PublishReadyToRun: a build or publish without restore then needs no package from the internet, only those of this
+# folder. Also in an app that runs on ASP.NET Core too, whose packages that the framework has are pruned.
+echo "=== A build and publish without restore, offline, from what the restore of a project with PublishReadyToRun fetched"
 export NUGET_PACKAGES=$work/offline-packages
-dotnet restore Consumer -r "$rid" -p:SelfContained=true -p:PublishReadyToRun=true
-dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishReadyToRun=true --no-restore \
-    "-p:RestoreSources=$work/feed" -o out/offline
-without_dotnet "$PWD/out/offline/Consumer$extension"
+for app in Consumer WebHost/App; do
+    dotnet restore $app -r "$rid" -p:SelfContained=true -p:PublishReadyToRun=true
+    dotnet build $app -c Debug --no-restore "-p:RestoreSources=$work/feed"
+    dotnet publish $app -c Release -r "$rid" --self-contained -p:PublishReadyToRun=true --no-restore \
+        "-p:RestoreSources=$work/feed" -o "out/offline/${app%/*}"
+    without_dotnet "$PWD/out/offline/${app%/*}/${app#*/}$extension"
+done
 unset NUGET_PACKAGES
 
 # Only where an SDK for .NET 11 is installed: from the root folder, outside the consumer's global.json.

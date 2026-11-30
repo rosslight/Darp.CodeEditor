@@ -161,7 +161,14 @@ internal sealed class SessionConnection
         (string fileName, string[] arguments) = ScriptAppFiles.RunnerCommand();
         var info = new ProcessStartInfo(
             fileName,
-            [.. arguments, ScriptAppFiles.ScriptApiRoot(), TypeName<TSession>(), TypeName<TApp>(), TypeName<TSide>()]
+            [
+                .. arguments,
+                ScriptAppFiles.ScriptApiRoot(),
+                TypeName<TSession>(),
+                TypeName<TApp>(),
+                TypeName<TSide>(),
+                .. ScriptAppFiles.FrameworkFolders(),
+            ]
         );
         info.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
         foreach ((string name, string? value) in options.EnvironmentVariables)

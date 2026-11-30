@@ -20,10 +20,10 @@ internal sealed class FrameworkDocs : DocumentationProvider
     /// <summary>The files that may document a type, by the type's name in documentation IDs.</summary>
     private readonly Lazy<ILookup<string, DocsFile>> _filesOfTypes;
 
-    /// <param name="folder">The folder of the docs; without it, or without a file, members have none.</param>
+    /// <param name="folders">The folders of the docs; without them, or without a file, members have none.</param>
     /// <param name="assemblies">The paths of .NET's runtime assemblies.</param>
-    public FrameworkDocs(string folder, IReadOnlyList<string> assemblies) =>
-        _filesOfTypes = new(() => FilesOfTypes(folder, assemblies));
+    public FrameworkDocs(string[] folders, IReadOnlyList<string> assemblies) =>
+        _filesOfTypes = new(() => FilesOfTypes(folders, assemblies));
 
     protected override string GetDocumentationForSymbol(
         string documentationMemberID,
@@ -56,14 +56,16 @@ internal sealed class FrameworkDocs : DocumentationProvider
 
     public override int GetHashCode() => RuntimeHelpers.GetHashCode(this);
 
-    /// <summary>The public types that each of <paramref name="assemblies"/> with a file in <paramref name="folder"/> defines or forwards.</summary>
-    private static ILookup<string, DocsFile> FilesOfTypes(string folder, IReadOnlyList<string> assemblies)
+    /// <summary>The public types that each of <paramref name="assemblies"/> with a file in one of <paramref name="folders"/> defines or forwards.</summary>
+    private static ILookup<string, DocsFile> FilesOfTypes(string[] folders, IReadOnlyList<string> assemblies)
     {
         var types = new List<(string Name, DocsFile File)>();
         foreach (string assembly in assemblies)
         {
-            string path = Path.Combine(folder, Path.GetFileNameWithoutExtension(assembly) + ".xml");
-            if (!File.Exists(path))
+            string? path = folders
+                .Select(folder => Path.Combine(folder, Path.GetFileNameWithoutExtension(assembly) + ".xml"))
+                .FirstOrDefault(File.Exists);
+            if (path is null)
                 continue;
             var file = new DocsFile(path);
             using var reader = new PEReader(File.OpenRead(assembly));

@@ -1,5 +1,6 @@
 // An app that runs on ASP.NET Core too. A script uses a type of a marked package that the shared framework also has:
-// it compiles and runs in a session, and the C# server completes its members as an editor asks. Exits with 0 if so.
+// it compiles and runs in a session on the assembly that the app uses, and the C# server completes its members as an
+// editor asks. Exits with 0 if so.
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -12,7 +13,7 @@ var environment = new CSharpScriptEnvironment<WebHostGlobals> { Imports = ["Micr
 await using var server = new CSharpScriptServer();
 CSharpScriptCompilation<WebHostGlobals> compiled = await server.CompileAsync(
     environment,
-    """await ReportAsync($"{Threshold} {LogLevel.Error}");"""
+    """await ReportAsync($"{Threshold} {LogLevel.Error} {typeof(LogLevel).Assembly.GetName().Version}");"""
 );
 if (compiled.Script is not { } script)
 {
@@ -31,7 +32,7 @@ await using (
     CSharpScriptRun run = await session.StartScriptAsync(script);
     await run.Completion.WaitAsync(TimeSpan.FromSeconds(60));
 }
-if (app.Reported != "Warning Error")
+if (app.Reported != $"Warning Error {typeof(Microsoft.Extensions.Logging.LogLevel).Assembly.GetName().Version}")
 {
     Console.Error.WriteLine($"The script reported '{app.Reported}'.");
     return 1;
@@ -46,10 +47,12 @@ if (!labels.Contains("Warning"))
 Console.WriteLine("Passed.");
 return 0;
 
-// The labels that the published C# server completes at the end of text, in the environment above.
+// The labels that the published C# server completes at the end of text, in the environment above. A listed file of
+// ASP.NET Core is in its folder.
 static async Task<string[]> CompleteAsync(string text)
 {
     string helpers = Path.Combine(AppContext.BaseDirectory, "helpers");
+    string aspNetCore = Path.GetDirectoryName(typeof(Microsoft.AspNetCore.Http.PathString).Assembly.Location) ?? "";
     string host = Path.Combine(helpers, "csharp-server", "Darp.CodeEditor.CSharpScript.Server");
     ProcessStartInfo start = File.Exists(host + (OperatingSystem.IsWindows() ? ".exe" : ""))
         ? new(host + (OperatingSystem.IsWindows() ? ".exe" : ""))
@@ -58,16 +61,20 @@ static async Task<string[]> CompleteAsync(string text)
     start.RedirectStandardInput = true;
     start.RedirectStandardOutput = true;
     using Process process = Process.Start(start)!;
-    JsonArray references =
+    string[] files =
     [
         .. File.ReadAllLines(Path.Combine(helpers, "script-references.txt"))
-            .Select(file => (JsonNode)Path.Combine(AppContext.BaseDirectory, file)),
+            .Select(file =>
+                file.StartsWith("shared/", StringComparison.Ordinal)
+                    ? Path.Combine(aspNetCore, Path.GetFileName(file))
+                    : Path.Combine(AppContext.BaseDirectory, file)
+            ),
     ];
     var data = new JsonObject
     {
         ["globalsType"] = typeof(WebHostGlobals).FullName,
-        ["globalsAssembly"] = Path.Combine(AppContext.BaseDirectory, "Api.dll"),
-        ["references"] = references,
+        ["globalsAssembly"] = files.Single(file => Path.GetFileName(file) == "Api.dll"),
+        ["references"] = new JsonArray([.. files.Select(file => (JsonNode)file)]),
         ["imports"] = new JsonArray("Microsoft.Extensions.Logging"),
         ["languageVersion"] = "latest",
         ["nullable"] = true,

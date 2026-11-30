@@ -59,10 +59,15 @@ internal sealed class ScriptContext
     private readonly string? _error;
 
     /// <summary>
-    /// Loads <paramref name="environment"/> on <paramref name="framework"/>. What can't be loaded, as a file that changed
-    /// since the app checked it, becomes an error on each of its documents rather than the end of the server.
+    /// Loads <paramref name="environment"/> on <paramref name="framework"/>, with XML docs from the folders
+    /// <paramref name="frameworkDocs"/> for references that have none next to them. What can't be loaded, as a file that
+    /// changed since the app checked it, becomes an error on each of its documents rather than the end of the server.
     /// </summary>
-    public ScriptContext(ScriptEnvironmentData environment, ImmutableArray<MetadataReference> framework)
+    public ScriptContext(
+        ScriptEnvironmentData environment,
+        ImmutableArray<MetadataReference> framework,
+        string[] frameworkDocs
+    )
     {
         if (!LanguageVersionFacts.TryParse(environment.LanguageVersion, out LanguageVersion version))
             _error = $"'{environment.LanguageVersion}' is not a C# language version.";
@@ -77,7 +82,7 @@ internal sealed class ScriptContext
         );
         try
         {
-            _references = [.. framework, .. LoadReferences(environment)];
+            _references = [.. framework, .. LoadReferences(environment, frameworkDocs)];
             _globals = LoadGlobals(environment);
         }
         // Whatever is wrong with the app's files is the script's error to show.
@@ -88,8 +93,8 @@ internal sealed class ScriptContext
         }
     }
 
-    /// <summary>.NET's assemblies, with their XML docs from <paramref name="docs"/>, for every environment.</summary>
-    public static ImmutableArray<MetadataReference> Framework(string docs)
+    /// <summary>.NET's assemblies, with their XML docs from the folders <paramref name="docs"/>, for every environment.</summary>
+    public static ImmutableArray<MetadataReference> Framework(string[] docs)
     {
         var provider = new FrameworkDocs(docs, s_frameworkPaths);
         return [.. s_frameworkPaths.Select(path => MetadataReference.CreateFromFile(path, documentation: provider))];
@@ -125,9 +130,13 @@ internal sealed class ScriptContext
 
     /// <summary>
     /// The assemblies scripts may name, with their XML docs, then what they depend on, found next to them, under the
-    /// private alias. A file that is no .NET assembly, such as a native library of the same name, is left out.
+    /// private alias. A file that is no .NET assembly, such as a native library of the same name, is left out. An
+    /// assembly of a shared framework has its XML docs in one of the folders <paramref name="frameworkDocs"/>.
     /// </summary>
-    private static IEnumerable<MetadataReference> LoadReferences(ScriptEnvironmentData environment)
+    private static IEnumerable<MetadataReference> LoadReferences(
+        ScriptEnvironmentData environment,
+        string[] frameworkDocs
+    )
     {
         var loaded = new HashSet<string>(s_frameworkPaths.Select(Path.GetFileNameWithoutExtension).OfType<string>());
         var pending = new Queue<(string Path, bool IsVisible)>();
@@ -144,9 +153,12 @@ internal sealed class ScriptContext
                 continue;
             }
             AssemblyMetadata metadata = AssemblyMetadata.CreateFromFile(next.Path);
-            string xml = Path.ChangeExtension(next.Path, ".xml");
+            string? xml = frameworkDocs
+                .Select(folder => Path.Combine(folder, Path.GetFileNameWithoutExtension(next.Path) + ".xml"))
+                .Prepend(Path.ChangeExtension(next.Path, ".xml"))
+                .FirstOrDefault(File.Exists);
             yield return metadata.GetReference(
-                File.Exists(xml) ? XmlDocumentationProvider.CreateFromFile(xml) : null,
+                xml is null ? null : XmlDocumentationProvider.CreateFromFile(xml),
                 next.IsVisible ? default : [DependencyAlias],
                 filePath: next.Path
             );
