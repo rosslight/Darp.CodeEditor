@@ -535,12 +535,14 @@ How the client talks to a server, where the protocol leaves a choice:
     under way ends with its answer, nothing from a server that ended, and "No suggestions." stays, while an answer held
     from the server before gives way to an empty one that is incomplete: none of its rows shows again, and the next
     character typed in the word asks again. An answer from the server as it is now stays, also when the notice that the
-    server opened the document comes after it. Without a server, or once it failed or was disposed, the key does not
-    apply. Matching runs off the UI thread, whatever the list's length and the typed text's: each change cancels the
-    filter under way, and the list shows the newest result, the previous one meanwhile. The UI thread reads no text for
-    it, and matching reads the first 128 characters of an item's typed text, as VS Code's does: an edit that starts
-    further before the caret, also when the caret is in a line's collapsed tail, where only code puts it, matches by
-    those, and costs no more.
+    server opened the document comes after it. An answer that comes once its server no longer serves the document as it
+    did, as after a Save As opened it anew under another URI, counts as nothing, and so do the additional edits that a
+    committed item's resolve brings then. Without a server, or once it failed or was disposed, the key does not apply.
+    Matching runs off the UI thread, whatever the list's length and the typed text's: each change cancels the filter
+    under way, and the list shows the newest result, the previous one meanwhile. The UI thread reads no text for it, and
+    matching reads the first 128 characters of an item's typed text, as VS Code's does: an edit that starts further
+    before the caret, also when the caret is in a line's collapsed tail, where only code puts it, matches by those, and
+    costs no more.
   - **Asking again:** a list marked `isIncomplete` is asked for again on each character that the user types on in a
     word, for incomplete completions, and shows meanwhile. Moving back before where completion was asked asks again
     while a word is left, as invoked, as VS Code does, and so does an edit before it, as by another editor of the

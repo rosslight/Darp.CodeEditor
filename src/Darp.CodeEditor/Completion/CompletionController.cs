@@ -346,8 +346,10 @@ internal sealed class CompletionController : IEditorFeature
         try
         {
             CompletionList? list = await _document.CompletionAsync(request.Word, trigger, request.Cancellation.Token);
+            // A list from a server that no longer serves the document as it did, as one that opened it anew under the
+            // path of a Save As meanwhile, counts as nothing.
             if (_session == session && session.Pending == request)
-                Answer(session, request, list);
+                Answer(session, request, list is { IsCurrent: false } ? null : list);
         }
         catch (Exception e)
         {

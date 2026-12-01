@@ -3086,6 +3086,57 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task Asked_by_key_an_answer_for_the_path_before_a_Save_As_says_No_suggestions() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Console"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Con");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            window.Editor.Selection = new TextSelection(3);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await fake.WaitForAsync("completion ");
+
+            // Saved under another path while the request waits: the server opens the document anew, under another URI.
+            document.FilePath = Path.Combine(AppContext.BaseDirectory, "saved-as.txt");
+            using CodeDocument release = await CommandAsync(server, fake, "release-completion", "released completion");
+
+            await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+            window.Press(Key.Tab);
+            document.Text.ShouldNotContain("Console");
+        });
+
+    [Fact]
+    public Task Additional_edits_that_come_after_the_commit_and_a_Save_As_stay_out() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, ItemWithImport());
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x\nCon");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve"))
+            {
+                await OpenAsync(window, 5);
+                await fake.WaitForAsync("resolve ");
+                window.Press(Key.Enter);
+                document.Text.ShouldBe("x\nConsole");
+                // Saved under another path before the resolve answers: the server opens the document anew.
+                document.FilePath = Path.Combine(AppContext.BaseDirectory, "saved-as-late.txt");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
+            {
+                // A list shows after the late answer: the client has read it by then.
+                await OpenAsync(window, document.Text.Length);
+                document.Text.ShouldBe("x\nConsole");
+            }
+        });
+
+    [Fact]
     public Task Asked_by_key_a_list_that_typing_filters_empty_stays_frozen_while_the_caret_is_in_a_word() =>
         _ui.Run(async () =>
         {

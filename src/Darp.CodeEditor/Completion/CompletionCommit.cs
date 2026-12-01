@@ -120,7 +120,7 @@ internal sealed class CompletionCommit : IDisposable
         string? waiting =
             late is not null && item.Command == CodeEditorCommands.TriggerParameterHints ? item.Command : null;
         if (late is not null)
-            ApplyLateEdits(late, asked, waiting);
+            ApplyLateEdits(late, answer.List, waiting);
         if (item.Command is { } command && command != waiting)
             PostCommand(command);
     }
@@ -148,9 +148,10 @@ internal sealed class CompletionCommit : IDisposable
     /// a method's name. While the text is still the commit's, the edits join the last undo step, the commit's or its
     /// commit character's, and then the <paramref name="command"/> that waited for them runs, if any. Once the user typed
     /// on, they go in a step of their own, and the command does not run: what it would do is no longer about what the
-    /// item put in.
+    /// item put in. Edits that a server brings once it no longer serves the document as it did when
+    /// <paramref name="list"/> came stay out.
     /// </summary>
-    private async void ApplyLateEdits(ItemResolve late, TextSnapshot snapshot, string? command)
+    private async void ApplyLateEdits(ItemResolve late, CompletionList list, string? command)
     {
         try
         {
@@ -159,7 +160,12 @@ internal sealed class CompletionCommit : IDisposable
             if (late.Cancellation.IsCancellationRequested)
                 return;
             bool untouched = _document.CurrentSnapshot == committed;
-            if (item?.AdditionalEdits is { Count: > 0 } additional && Mapped(snapshot, additional) is { } mapped)
+            // Edits from a server that no longer serves the document as it did, as after a Save As, stay out.
+            if (
+                list.IsCurrent
+                && item?.AdditionalEdits is { Count: > 0 } additional
+                && Mapped(list.Snapshot, additional) is { } mapped
+            )
             {
                 List<CompletionEdit> edits = WithoutOverlaps([], mapped);
                 object step = untouched ? _buffer.UndoStack.LastGroupDescriptor ?? new object() : new object();
