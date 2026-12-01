@@ -122,8 +122,9 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
   type arguments, such as `Enum.Parse<TEnum>`, asks for them first: `Parse<|>()`.
 - **Signature help** shows one signature at a time, in calls and constructors, `this(` and `base(` initializers,
   attributes with their named arguments, indexers, collection initializers and type argument lists.
-- **Docs:** hover shows the symbol as code, then its XML docs. Hover, completion's details and signature help show the
-  docs of .NET's members and of the marked references that have them, so set `GenerateDocumentationFile` to `true` in
+- **Docs:** hover shows the symbol as code, then its XML docs: the summary, parameters, type parameters, returns, value,
+  exceptions, remarks, examples with their code blocks, and what to see also, with web pages as links. Hover,
+  completion's details and signature help show the docs of .NET's members and of the marked references that have them, so set `GenerateDocumentationFile` to `true` in
   the script API's projects. Code in these popups wraps at any character, so long names fit.
 - **Occurrences** of the symbol at the caret are found by symbol, not by name, with writes apart from reads.
 - **Diagnostics** are the compiler's errors and warnings. In the hover, a compiler code, such as `CS0103`, links to
