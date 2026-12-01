@@ -285,23 +285,6 @@ public sealed class ServerLifecycleTests
         ScriptAppFiles.Frameworks(null, app).ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData("/apps/Company.App/Company.App", "Company.App", "", true)]
-    [InlineData("/apps/App/App", "App", "", true)]
-    [InlineData("/apps/App/App.exe", "App", ".exe", true)]
-    [InlineData("/apps/Company.App/Company.App.exe", "Company.App", ".exe", true)]
-    [InlineData("/usr/lib/dotnet/dotnet", "Company.App", "", false)]
-    [InlineData("/apps/App/App", "App", ".exe", false)]
-    public void The_app_folder_is_that_of_its_own_executable_only(
-        string process,
-        string app,
-        string extension,
-        bool own
-    ) =>
-        ScriptAppFiles
-            .AppFolder(process, app, extension, "/apps/base/")
-            .ShouldBe(own ? Path.GetDirectoryName(process) : "/apps/base/");
-
     [Fact]
     public void A_helper_rolls_forward_to_the_newer_runtime_of_its_app()
     {

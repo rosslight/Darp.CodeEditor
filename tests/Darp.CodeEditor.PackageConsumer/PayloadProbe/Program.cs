@@ -1,27 +1,11 @@
 using System.Reflection;
 using System.Runtime.Loader;
 
-// Takes what a runner resolves the script API through, the app, its bundle or helpers/script-api/CSharpScriptApiRoot.dll,
-// and loads the marked references through one AssemblyDependencyResolver of it. With assembly names after it, it only
-// resolves those, which works for another platform's app too.
+// Takes what a runner resolves the script API through, the app or helpers/script-api/CSharpScriptApiRoot.dll, and loads
+// the marked references through one AssemblyDependencyResolver of it.
 string root = Path.GetFullPath(args[0]);
 string payload = Path.GetDirectoryName(root)!;
 var resolver = new AssemblyDependencyResolver(root);
-if (args.Length > 1)
-{
-    foreach (string name in args[1..])
-    {
-        if (
-            resolver.ResolveAssemblyToPath(new AssemblyName(name)) is not { } path
-            || Path.GetDirectoryName(path) != payload
-        )
-            throw new InvalidOperationException(
-                $"{name} resolved to '{resolver.ResolveAssemblyToPath(new AssemblyName(name))}'."
-            );
-    }
-    Console.WriteLine("Passed.");
-    return;
-}
 var context = new PayloadContext(resolver);
 
 object? Call(string assembly, string type, string method) =>

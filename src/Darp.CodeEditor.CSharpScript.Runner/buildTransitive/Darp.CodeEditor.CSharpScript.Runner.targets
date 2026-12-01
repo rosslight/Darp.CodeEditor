@@ -17,7 +17,7 @@
     Name="_ReadCSharpScriptBridgePins"
     BeforeTargets="_RestoreCSharpScriptApi"
     DependsOnTargets="_GetCSharpScriptHelperFiles"
-    Condition="'$(_CSharpScriptIsApp)' == 'true'"
+    Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
     <ReadLinesFromFile File="@(_CSharpScriptHelperFile->WithMetadataValue('HelperPath', 'bridge-pins.txt'))">
       <Output TaskParameter="Lines" ItemName="_CSharpScriptBridgePinLine" />

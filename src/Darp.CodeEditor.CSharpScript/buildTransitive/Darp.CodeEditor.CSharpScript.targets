@@ -3,9 +3,9 @@
     What an app needs for C# scripts, next to it. The package imports this file into every project that references it, and
     it acts in apps (OutputType Exe or WinExe); projects in this repository import it from source. A build puts the
     helpers next to the app as portable IL, with helpers/script-*.txt: the marked assemblies, the names of .NET's and the
-    folders of their XML docs. A publish ships one .NET runtime wherever it can, and scripts use the app's DLLs where they
-    lie loose and whole on disk. A single file gets the marked references in helpers/script-api/ of their own; trimming and
-    NativeAOT, which cut the app down, give them that and the helpers dotnet/ too. An app marks what scripts may use:
+    folders of their XML docs. A publish ships one .NET runtime for the app and the helpers, and scripts use the app's
+    DLLs. NativeAOT gives the helpers dotnet/ of their own, and scripts the marked references in helpers/script-api/. A
+    trimmed or single-file publish stays the SDK's own. An app marks what scripts may use:
 
       <ProjectReference Include="..\MyApp.ScriptApi\MyApp.ScriptApi.csproj" CSharpScriptReference="true" />
       <PackageReference Include="MyApp.Devices" CSharpScriptReference="true" />
@@ -23,18 +23,19 @@
   </PropertyGroup>
 
   <!--
-    Which .NET the helpers run on. NativeAOT and trimming cut the app's own runtime down, so the helpers get one of their
-    own in dotnet/. Any other self-contained app is published framework-dependent on that folder instead, with an app host
-    that looks only there, whatever the app set, so that it shares the runtime with the helpers.
+    Which .NET the helpers run on. NativeAOT compiles the app's runtime into it, so the helpers get one of their own in
+    dotnet/. Any other self-contained app is published framework-dependent on that folder instead, with an app host that
+    looks only there, whatever the app set, so that it shares the runtime with the helpers. A trimmed app or a single file
+    can share neither its runtime nor its DLLs: the package leaves its publish alone, and says so.
   -->
   <PropertyGroup Condition="'$(_CSharpScriptIsApp)' == 'true'">
-    <_CSharpScriptOwnRuntime Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'"
-      >true</_CSharpScriptOwnRuntime>
-    <_CSharpScriptOwnApi Condition="'$(_CSharpScriptOwnRuntime)' == 'true' or '$(PublishSingleFile)' == 'true'"
-      >true</_CSharpScriptOwnApi>
-    <_CSharpScriptSharedDotNet Condition="'$(SelfContained)' == 'true' and '$(_CSharpScriptOwnRuntime)' != 'true'"
+    <_CSharpScriptPublishes
+      Condition="'$(PublishAot)' == 'true' or ('$(PublishTrimmed)' != 'true' and '$(PublishSingleFile)' != 'true')"
+      >true</_CSharpScriptPublishes>
+    <_CSharpScriptSharedDotNet
+      Condition="'$(_CSharpScriptPublishes)' == 'true' and '$(SelfContained)' == 'true' and '$(PublishAot)' != 'true'"
       >true</_CSharpScriptSharedDotNet>
-    <_CSharpScriptDotNet Condition="'$(_CSharpScriptOwnRuntime)' == 'true' or '$(_CSharpScriptSharedDotNet)' == 'true'"
+    <_CSharpScriptDotNet Condition="'$(PublishAot)' == 'true' or '$(_CSharpScriptSharedDotNet)' == 'true'"
       >true</_CSharpScriptDotNet>
     <_CSharpScriptReadyToRun Condition="'$(RuntimeIdentifier)' != '' and '$(PublishReadyToRun)' != 'false'"
       >true</_CSharpScriptReadyToRun>
@@ -226,20 +227,15 @@
     loads: the runner's package pins those with _CSharpScriptBridgePin items. It stays outside the repository's package
     settings and the app's publish settings; those pass through it to the marked projects unchanged, so that a parallel
     build makes one copy of each. With _CSharpScriptRuntime=true it is self-contained, for the runtime, ReadyToRun
-    compiler and app host of the helpers, and that is how it restores: it fetches what the app's restore didn't. An app
-    that bundles or cuts down its own code publishes it as the script API. Before the app's own publish, which can take
-    minutes.
+    compiler and app host of the helpers, and that is how it restores: it fetches what the app's restore didn't. A
+    NativeAOT app publishes it as the script API. Before the app's own publish, which can take minutes.
   -->
   <Target
     Name="_RestoreCSharpScriptApi"
     BeforeTargets="PrepareForPublish"
     DependsOnTargets="ResolveFrameworkReferences;_ResolveCSharpScriptPackages"
-    Condition="'$(_CSharpScriptIsApp)' == 'true'"
+    Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
-    <Error
-      Condition="'$(_IsPublishing)' == 'true' and '$(_CSharpScriptSharedDotNet)' == 'true' and '$(PublishSingleFile)' == 'true' and '$(EnableCompressionInSingleFile)' == 'true'"
-      Text="EnableCompressionInSingleFile doesn't work in an app with C# scripts: it shares its runtime in dotnet/ with the C# helpers, so it is published framework-dependent, and .NET compresses only self-contained bundles."
-    />
     <ItemGroup>
       <_CSharpScriptApiProject Include="@(ProjectReference->WithMetadataValue('CSharpScriptReference', 'true')->'%(FullPath)')" />
       <_CSharpScriptApiMarked Include="@(PackageReference->WithMetadataValue('CSharpScriptReference', 'true'))" />
@@ -249,7 +245,7 @@
       <_CSharpScriptSharedFramework
         Include="@(RuntimeFramework)"
         Exclude="Microsoft.NETCore.App"
-        Condition="'$(_CSharpScriptOwnRuntime)' != 'true'"
+        Condition="'$(PublishAot)' != 'true'"
       />
     </ItemGroup>
     <PropertyGroup>
@@ -333,8 +329,8 @@
   </Target>
 
   <!--
-    In the script API's project. The runner starts on the base .NET runtime, and the shared frameworks of a trimmed or
-    NativeAOT app are cut down with it, so nothing that needs another one can load in it. The Windows API projection of a
+    In the script API's project. The runner starts on the base .NET runtime, and a NativeAOT app compiles its shared
+    frameworks into itself, so nothing that needs another one can load in it. The Windows API projection of a
     versioned Windows target is no shared framework: its assemblies are published with the reference. On Windows the
     bridge's threading library names WPF, but only in a copy that the runner replaces with its own.
   -->
@@ -449,8 +445,7 @@
 
   <!--
     The SDK keeps the app host of an earlier publish that looks for .NET next to the app, even when the place it should
-    look in has changed: a new one costs milliseconds. SDK 11 bundles a file of no known type, as that app host is on
-    Linux, only as a key output, such as the host of a self-contained single file, which this app host replaces.
+    look in has changed: a new one costs milliseconds.
   -->
   <Target
     Name="_UpdateCSharpScriptAppHostSearch"
@@ -458,28 +453,24 @@
     Condition="'$(AppHostRelativeDotNet)' != ''"
   >
     <Delete Files="$(AppHostForPublishIntermediatePath)" />
-    <PropertyGroup Condition="'$(_UpdateAppHostForPublish)' == 'true'">
-      <SingleFileHostIntermediatePath>$(AppHostForPublishIntermediatePath)</SingleFileHostIntermediatePath>
-    </PropertyGroup>
   </Target>
 
   <!--
     Publishing: every folder of the helpers and dotnet/ are replaced, and the lists rewritten, so that a republish leaves
-    nothing of an earlier one. The lists are those of the script API's project where it is published, else those of the
-    app's build, with the marked references' XML docs next to the app. .NET's XML docs come in English, from the
-    reference packs. Each helper's app host looks in ../../dotnet only.
+    nothing of an earlier one. The lists are those of the script API's project under NativeAOT, else those of the app's
+    build, with the marked references' XML docs next to the app. .NET's XML docs come in English, from the reference
+    packs. Each helper's app host looks in ../../dotnet only.
   -->
   <Target
     Name="_PublishCSharpScriptHelpers"
     AfterTargets="Publish"
     DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_RestoreCSharpScriptApi;_CompileCSharpScriptHelpers"
-    Condition="'$(_CSharpScriptIsApp)' == 'true'"
+    Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
     <PropertyGroup>
       <_CSharpScriptPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_CSharpScriptPublishDir>
       <_CSharpScriptLists>$(_CSharpScriptListDirectory)</_CSharpScriptLists>
-      <_CSharpScriptLists Condition="'$(_CSharpScriptOwnApi)' == 'true'"
-        >$(_CSharpScriptApiDirectory)</_CSharpScriptLists>
+      <_CSharpScriptLists Condition="'$(PublishAot)' == 'true'">$(_CSharpScriptApiDirectory)</_CSharpScriptLists>
     </PropertyGroup>
     <ItemGroup>
       <_CSharpScriptPublishFile Include="@(_CSharpScriptHelperFile)" />
@@ -496,7 +487,7 @@
     </ItemGroup>
     <RemoveDir Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishHelpers)%(Identity)');$(_CSharpScriptPublishHelpers)framework-docs;$(_CSharpScriptPublishHelpers)script-api;$(_CSharpScriptPublishDir)dotnet" />
     <MSBuild
-      Condition="'$(_CSharpScriptOwnApi)' == 'true'"
+      Condition="'$(PublishAot)' == 'true'"
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="Publish;_WriteCSharpScriptLists"
       RemoveProperties="TargetFramework;NoBuild"
@@ -515,7 +506,7 @@
     />
     <Copy SourceFiles="@(_CSharpScriptFrameworkDoc)" DestinationFolder="$(_CSharpScriptPublishHelpers)framework-docs" />
     <Copy
-      Condition="'$(_CSharpScriptOwnApi)' != 'true'"
+      Condition="'$(PublishAot)' != 'true'"
       SourceFiles="@(_CSharpScriptXmlDoc)"
       DestinationFolder="$(_CSharpScriptPublishDir)"
     />
@@ -528,6 +519,22 @@
       EnableMacOSCodeSign="$(RuntimeIdentifier.StartsWith('osx'))"
       DotNetSearchLocations="AppRelative"
       AppRelativeDotNet="../../dotnet"
+    />
+  </Target>
+
+  <!-- A trimmed or single-file publish gets nothing of this package. An app that means it silences this with NoWarn. -->
+  <Target
+    Name="_WarnCSharpScriptsLeftOut"
+    BeforeTargets="PrepareForPublish"
+    Condition="'$(_CSharpScriptIsApp)' == 'true' and '$(_CSharpScriptPublishes)' != 'true'"
+  >
+    <ItemGroup>
+      <_CSharpScriptLeftOutBy Include="PublishTrimmed=true" Condition="'$(PublishTrimmed)' == 'true'" />
+      <_CSharpScriptLeftOutBy Include="PublishSingleFile=true" Condition="'$(PublishSingleFile)' == 'true'" />
+    </ItemGroup>
+    <Warning
+      Code="DARPCS001"
+      Text="C# scripts are not published with @(_CSharpScriptLeftOutBy, ' and '): the C# helpers and script lists are left out, so scripts won't run unless you ship them yourself. For an app with C# scripts, SelfContained=true is smaller and needs nothing extra."
     />
   </Target>
 </Project>

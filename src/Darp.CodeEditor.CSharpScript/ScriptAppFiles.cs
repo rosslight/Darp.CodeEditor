@@ -12,19 +12,14 @@ internal sealed class ScriptAppFiles
     private const string ServerName = "Darp.CodeEditor.CSharpScript.Server";
     private const string RunnerName = "Darp.CodeEditor.CSharpScript.Runner.Process";
 
-    private static readonly string s_app = AppFolder(
-        Environment.ProcessPath,
-        Assembly.GetEntryAssembly()?.GetName().Name,
-        OperatingSystem.IsWindows() ? ".exe" : "",
-        AppContext.BaseDirectory
-    );
+    private static readonly string s_app = AppContext.BaseDirectory;
 
     private static readonly string s_helpers = Path.Combine(s_app, "helpers");
 
     /// <summary>The folders of the shared frameworks that run the app, by name: none for a self-contained or NativeAOT app.</summary>
     private static readonly Dictionary<string, string> s_frameworks = Frameworks(
         AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string,
-        AppContext.BaseDirectory
+        s_app
     );
 
     /// <summary>The marked assemblies' paths, by assembly name.</summary>
@@ -64,7 +59,7 @@ internal sealed class ScriptAppFiles
 
     /// <summary>
     /// The assembly whose dependency manifest describes what a runner loads: the untrimmed publish of the marked
-    /// references next to a single-file, NativeAOT or trimmed app, or else the app itself, which holds them.
+    /// references next to a NativeAOT app, or else the app itself, which holds them.
     /// </summary>
     public static string ScriptApiRoot()
     {
@@ -110,16 +105,6 @@ internal sealed class ScriptAppFiles
             ? host
             : null;
     }
-
-    /// <summary>
-    /// The app's folder: that of <paramref name="process"/> when it is the app's own executable, next to which a
-    /// single-file app keeps its helpers even when it extracts its other files to a cache, or else
-    /// <paramref name="baseDirectory"/>, that of its assemblies. The name may have dots of its own, as Company.App does.
-    /// </summary>
-    internal static string AppFolder(string? process, string? app, string extension, string baseDirectory) =>
-        process is not null && Path.GetFileName(process) == app + extension
-            ? Path.GetDirectoryName(process) ?? baseDirectory
-            : baseDirectory;
 
     /// <summary>Reads the lists that the build wrote; without them, scripts may use only .NET's assemblies.</summary>
     public static ScriptAppFiles Read()

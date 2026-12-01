@@ -86,17 +86,6 @@ expect_layout() {
     fi
 }
 
-# A single file bundles its assemblies and manifests: next to it is only what .NET leaves out, as native libraries,
-# symbols and XML docs. An assembly has .NET metadata, which starts with BSJB.
-expect_single() {
-    local file
-    for file in "$1"/*.dll "$1"/*.json; do
-        if [[ -e $file ]] && { [[ $file == *.json ]] || grep -q BSJB "$file"; }; then
-            fail "$1 has $file next to its single file."
-        fi
-    done
-}
-
 # The publish must fail, and say this.
 expect_failure() {
     local project=$1 message=$2 log
@@ -138,31 +127,22 @@ without_dotnet "$PWD/out/self-contained/Consumer$extension"
 expect_layout out/self-contained 1 shared
 "out/probe/PayloadProbe$extension" out/self-contained/Consumer.dll
 
-echo "=== Self-contained single file: the helpers share dotnet/, and scripts use a script API of their own"
-dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o out/single-file
-without_dotnet "$PWD/out/single-file/Consumer$extension"
-expect_layout out/single-file 1 api
-expect_single out/single-file
-"out/probe/PayloadProbe$extension" out/single-file/helpers/script-api/CSharpScriptApiRoot.dll
+echo "=== A self-contained app with dots in its name finds its helpers and DLLs"
+dotnet publish Consumer -c Release -r "$rid" --self-contained -p:ConsumerName=Company.Consumer -o out/dotted
+without_dotnet "$PWD/out/dotted/Company.Consumer$extension"
 
-echo "=== A single file with dots in its name that extracts all its content finds the helpers and script API next to it"
-dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishSingleFile=true \
-    -p:IncludeAllContentForSelfExtract=true -p:ConsumerName=Company.Consumer -o out/extracting
-without_dotnet "$PWD/out/extracting/Company.Consumer$extension"
-
-# A cross-publish wherever this runs: the Windows API projection that a runtime pack copies is in the script API.
-echo "=== A Windows single file has the Windows API projection that scripts need in its script API"
-dotnet publish WindowsRuntime/App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true \
-    -p:EnableWindowsTargeting=true -o out/windows-single-file
-expect_single out/windows-single-file
-"out/probe/PayloadProbe$extension" out/windows-single-file/helpers/script-api/CSharpScriptApiRoot.dll Api \
-    Microsoft.Windows.SDK.NET WinRT.Runtime
-
-echo "=== Trimmed: the app keeps its own runtime, and the helpers get one with an untrimmed script API"
-dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishTrimmed=true -o out/trimmed
-without_dotnet "$PWD/out/trimmed/Consumer$extension"
-expect_layout out/trimmed 2 api
-"out/probe/PayloadProbe$extension" out/trimmed/helpers/script-api/CSharpScriptApiRoot.dll
+# The SDK's own publish, with one warning of the package, which names the setting. The others are the trimmer's and
+# the single-file analysis' about the app's code, IL followed by a number. MSBuild repeats each in its summary.
+echo "=== A trimmed or single-file app publishes without the C# helpers, and warns"
+for way in PublishTrimmed=true PublishSingleFile=true; do
+    out=out/${way%=*}
+    log=$(dotnet publish Consumer -c Release -r "$rid" --self-contained "-p:$way" -o "$out" 2>&1) ||
+        { echo "$log" >&2; fail "The publish with $way failed."; }
+    warnings=$(grep -o 'warning [A-Z]*[0-9]*: .*' <<<"$log" | grep -v '^warning IL[0-9]' | sort -u)
+    [[ $warnings == "warning DARPCS001: C# scripts are not published with $way:"* && $(wc -l <<<"$warnings") == 1 ]] ||
+        { echo "$log" >&2; fail "The publish with $way didn't warn once with DARPCS001, or warned with more."; }
+    [[ ! -e $out/helpers && ! -e $out/dotnet ]] || fail "$out has C# helpers or dotnet/."
+done
 
 echo "=== NativeAOT"
 dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -o out/aot
@@ -183,14 +163,14 @@ dotnet publish Consumer -c Release -r "$rid" -o out/framework-dependent
 DOTNET_ROOT=$dotnet_root "out/framework-dependent/Consumer$extension"
 
 echo "=== A republish without a reference and without .NET's XML docs leaves nothing of them"
-dotnet publish Consumer -c Release -r "$rid" --self-contained -p:PublishTrimmed=true -o out/trimmed \
+dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -o out/aot \
     -p:WithoutCompatibleA=true -p:PublishCSharpScriptFrameworkDocs=false
-if [[ -e out/trimmed/helpers/script-api/CompatibleA.dll ]] || grep -q CompatibleA out/trimmed/helpers/script-references.txt; then
+if [[ -e out/aot/helpers/script-api/CompatibleA.dll ]] || grep -q CompatibleA out/aot/helpers/script-references.txt; then
     fail "A removed reference stayed in the payload."
 fi
-[[ ! -e out/trimmed/helpers/framework-docs ]] || fail "The XML docs of .NET stayed in the payload."
+[[ ! -e out/aot/helpers/framework-docs ]] || fail "The XML docs of .NET stayed in the payload."
 
-# Over the NativeAOT app, which has no DLLs of its own: the SDK keeps a trimmed app's newer DLLs in its folder.
+# Over the NativeAOT app, which has no DLLs of its own.
 echo "=== A republish of the NativeAOT app as a self-contained one into its folder lists the app's DLLs"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -o out/aot
 if [[ -e out/aot/helpers/script-api ]] || grep -q script-api out/aot/helpers/script-references.txt; then
@@ -223,17 +203,12 @@ expect_framework_package out/webhost
 dotnet publish WebHost/App -c Release -r "$rid" -o out/webhost-framework-dependent
 DOTNET_ROOT=$dotnet_root "out/webhost-framework-dependent/App$extension"
 expect_framework_package out/webhost-framework-dependent
-dotnet publish WebHost/App -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o out/webhost-single-file
-without_dotnet "$PWD/out/webhost-single-file/App$extension"
-expect_framework_package out/webhost-single-file
 
-echo "=== A trimmed or NativeAOT app that runs on ASP.NET Core too has the package in its script API"
-for way in PublishTrimmed=true PublishAot=true; do
-    dotnet publish WebHost/App -c Release -r "$rid" --self-contained "-p:$way" -o "out/webhost-${way%=*}"
-    without_dotnet "$PWD/out/webhost-${way%=*}/App$extension"
-    grep -q '^helpers/script-api/Microsoft.Extensions.Logging.Abstractions.dll' \
-        "out/webhost-${way%=*}/helpers/script-references.txt" || fail "out/webhost-${way%=*} lists no copy of the package."
-done
+echo "=== A NativeAOT app that runs on ASP.NET Core too has the package in its script API"
+dotnet publish WebHost/App -c Release -r "$rid" -p:PublishAot=true -o out/webhost-aot
+without_dotnet "$PWD/out/webhost-aot/App$extension"
+grep -q '^helpers/script-api/Microsoft.Extensions.Logging.Abstractions.dll' \
+    out/webhost-aot/helpers/script-references.txt || fail "out/webhost-aot lists no copy of the package."
 
 # .NET leaves the newer copy of an earlier publish in the folder; the runner loads the framework's assembly all the same.
 echo "=== A newer version of that package than ASP.NET Core's comes with the app, and a republish with an older one doesn't"
@@ -274,15 +249,12 @@ unset NUGET_PACKAGES
 
 # Only where an SDK for .NET 11 is installed: from the root folder, outside the consumer's global.json.
 if dotnet --list-sdks | grep -q '^11\.'; then
-    echo "=== A self-contained app for a newer .NET runs its helpers on the runtime of its dotnet/, also as a single file"
-    for single in false true; do
-        (cd / && dotnet publish "$work/Consumer" -c Release -r "$rid" --self-contained -p:ConsumerFramework=net11.0 \
-            "-p:PublishSingleFile=$single" -o "$work/out/net11-$single")
-        compgen -G "out/net11-$single/dotnet/shared/Microsoft.NETCore.App/11.*" >/dev/null ||
-            fail "The app has no .NET 11 in dotnet/."
-        without_dotnet "$PWD/out/net11-$single/Consumer$extension"
-    done
-    expect_single out/net11-true
+    echo "=== A self-contained app for a newer .NET runs its helpers on the runtime of its dotnet/"
+    (cd / && dotnet publish "$work/Consumer" -c Release -r "$rid" --self-contained -p:ConsumerFramework=net11.0 \
+        -o "$work/out/net11")
+    compgen -G "out/net11/dotnet/shared/Microsoft.NETCore.App/11.*" >/dev/null ||
+        fail "The app has no .NET 11 in dotnet/."
+    without_dotnet "$PWD/out/net11/Consumer$extension"
 fi
 
 if [[ $rid == win-* ]]; then
