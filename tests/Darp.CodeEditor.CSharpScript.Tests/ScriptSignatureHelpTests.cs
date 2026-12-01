@@ -482,7 +482,9 @@ public sealed class ScriptSignatureHelpTests(ScriptServerFixture fixture)
             """
         );
         SignatureInfo signature = Active((await script.SignatureHelpAsync()).ShouldNotBeNull());
-        signature.Documentation.ShouldNotBeNull().Text.ShouldBe("See https://example.com/ and `ab`, not the glyph.");
+        signature
+            .Documentation.ShouldNotBeNull()
+            .Text.ShouldBe("See [https://example.com/](https://example.com/) and `ab`, not the glyph.");
     }
 
     [Fact]
