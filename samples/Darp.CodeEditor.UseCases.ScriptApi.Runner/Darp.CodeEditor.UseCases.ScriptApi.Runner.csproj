@@ -14,8 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Darp.CodeEditor.UseCases.ScriptApi\Darp.CodeEditor.UseCases.ScriptApi.csproj" />
     <!--
-      For IScriptSessionObject and IScriptGlobalsFactory, the contracts the runner side implements, without the editor
-      and Avalonia.
+      For IScriptSessionObject and IScriptGlobalsFactory, the contracts the runner side implements.
     -->
     <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
   </ItemGroup>
