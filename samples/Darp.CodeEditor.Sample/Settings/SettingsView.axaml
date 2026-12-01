@@ -62,7 +62,7 @@
                 <fa:FASettingsExpander
                     IconSource="Library"
                     Header="The samples' servers"
-                    Description="The app ships no npm server: it finds them on PATH when it starts. Restart it after installing one."
+                    Description="JSON, YAML and C# ship with the app. It finds Pyright on PATH when it starts: restart it after installing it."
                     IsExpanded="True"
                     ItemsSource="{Binding Servers.All}"
                 >

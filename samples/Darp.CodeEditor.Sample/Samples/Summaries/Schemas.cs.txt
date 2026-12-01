@@ -2,27 +2,10 @@
 
 // Pipeline.yaml names its schema in its first line, relative to its own path:
 //     # yaml-language-server: $schema=../Schemas/Pipeline.schema.json
-// The schema is a file next to the app, because servers read schemas by their URIs.
-var yaml = new LanguageServer(
-    new LanguageServerOptions
-    {
-        FileName = yamlLanguageServerOnPath,
-        Arguments = ["--stdio"],
-        Settings = ServerSettings,
-    }
-);
-
-// The app's settings for its servers, in sections as VS Code's settings are. VS Code's JSON server
-// checks documents only when a setting says so, and takes its settings only whole.
-static JsonNode? ServerSettings(LanguageServerSettingsRequest request) =>
-    request.Section switch
-    {
-        null => new JsonObject { ["json"] = Json() },
-        "json" => Json(),       // { "validate": { "enable": true } }
-        _ => null,              // the YAML server's "yaml", Pyright's "python": their defaults
-    };
-
-// ... the JSON server likewise, with "vscode-json-language-server".
+// The schema is a file next to the app, which the server reads by its URI. The YAML and JSON servers
+// ship with the app, from Darp.CodeEditor.Yaml and Darp.CodeEditor.Json: users install nothing.
+LanguageServer yaml = YamlLanguageServer.Create();
+LanguageServer json = JsonLanguageServer.Create();
 
 CodeDocument pipeline = yaml.CreateDocument(
     CodeLanguage.Yaml,

@@ -82,6 +82,27 @@ CodeDocument document = server.CreateDocument(CodeLanguage.Json, text, filePath)
 - Keep one server for as long as the app needs it. Dispose its documents, then the server: `DisposeAsync()` during
   normal use, `Dispose()` in the app's exit handler.
 
+Servers for JSON and YAML ship with the app, from `Darp.CodeEditor.Json` and `Darp.CodeEditor.Yaml`, so users install
+nothing. Each `Create` returns a `LanguageServer`:
+
+```csharp
+LanguageServer json = JsonLanguageServer.Create([
+    new JsonSchema(new Uri("avares://MyApp/Schemas/settings.schema.json")) { FileMatch = ["settings.json"] },
+]);
+CodeDocument document = json.CreateDocument(CodeLanguage.Json, text, filePath);
+```
+
+- `YamlLanguageServer.Create(schemas)` takes the same `JsonSchema`s. Documents of `CodeLanguage.Jsonc` may have
+  comments.
+- A schema's text comes from `avares://` when the server is created, from `file://` when the server needs it (call
+  `NotifySettingsChanged()` after the file changes), or from `Content`. Schemas on the web or a network share need
+  `Content`.
+- `FileMatch` matches the document's `filePath`.
+- A JavaScript language server of the app's own ships the same way: bundle it into one `server.js` that uses the host
+  interface of Darp.QuickJs.Native, add `<BundledServer Include="out/server.js" Name="my-server" />` to the project,
+  and start it with `new LanguageServer(BundledServer.Options("my-server") with { InitializationOptions = ... })`.
+  Guide: <https://rosslight.github.io/Darp.CodeEditor/language-servers/#ship-your-own-javascript-server>.
+
 ## C# scripts
 
 `Darp.CodeEditor.CSharpScript` edits and compiles scripts, and `Darp.CodeEditor.CSharpScript.Runner` runs them in a
