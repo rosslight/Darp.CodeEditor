@@ -1,0 +1,6 @@
+<Project>
+  <!-- The JSON server's bundle and its notices, in helpers/json-server/ of an app. -->
+  <ItemGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+    <BundledServer Include="$(MSBuildThisFileDirectory)../helpers/json-server/*" Name="json-server" />
+  </ItemGroup>
+</Project>

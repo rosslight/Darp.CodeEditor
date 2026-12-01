@@ -1,0 +1,51 @@
+<Project>
+  <!--
+    BundledServer items: the files of a language server's JavaScript bundle, such as its server.js, which go to
+    helpers/%(Name)/ in the app's output and publish, next to the app's single file rather than in it. BundledServer.Options
+    starts the bundle by that name.
+
+      <BundledServer Include="out/server.js" Name="my-server" />
+
+    A target adds them to the copied files, so that the items of other packages count too and the files may still be
+    built: they need to exist once the build copies them.
+  -->
+  <Target
+    Name="AddBundledServers"
+    BeforeTargets="AssignTargetPaths"
+    DependsOnTargets="_CheckBundledServerNames"
+    Condition="'@(BundledServer)' != ''"
+  >
+    <ItemGroup>
+      <None
+        Include="@(BundledServer)"
+        Link="helpers/%(BundledServer.Name)/%(BundledServer.Filename)%(BundledServer.Extension)"
+        CopyToOutputDirectory="PreserveNewest"
+        CopyToPublishDirectory="PreserveNewest"
+        ExcludeFromSingleFile="true"
+        Visible="false"
+      />
+    </ItemGroup>
+  </Target>
+
+  <!-- Once for each name, with the items of that name, ignoring case. -->
+  <Target Name="_CheckBundledServerNames" Outputs="%(BundledServer.Name)" Condition="'@(BundledServer)' != ''">
+    <Error
+      Condition="'%(BundledServer.Name)' == ''"
+      Text="The BundledServer item '%(BundledServer.Identity)' needs a Name: the bundle's folder in helpers/."
+    />
+    <!-- A property, rather than the metadata, takes the name to the pattern, so that a quote in it ends no argument. -->
+    <PropertyGroup>
+      <_BundledServerName>%(BundledServer.Name)</_BundledServerName>
+    </PropertyGroup>
+    <!-- As BundledServer.Options: a folder name on every system, and not that of the QuickJS host. -->
+    <Error
+      Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($(_BundledServerName), '(?i)^(quickjs)?$|[/\\:*?&quot;&lt;&gt;|\p{Cc}]|^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$|[. ]$'))"
+      Text="The BundledServer item '%(BundledServer.Identity)' has the Name '%(BundledServer.Name)', which is no name of a folder in helpers/: it has a character that file names can't have, ends in a dot or a space, is a device of Windows such as CON or NUL, or is quickjs, the host's folder."
+    />
+    <!-- One bundle per folder, also where file names ignore case: all files of a name come from one folder. -->
+    <Error
+      Condition="'@(BundledServer->'%(Name)'->DistinctWithCase()->Count())' != '1' or '@(BundledServer->'%(RootDir)%(Directory)'->DistinctWithCase()->Count())' != '1'"
+      Text="Two bundles are named '%(BundledServer.Name)', ignoring case: @(BundledServer->'%(Identity) (%(Name))', ', '). Give each BundledServer item of another folder a Name of its own."
+    />
+  </Target>
+</Project>

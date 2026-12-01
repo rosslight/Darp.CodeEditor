@@ -22,3 +22,4 @@ BenchmarkDotNet.Artifacts/
 
 # Downloaded tools
 .tools/
+node_modules/

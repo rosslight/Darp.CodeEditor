@@ -23,6 +23,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Compile the examples
         env:
           TreatWarningsAsErrors: true
@@ -47,6 +51,10 @@ jobs:
       # Installs the latest SDK that global.json allows
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Restore dependencies
         run: dotnet restore
@@ -57,6 +65,7 @@ jobs:
           dotnet test --no-build --no-progress --results-directory ./coverage-results \
             --coverlet --coverlet-output-format cobertura \
             --coverlet-include "[Darp.CodeEditor]*" --coverlet-include "[Darp.CodeEditor.Lsp]*" \
+            --coverlet-include "[Darp.CodeEditor.BundledServers]*" --coverlet-include "[Darp.CodeEditor.Json]*" \
             --coverlet-exclude "[*.Tests*]*"
 
       # Pull requests from forks get a read-only token, and the action fails without write access. On main it writes
@@ -77,6 +86,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Build warning-free Release
         run: dotnet build -c Release /warnaserror
@@ -112,6 +125,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       # The tests start the fixtures from their own folder. One call compiles them side by side.
       - name: Publish the tests and their fixtures with Native AOT
@@ -120,6 +137,13 @@ jobs:
         working-directory: ./artifacts/aot-tests
         run: ./Darp.CodeEditor.Tests${{ runner.os == 'Windows' && '.exe' || '' }}
 
+      # In a folder of their own: the app's QuickJS host and server bundles are next to it.
+      - name: Publish the tests of the bundled language servers with Native AOT
+        run: dotnet publish tests/Darp.CodeEditor.BundledServers.Tests -c Release -r ${{ matrix.rid }} -o ./artifacts/aot-bundled-tests /warnaserror
+      - name: Test the bundled language servers with Native AOT
+        working-directory: ./artifacts/aot-bundled-tests
+        run: ./Darp.CodeEditor.BundledServers.Tests${{ runner.os == 'Windows' && '.exe' || '' }}
+
   script-aot-test:
     name: Test the C# scripts with Native AOT on Linux arm64
     runs-on: ubuntu-24.04-arm
@@ -127,6 +151,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       # In a folder of its own: the app's helpers and script lists are next to it, and its fixture runs on them.
       - name: Publish the C# script tests with Native AOT
@@ -142,6 +170,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       # Any trim or AOT warning fails the publish.
       - name: Publish the sample app with Native AOT
@@ -154,6 +186,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       # In a temporary folder, outside the repository's MSBuild imports.
       - name: Pack, publish and run the consumer as JIT and NativeAOT
         run: |

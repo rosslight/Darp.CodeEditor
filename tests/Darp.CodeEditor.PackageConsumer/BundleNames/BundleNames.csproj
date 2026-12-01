@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app with a bundle whose name -p:Bundle= chooses: one that the build must refuse, such as one outside helpers/, a
+    device of Windows, the host's folder or the JSON package's folder, also with other case; or one with a quote, which it
+    takes. With -p:Folders=true, two folders whose names differ in case give one name their files.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Darp.CodeEditor.Json" Version="$(DarpCodeEditorVersion)" />
+    <BundledServer Include="server.js" Name="$(Bundle)" Condition="'$(Bundle)' != ''" />
+    <BundledServer Include="one/server.js;ONE/server.js" Name="mine" Condition="'$(Folders)' == 'true'" />
+  </ItemGroup>
+</Project>

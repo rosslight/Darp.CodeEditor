@@ -34,6 +34,10 @@ jobs:
         run: git fetch --no-tags --depth=1 origin ${{ github.event.pull_request.base.sha }}
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       # Both versions are measured in one run on the same machine, so that differences between runners cancel out.
       - name: Run the core benchmarks

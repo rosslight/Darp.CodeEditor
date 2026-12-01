@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "protocol": {
+      "type": "string",
+      "enum": ["http", "https"]
+    }
+  }
+}

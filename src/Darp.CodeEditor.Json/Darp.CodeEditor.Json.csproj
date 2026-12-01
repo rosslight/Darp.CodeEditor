@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>JSON with schemas in Darp.CodeEditor: VS Code's JSON language service as a language server that ships with the app, with nothing to install.</Description>
+    <ServerBundleName>json-server</ServerBundleName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Darp.CodeEditor.BundledServers\Darp.CodeEditor.BundledServers.csproj" />
+  </ItemGroup>
+  <Import Project="..\ServerBundle.targets" />
+</Project>
