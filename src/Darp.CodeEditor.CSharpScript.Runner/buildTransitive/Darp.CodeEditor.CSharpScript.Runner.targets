@@ -12,14 +12,20 @@
     />
   </ItemGroup>
 
-  <!-- The bridge loads once, from the runner: the marked references must not need newer versions of its packages. -->
+  <!--
+    The bridge loads once, from the runner: the marked references must not need newer versions of its packages. Only
+    this restore reads the pins, so the published runner goes without them.
+  -->
   <Target
     Name="_ReadCSharpScriptBridgePins"
     BeforeTargets="_RestoreCSharpScriptApi"
     DependsOnTargets="_GetCSharpScriptHelperFiles"
     Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
-    <ReadLinesFromFile File="@(_CSharpScriptHelperFile->WithMetadataValue('HelperPath', 'bridge-pins.txt'))">
+    <ItemGroup>
+      <_CSharpScriptBridgePinFile Include="@(_CSharpScriptHelperFile->WithMetadataValue('HelperPath', 'bridge-pins.txt'))" />
+    </ItemGroup>
+    <ReadLinesFromFile File="@(_CSharpScriptBridgePinFile)">
       <Output TaskParameter="Lines" ItemName="_CSharpScriptBridgePinLine" />
     </ReadLinesFromFile>
     <ItemGroup>
@@ -29,6 +35,7 @@
         Version="$([System.String]::Copy('%(Identity)').Split(' ')[1])"
       />
       <_CSharpScriptBridgePin Include="@(_CSharpScriptBridgePinPart->'%(PackageId)')" />
+      <_CSharpScriptHelperFile Remove="@(_CSharpScriptBridgePinFile)" />
     </ItemGroup>
   </Target>
 </Project>

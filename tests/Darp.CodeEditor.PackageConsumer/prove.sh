@@ -64,6 +64,7 @@ expect_layout() {
     [[ -f $out/helpers/csharp-runner/Darp.CodeEditor.CSharpScript.Runner.Process.dll ]] || fail "$out has no runner."
     [[ ! -e $out/Microsoft.CodeAnalysis.dll && ! -e $out/Darp.CodeEditor.CSharpScript.Runner.Process.dll ]] ||
         fail "$out has the helpers' files beside the app."
+    [[ ! -e $out/helpers/csharp-runner/bridge-pins.txt ]] || fail "$out has the runner's bridge pins."
     [[ -f $out/helpers/framework-docs/System.Runtime.xml ]] || fail "$out has no XML docs of .NET."
     [[ -z $(find "$out" -name System.Runtime.xml -not -path "*/helpers/framework-docs/*") ]] ||
         fail "$out has XML docs of .NET outside helpers/framework-docs."
