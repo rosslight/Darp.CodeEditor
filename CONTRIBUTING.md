@@ -20,8 +20,9 @@ artifacts/aot-script-tests/Darp.CodeEditor.CSharpScript.Tests
 
 `tests/Darp.CodeEditor.PackageConsumer` proves the NuGet packages as a customer uses them. It is outside the solution:
 `prove.sh <rid>` packs them, copies the consumer to a temporary folder outside this repository's MSBuild imports, and
-builds, publishes and runs it in each way an app ships: framework-dependent, self-contained, as a single file, trimmed
-and NativeAOT. On Linux it runs the apps that need no installed .NET with it hidden, which needs bubblewrap (`bwrap`).
+builds, publishes and runs it in each way an app ships: framework-dependent, self-contained and NativeAOT. A trimmed and
+a single-file publish must leave C# scripts out with a warning. On Linux it runs the apps that need no installed .NET
+with it hidden, which needs bubblewrap (`bwrap`).
 
 ## Sample app
 

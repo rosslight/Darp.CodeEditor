@@ -46,9 +46,10 @@ if (compilation.Succeeded)
 35 public types in all. Three more things are public without being types of ours:
 
 - **The project file.**
-  - `CSharpScriptReference="true"` on a package or project reference: scripts may use its assemblies, with their XML docs, which hover and completion show. A published app shares its own copies with scripts where they lie loose and whole on disk; a single-file, trimmed or NativeAOT app gets an untrimmed publish of them in `helpers/script-api/`. A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on directly. One that another shared framework of the app has too, such as ASP.NET Core, comes from that framework, as for the app, unless trimming or NativeAOT cut it down.
-  - The standard `RuntimeIdentifier`, `SelfContained`, `PublishSingleFile`, `PublishTrimmed`, `PublishAot` and `PublishReadyToRun`: they decide which .NET the C# helpers run on (section 6). With a runtime identifier the helpers are compiled with ReadyToRun unless `PublishReadyToRun=false`.
-  - `PublishCSharpScriptFrameworkDocs=false`: publishing leaves out the shared frameworks' XML docs, 31 MB of them .NET's, which it otherwise puts in `helpers/framework-docs/`. Scripts then show docs only for the marked references that the app ships.
+  - `CSharpScriptReference="true"` on a package or project reference: scripts may use its assemblies, with their XML docs, which hover and completion show. A published app shares its own copies with scripts; a NativeAOT app gets an untrimmed publish of them in `helpers/script-api/`. A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on directly. One that another shared framework of the app has too, such as ASP.NET Core, comes from that framework, as for the app, except in a NativeAOT app.
+  - The standard `RuntimeIdentifier`, `SelfContained`, `PublishAot` and `PublishReadyToRun`: they decide which .NET the C# helpers run on (section 6). With a runtime identifier the helpers are compiled with ReadyToRun unless `PublishReadyToRun=false`, which saves about 40 MB and starts them slower.
+  - `PublishTrimmed` or `PublishSingleFile` without `PublishAot`: the publish leaves C# scripts out and warns with `DARPCS001`, which `NoWarn` silences.
+  - `PublishCSharpScriptFrameworkDocs=false`: publishing leaves out the shared frameworks' XML docs, about 30 MB, which it otherwise puts in `helpers/framework-docs/`. Scripts then show docs only for the marked references that the app ships.
 - **StreamJsonRpc and PolyType** (#89), for the script API:
   - its attributes: `[JsonRpcContract]` and `[GenerateShape]` on the two interfaces of a session's bridge, `[GenerateShape]` on the data they exchange, and `[assembly: ExportRpcContractProxies]` (section 7 has the checklist);
   - the `IShapeable<T>` constraints on `CSharpScriptSession.StartAsync` and on a run's input. With them, NativeAOT apps call the bridge and copy the input without reflection, and the compiler rejects types without a shape;
@@ -753,13 +754,14 @@ app's script environments.
   development it runs on the `dotnet` host of the installation whose runtime runs the app, found from that runtime's
   directory, never from `PATH`, and reads the shared frameworks' XML docs in the folders of the reference assemblies
   that the build resolved, which `helpers/script-framework-docs.txt` names, copying nothing. `dotnet publish` ships one
-  .NET runtime wherever it can. A framework-dependent app's helpers run on the installed .NET like in development. A
+  .NET runtime where it can. A framework-dependent app's helpers run on the installed .NET like in development. A
   self-contained app is published framework-dependent on a `dotnet/` folder next to it, from the runtime packs of all
   its shared frameworks, with an app host that looks only there, and the helpers get app hosts that look only in
-  `../../dotnet`. A trimmed or NativeAOT app keeps its own runtime and gives the helpers `dotnet/` of their own. With a
-  runtime identifier the helpers are compiled with ReadyToRun. The reference packs' XML docs go to
-  `helpers/framework-docs/`. These files join after the app's own publish, so its trimming, NativeAOT and single-file
-  steps never see them, and a republish replaces them.
+  `../../dotnet`. A NativeAOT app gives the helpers `dotnet/` of their own. A trimmed or single-file app shares neither
+  its runtime nor its DLLs: its publish is the SDK's own, without anything of the package, and warns with `DARPCS001`.
+  With a runtime identifier the helpers are compiled with ReadyToRun. The reference packs' XML docs go to
+  `helpers/framework-docs/`. These files join after the app's own publish, so its NativeAOT steps never see them, and a
+  republish replaces them.
 
 ## 7. Sessions
 
@@ -795,16 +797,16 @@ metadata to a NativeAOT app.
 
 **Deploying the runner side.** Scripts use the references marked `CSharpScriptReference` as the app ships them (section
 6). A framework-dependent or self-contained app shares its own DLLs and dependency manifest (`.deps.json`) with them. A
-single-file, trimmed or NativeAOT app, whose own output can't serve, publishes the marked references once more,
-untrimmed, for its framework and platform, in `helpers/script-api/`: their DLLs, their dependencies with native
+NativeAOT app, whose own output can't serve, publishes the marked references once more, untrimmed, for its framework and
+platform, in `helpers/script-api/`: their DLLs, their dependencies with native
 libraries and per-platform code, and one manifest. A marked package that another shared framework of the app has too is
 listed as that framework's assembly, and the app finds it in that framework's folder on the runtime that runs it, where
-the runner looks for what the manifest leaves out; a trimmed or NativeAOT app's script API has its own copy instead. In
+the runner looks for what the manifest leaves out; a NativeAOT app's script API has its own copy instead. In
 every publish a project generated in `obj/` restores them together at the versions the app resolved, outside the
 repository's package settings, with the packages of the bridge, also the transitive ones, pinned to the versions the
 runner carries: an incompatible pair, or a marked reference that needs a newer version of a package of the bridge, fails
-the publish with NuGet's error. What they depend on resolves for them alone, so the script API of a single-file, trimmed
-or NativeAOT app may ship another version of a package than the app. The compiler reads the marked assemblies with what
+the publish with NuGet's error. What they depend on resolves for them alone, so a NativeAOT app's script API may ship
+another version of a package than the app. The compiler reads the marked assemblies with what
 they depend on, found next to them or in the app's shared frameworks, under a private alias. The runner loads them
 through the manifest, with .NET's `AssemblyDependencyResolver`, and loads the bridge and the library's contracts only
 once, so their types are the same on both sides. Two limits come with it:
@@ -1418,8 +1420,9 @@ blocking:
   references that need 13.0.1 and 13.0.3 of one package and load one, and a multi-targeted library in its `net10.0`
   build. An incompatible pair fails with NuGet's NU1107, a reference that needs ASP.NET Core fails by name, and a
   republish without a reference leaves none of its files. In an app on ASP.NET Core too, a marked package that it has
-  comes from ASP.NET Core in development, framework-dependent, self-contained and as a single file, and as a copy when
-  trimmed or NativeAOT, also offline and after a republish with another version;
+  comes from ASP.NET Core in development, framework-dependent and self-contained, and as a copy under NativeAOT, also
+  offline and after a republish with another version. A trimmed and a single-file publish succeed with `DARPCS001` as
+  their only warning, and without the helpers or `dotnet/`;
 - .NET's XML docs: a development build names the SDK's reference pack, a publish puts the docs in
   `helpers/framework-docs/`, and a republish with `PublishCSharpScriptFrameworkDocs=false` leaves none;
 - the server's assemblies have ReadyToRun code, and it starts with the installed .NET hidden. A published app with

@@ -204,16 +204,15 @@ redirects it. It can't touch the connection to the app. A child that outlives th
 
 ## Publish
 
-A published app ships one .NET runtime wherever it can. The C# server and the runner, the helpers, run on the app's
-runtime, unless trimming or NativeAOT cut it down. Scripts use the app's DLLs where they lie loose and whole on disk, and
-otherwise an untrimmed copy of the marked references, whose package versions NuGet resolves for them alone:
+A published app ships the C# server and the runner, the helpers, next to it, with one .NET runtime for both where it
+can. Scripts use the app's DLLs, or under NativeAOT an untrimmed copy of the marked references, whose package versions
+NuGet resolves for them alone. An app with C# scripts publishes in one of three ways:
 
 | The app sets | The helpers run on | Scripts use |
 |---|---|---|
 | Nothing: framework-dependent | The installed .NET that runs the app | The app's DLLs |
 | `SelfContained=true` | `dotnet/`, which the app runs on too | The app's DLLs |
-| `PublishSingleFile=true` | The app's runtime, as above | `helpers/script-api/` |
-| `PublishTrimmed=true` or `PublishAot=true` | `dotnet/`, a runtime of their own | `helpers/script-api/` |
+| `PublishAot=true` | `dotnet/`, a runtime of their own | `helpers/script-api/` |
 
 ```text
 MyApp/
@@ -222,18 +221,20 @@ MyApp/
     csharp-server/
     csharp-runner/
     framework-docs/  the XML docs of .NET and its other shared frameworks
-    script-api/      for a single-file, trimmed or NativeAOT app
-  dotnet/            for a self-contained, trimmed or NativeAOT app
+    script-api/      for a NativeAOT app
+  dotnet/            for a self-contained or NativeAOT app
 ```
 
-A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there, so its
-single file can't use `EnableCompressionInSingleFile`.
+A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there.
+
+`PublishTrimmed=true` or `PublishSingleFile=true` without `PublishAot` publishes the app without the helpers, so its
+scripts don't run, and warns with `DARPCS001`. If you ship the helpers yourself, add `DARPCS001` to `NoWarn`.
 
 A publish for a runtime identifier gets the helpers' runtime, ReadyToRun compiler and app host from NuGet. To publish
 with `--no-restore` and no package source, pass the same `-p:PublishReadyToRun=true` to the restore and the publish, or
 `false`, which needs no compiler. The app's restore then puts all that the publish needs in the package cache, which must
-still hold it. A trimmed or NativeAOT app on another shared framework too is the exception: its script API needs the
-packages of that framework that the app's restore skips, so put them in the cache first, as one online publish does.
+still hold it. A NativeAOT app on another shared framework too is the exception: its script API needs the packages of
+that framework that the app's restore skips, so put them in the cache first, as one online publish does.
 
 ```sh
 dotnet publish -c Release -r linux-x64 -p:PublishAot=true
@@ -242,11 +243,14 @@ dotnet publish -c Release -r linux-x64 -p:PublishAot=true
 These settings shape what a publish ships:
 
 - `CSharpScriptReference="true"` on each project or package reference that scripts use.
-- `RuntimeIdentifier`, `SelfContained`, `PublishSingleFile`, `PublishTrimmed` and `PublishAot`, as for any app.
-- `PublishReadyToRun`: with a runtime identifier the helpers are compiled ReadyToRun, which makes them start faster,
-  unless it is `false`. `true` compiles the app too.
-- `PublishCSharpScriptFrameworkDocs=false` leaves out the shared frameworks' XML docs, 31 MB of them .NET's, which a
-  build reads from the SDK instead. Scripts then show docs only for the marked references that the app ships.
+- `RuntimeIdentifier`, `SelfContained` and `PublishAot`, as for any app.
+- `PublishReadyToRun`: with a runtime identifier the helpers are compiled ReadyToRun unless it is `false`. `true`
+  compiles the app too.
+- `PublishCSharpScriptFrameworkDocs=false` leaves out the shared frameworks' XML docs, which a build reads from the SDK
+  instead. Scripts then show docs only for the marked references that the app ships.
+
+To ship less, `PublishReadyToRun=false` saves about 40 MB, and the helpers start slower;
+`PublishCSharpScriptFrameworkDocs=false` saves about 30 MB, and hovers lose .NET's docs.
 
 ## Rules
 
