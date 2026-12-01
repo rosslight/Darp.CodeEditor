@@ -32,7 +32,8 @@
     Returns="@(_HelperFile)"
   >
     <ItemGroup>
-      <_HelperOwnFile Include="$(TargetPath);$(ProjectDepsFilePath);$(ProjectRuntimeConfigFilePath)" />
+      <_HelperOwnFile Include="$(TargetPath)" IsMain="true" />
+      <_HelperOwnFile Include="$(ProjectDepsFilePath);$(ProjectRuntimeConfigFilePath)" />
       <_HelperFile
         Include="@(_HelperOwnFile)"
         Helper="$(CSharpScriptHelperName)"

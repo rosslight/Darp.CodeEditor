@@ -95,6 +95,22 @@ expect_layout() {
     fi
 }
 
+# PublishItemsOutputGroup, from which packaging tools such as MSIX take an app's files instead of its publish folder,
+# lists each file of the helpers and dotnet/ that a publish of Consumer with the same settings put in the folder. The
+# settings include what dotnet publish implies, such as SelfContained=true for NativeAOT.
+expect_publish_items() {
+    local out=$1 listed published
+    shift
+    listed=$(dotnet msbuild Consumer -t:PublishItemsOutputGroup -p:Configuration=Release "$@" \
+        -getItem:PublishItemsOutputGroupOutputs | sed -n 's/^ *"TargetPath": "\(.*\)",\{0,1\}$/\1/p' |
+        sed 's|\\\\|/|g' | { grep -E '^(helpers|dotnet)/' || true; } | sort)
+    published=$(cd "$out" && find . -type f \( -path './helpers/*' -o -path './dotnet/*' \) | sed 's|^\./||' | sort)
+    [[ -n $published && $listed == "$published" ]] || {
+        diff <(echo "$published") <(echo "$listed") >&2
+        fail "PublishItemsOutputGroup doesn't list the helpers and dotnet/ of $out."
+    }
+}
+
 # The publish must fail, and say this.
 expect_failure() {
     local project=$1 message=$2 log
@@ -117,6 +133,7 @@ echo "=== Framework-dependent, portable: the installed .NET runs the app and the
 dotnet publish Consumer -c Release -o out/portable
 dotnet out/portable/Consumer.dll
 expect_layout out/portable 0 shared
+expect_publish_items out/portable
 "out/probe/PayloadProbe$extension" out/portable/Consumer.dll
 
 # All the publishes below share Consumer/obj: the app host of each must look for .NET where its publish says.
@@ -124,6 +141,7 @@ echo "=== Framework-dependent for $rid"
 dotnet publish Consumer -c Release -r "$rid" -o out/framework-dependent
 DOTNET_ROOT=$dotnet_root "out/framework-dependent/Consumer$extension"
 expect_layout out/framework-dependent 0 shared
+expect_publish_items out/framework-dependent "-p:RuntimeIdentifier=$rid"
 [[ -f out/framework-dependent/consumer_native.dll ]] || fail "The native library of a marked package is missing."
 if grep -q consumer_native out/framework-dependent/helpers/script-references.txt; then
     fail "A native library is listed as a script reference."
@@ -134,6 +152,7 @@ echo "=== Self-contained: the app and the helpers share dotnet/"
 dotnet publish Consumer -c Release -r "$rid" --self-contained -o out/self-contained
 without_dotnet "$PWD/out/self-contained/Consumer$extension"
 expect_layout out/self-contained 1 shared
+expect_publish_items out/self-contained "-p:RuntimeIdentifier=$rid" -p:SelfContained=true
 "out/probe/PayloadProbe$extension" out/self-contained/Consumer.dll
 
 echo "=== A self-contained app with dots in its name finds its helpers and DLLs"
@@ -157,10 +176,20 @@ echo "=== NativeAOT"
 dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -o out/aot
 without_dotnet "$PWD/out/aot/Consumer$extension"
 expect_layout out/aot 1 api
+expect_publish_items out/aot "-p:RuntimeIdentifier=$rid" -p:PublishAot=true -p:SelfContained=true
 if grep -q consumer_native out/aot/helpers/script-references.txt; then
     fail "A native library is listed as a script reference."
 fi
 "out/probe/PayloadProbe$extension" out/aot/helpers/script-api/CSharpScriptApiRoot.dll
+
+# The script API's own publish must follow neither the app's publish profile, which packaging tools pass as
+# PublishProfileFullPath and Visual Studio as WebPublishProfileFile, nor PublishSelfContained.
+echo "=== A NativeAOT app published with a publish profile, as packaging tools and Visual Studio do"
+profile=("-p:PublishProfileFullPath=$PWD/Profile.pubxml" "-p:WebPublishProfileFile=$PWD/Profile.pubxml")
+dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -p:PublishSelfContained=true "${profile[@]}"
+without_dotnet "$PWD/out/profile/Consumer$extension"
+expect_layout out/profile 1 api
+expect_publish_items out/profile "-p:RuntimeIdentifier=$rid" -p:PublishAot=true -p:PublishSelfContained=true "${profile[@]}"
 
 echo "=== A self-contained app looks for .NET in dotnet/ only, whatever the app or an earlier publish set"
 # A framework-dependent publish whose app host looks elsewhere leaves that host in obj/.

@@ -17,6 +17,12 @@
     <_CSharpScriptFromPackage Condition="Exists('$(_CSharpScriptTools)csharp-server')">true</_CSharpScriptFromPackage>
     <_CSharpScriptHelpers>helpers/</_CSharpScriptHelpers>
     <_CSharpScriptHelperRemovedProperties>RuntimeIdentifier;SelfContained</_CSharpScriptHelperRemovedProperties>
+    <!--
+      The script API's project in obj/ sets its own: the app's publish profile would send its files elsewhere, and
+      PublishSelfContained would add a runtime.
+    -->
+    <_CSharpScriptApiRemovedProperties
+      >TargetFramework;NoBuild;PublishProfile;PublishProfileFullPath;WebPublishProfileFile;PublishSelfContained</_CSharpScriptApiRemovedProperties>
     <!-- .NET's XML docs, which hover, completion and signature help show, take 31 MB of a published app. -->
     <PublishCSharpScriptFrameworkDocs Condition="'$(PublishCSharpScriptFrameworkDocs)' == ''"
       >true</PublishCSharpScriptFrameworkDocs>
@@ -70,10 +76,19 @@
     />
   </ItemGroup>
 
-  <!-- The helpers' files, with Helper, their folder, and HelperPath, their path in it. -->
+  <!-- The helpers' files, with Helper, their folder, HelperPath, their path in it, and IsMain on the entry assembly. -->
   <Target Name="_GetCSharpScriptHelperFiles" Returns="@(_CSharpScriptHelperFile)">
     <ItemGroup Condition="'$(_CSharpScriptFromPackage)' == 'true'">
-      <_CSharpScriptPackagedFile Include="%(_CSharpScriptHelper.Tools)**" Helper="%(_CSharpScriptHelper.Identity)" />
+      <_CSharpScriptPackagedFile
+        Include="%(_CSharpScriptHelper.Tools)**"
+        Exclude="%(_CSharpScriptHelper.Tools)%(_CSharpScriptHelper.Main).dll"
+        Helper="%(_CSharpScriptHelper.Identity)"
+      />
+      <_CSharpScriptPackagedFile
+        Include="%(_CSharpScriptHelper.Tools)%(_CSharpScriptHelper.Main).dll"
+        Helper="%(_CSharpScriptHelper.Identity)"
+        IsMain="true"
+      />
       <_CSharpScriptHelperFile
         Include="@(_CSharpScriptPackagedFile)"
         HelperPath="%(_CSharpScriptPackagedFile.RecursiveDir)%(_CSharpScriptPackagedFile.Filename)%(_CSharpScriptPackagedFile.Extension)"
@@ -190,7 +205,7 @@
 
   <!--
     As ordinary items to copy, so that they also reach the output of a project that references this one. Publishing
-    leaves them to _PublishCSharpScriptHelpers.
+    leaves them to _AddCSharpScriptPublishFiles.
   -->
   <Target
     Name="_AddCSharpScriptFiles"
@@ -235,7 +250,7 @@
   <Target
     Name="_RestoreCSharpScriptApi"
     BeforeTargets="PrepareForPublish"
-    DependsOnTargets="ResolveFrameworkReferences;_ResolveCSharpScriptPackages"
+    DependsOnTargets="ResolveFrameworkReferences;ResolveTargetingPackAssets;_ResolveCSharpScriptPackages"
     Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
     <ItemGroup>
@@ -256,7 +271,6 @@
     </ItemGroup>
     <PropertyGroup>
       <_CSharpScriptApiDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'csharp-script-api'))</_CSharpScriptApiDirectory>
-      <_CSharpScriptPublishHelpers>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', '$(_CSharpScriptHelpers)'))</_CSharpScriptPublishHelpers>
       <_CSharpScriptApiText>
         <![CDATA[<Project TreatAsLocalProperty="SelfContained%3BPublishDir%3BPublishAot%3BPublishTrimmed%3BPublishSingleFile%3BPublishReadyToRun%3BUseAppHost">
   <PropertyGroup>
@@ -283,7 +297,7 @@
     <AssemblyName>CSharpScriptApiRoot</AssemblyName>
     <EnableDefaultItems>false</EnableDefaultItems>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <PublishDir>$(_CSharpScriptPublishHelpers.Replace('&', '&amp;'))script-api/</PublishDir>
+    <PublishDir>$(_CSharpScriptApiDirectory.Replace('&', '&amp;'))script-api/</PublishDir>
     <_CSharpScriptListDirectory>$(_CSharpScriptApiDirectory.Replace('&', '&amp;'))</_CSharpScriptListDirectory>
     <_CSharpScriptReferencePrefix>$(_CSharpScriptHelpers)script-api/</_CSharpScriptReferencePrefix>
   </PropertyGroup>
@@ -315,13 +329,13 @@
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="Restore"
       Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid());_CSharpScriptRuntime=true"
-      RemoveProperties="TargetFramework;NoBuild"
+      RemoveProperties="$(_CSharpScriptApiRemovedProperties)"
     />
     <MSBuild
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="_GetCSharpScriptRuntime"
       Properties="_CSharpScriptRuntime=true"
-      RemoveProperties="TargetFramework;NoBuild"
+      RemoveProperties="$(_CSharpScriptApiRemovedProperties)"
     >
       <Output TaskParameter="TargetOutputs" ItemName="_CSharpScriptRuntimeItem" />
     </MSBuild>
@@ -463,76 +477,143 @@
   </Target>
 
   <!--
-    Publishing: every folder of the helpers and dotnet/ are replaced, and the lists rewritten, so that a republish leaves
-    nothing of an earlier one. The lists are those of the script API's project under NativeAOT, else those of the app's
-    build, with the marked references' XML docs next to the app. .NET's XML docs come in English, from the reference
-    packs. Each helper's app host looks in ../../dotnet only.
+    What a publish adds to the app's: files to publish with RelativePath, their place in the publish folder. They join
+    the list after the app's own ReadyToRun, trimming or NativeAOT compilation, which therefore never takes them for the
+    app's assemblies, and before the publish copies it or PublishItemsOutputGroup returns it to a packaging tool. The
+    lists are those of the script API's project under NativeAOT, else those of the app's build, with the marked
+    references' XML docs next to the app. .NET's XML docs come in English, from the reference packs.
   -->
   <Target
-    Name="_PublishCSharpScriptHelpers"
-    AfterTargets="Publish"
-    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_RestoreCSharpScriptApi;_CompileCSharpScriptHelpers"
+    Name="_AddCSharpScriptPublishFiles"
+    AfterTargets="ComputeFilesToPublish"
+    BeforeTargets="PublishItemsOutputGroup"
+    DependsOnTargets="_GetCSharpScriptPublishFiles;_CreateCSharpScriptAppHosts"
     Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
+    <!-- Always: a republish may bring an older file, such as the XML docs of a downgraded package. -->
+    <ItemGroup>
+      <ResolvedFileToPublish
+        Include="@(_CSharpScriptPublishFile)"
+        KeepMetadata="RelativePath"
+        CopyToPublishDirectory="Always"
+        ExcludeFromSingleFile="true"
+      />
+    </ItemGroup>
+  </Target>
+
+  <Target
+    Name="_GetCSharpScriptPublishFiles"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_RestoreCSharpScriptApi;_CompileCSharpScriptHelpers;_PublishCSharpScriptApi"
+  >
     <PropertyGroup>
-      <_CSharpScriptPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_CSharpScriptPublishDir>
       <_CSharpScriptLists>$(_CSharpScriptListDirectory)</_CSharpScriptLists>
       <_CSharpScriptLists Condition="'$(PublishAot)' == 'true'">$(_CSharpScriptApiDirectory)</_CSharpScriptLists>
     </PropertyGroup>
     <ItemGroup>
-      <_CSharpScriptPublishFile Include="@(_CSharpScriptHelperFile)" />
-      <_CSharpScriptPublishFile Remove="@(_CSharpScriptReadyToRunCompile)" />
-      <_CSharpScriptPublishFile Include="@(_CSharpScriptReadyToRunFile)" />
+      <_CSharpScriptHelperPublishFile Include="@(_CSharpScriptHelperFile)" />
+      <_CSharpScriptHelperPublishFile Remove="@(_CSharpScriptReadyToRunCompile)" />
+      <_CSharpScriptHelperPublishFile Include="@(_CSharpScriptReadyToRunFile)" />
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptHelperPublishFile)"
+        RelativePath="$(_CSharpScriptHelpers)%(_CSharpScriptHelperPublishFile.Helper)/%(_CSharpScriptHelperPublishFile.HelperPath)"
+      />
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptDotNetFile)"
+        RelativePath="dotnet/%(_CSharpScriptDotNetFile.DotNetPath)"
+      />
+      <_CSharpScriptPublishList Include="$(_CSharpScriptLists)script-references.txt;$(_CSharpScriptLists)script-framework.txt" />
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptPublishList)"
+        RelativePath="$(_CSharpScriptHelpers)%(_CSharpScriptPublishList.Filename)%(_CSharpScriptPublishList.Extension)"
+      />
       <_CSharpScriptFrameworkDoc
         Include="@(_CSharpScriptDocs->'%(RootDir)%(Directory)%(Filename).xml')"
         Condition="'$(PublishCSharpScriptFrameworkDocs)' == 'true' and Exists('%(RootDir)%(Directory)%(Filename).xml')"
       />
-      <_CSharpScriptAppHost
-        Include="@(_CSharpScriptHelper->'$(_CSharpScriptPublishHelpers)%(Identity)/%(Main)')"
-        Condition="'$(_CSharpScriptDotNet)' == 'true'"
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptFrameworkDoc)"
+        RelativePath="$(_CSharpScriptHelpers)framework-docs/%(_CSharpScriptFrameworkDoc.Filename)%(_CSharpScriptFrameworkDoc.Extension)"
+      />
+      <_CSharpScriptApiFile Include="$(_CSharpScriptApiDirectory)script-api/**" Condition="'$(PublishAot)' == 'true'" />
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptApiFile)"
+        RelativePath="$(_CSharpScriptHelpers)script-api/%(_CSharpScriptApiFile.RecursiveDir)%(_CSharpScriptApiFile.Filename)%(_CSharpScriptApiFile.Extension)"
+      />
+      <!-- An app that publishes its references' XML docs has these already. -->
+      <_CSharpScriptAppXmlDoc
+        Include="@(_CSharpScriptXmlDoc->'%(Filename)%(Extension)')"
+        Condition="'$(PublishAot)' != 'true'"
+        Source="%(_CSharpScriptXmlDoc.FullPath)"
+      />
+      <_CSharpScriptAppXmlDoc Remove="@(ResolvedFileToPublish->'%(RelativePath)')" />
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptAppXmlDoc->'%(Source)')"
+        RelativePath="%(_CSharpScriptAppXmlDoc.Identity)"
       />
     </ItemGroup>
-    <RemoveDir Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishHelpers)%(Identity)');$(_CSharpScriptPublishHelpers)framework-docs;$(_CSharpScriptPublishHelpers)script-api;$(_CSharpScriptPublishDir)dotnet" />
+  </Target>
+
+  <!-- Under NativeAOT, the script API's project publishes into obj/, from where the app publishes it. -->
+  <Target Name="_PublishCSharpScriptApi" DependsOnTargets="_RestoreCSharpScriptApi" Condition="'$(PublishAot)' == 'true'">
+    <RemoveDir Directories="$(_CSharpScriptApiDirectory)script-api" />
     <MSBuild
-      Condition="'$(PublishAot)' == 'true'"
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="Publish;_WriteCSharpScriptLists"
-      RemoveProperties="TargetFramework;NoBuild"
+      RemoveProperties="$(_CSharpScriptApiRemovedProperties)"
     />
-    <Copy
-      SourceFiles="@(_CSharpScriptPublishFile)"
-      DestinationFiles="@(_CSharpScriptPublishFile->'$(_CSharpScriptPublishHelpers)%(Helper)/%(HelperPath)')"
-    />
-    <Copy
-      SourceFiles="@(_CSharpScriptDotNetFile)"
-      DestinationFiles="@(_CSharpScriptDotNetFile->'$(_CSharpScriptPublishDir)dotnet/%(DotNetPath)')"
-    />
-    <Copy
-      SourceFiles="$(_CSharpScriptLists)script-references.txt;$(_CSharpScriptLists)script-framework.txt"
-      DestinationFolder="$(_CSharpScriptPublishHelpers)"
-    />
-    <Copy SourceFiles="@(_CSharpScriptFrameworkDoc)" DestinationFolder="$(_CSharpScriptPublishHelpers)framework-docs" />
-    <Copy
-      Condition="'$(PublishAot)' != 'true'"
-      SourceFiles="@(_CSharpScriptXmlDoc)"
-      DestinationFolder="$(_CSharpScriptPublishDir)"
-    />
+  </Target>
+
+  <!-- With dotnet/, an app host for each helper, made in obj/, that looks in ../../dotnet only. -->
+  <Target
+    Name="_CreateCSharpScriptAppHosts"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_RestoreCSharpScriptApi"
+    Condition="'$(_CSharpScriptDotNet)' == 'true'"
+  >
+    <ItemGroup>
+      <_CSharpScriptHelperMain Include="@(_CSharpScriptHelperFile->WithMetadataValue('IsMain', 'true'))" />
+    </ItemGroup>
+    <MakeDir Directories="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)')" />
     <CreateAppHost
-      Condition="'@(_CSharpScriptAppHost)' != ''"
       AppHostSourcePath="@(_CSharpScriptRuntimeItem->WithMetadataValue('Kind', 'AppHost'))"
-      AppHostDestinationPath="%(_CSharpScriptAppHost.FullPath)$(_NativeExecutableExtension)"
-      AppBinaryName="%(_CSharpScriptAppHost.Main).dll"
-      IntermediateAssembly="%(_CSharpScriptAppHost.FullPath).dll"
+      AppHostDestinationPath="$(IntermediateOutputPath)csharp-script-apphost/%(_CSharpScriptHelperMain.Helper)/%(_CSharpScriptHelperMain.Filename)$(_NativeExecutableExtension)"
+      AppBinaryName="%(_CSharpScriptHelperMain.Filename)%(_CSharpScriptHelperMain.Extension)"
+      IntermediateAssembly="%(_CSharpScriptHelperMain.FullPath)"
       EnableMacOSCodeSign="$(RuntimeIdentifier.StartsWith('osx'))"
       DotNetSearchLocations="AppRelative"
       AppRelativeDotNet="../../dotnet"
     />
+    <ItemGroup>
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)/%(Filename)$(_NativeExecutableExtension)')"
+        RelativePath="$(_CSharpScriptHelpers)%(_CSharpScriptHelperMain.Helper)/%(_CSharpScriptHelperMain.Filename)$(_NativeExecutableExtension)"
+      />
+      <FileWrites Include="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)/%(Filename)$(_NativeExecutableExtension)')" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Before it copies, a publish replaces every folder of the helpers and dotnet/, and the lists, so that a republish
+    leaves nothing of an earlier one. Only computing the files to publish, as PublishItemsOutputGroup does, leaves the
+    folder alone.
+  -->
+  <Target
+    Name="_CleanCSharpScriptPublishDir"
+    BeforeTargets="_IncrementalCleanPublishDirectory"
+    Condition="'$(_CSharpScriptPublishes)' == 'true'"
+  >
+    <PropertyGroup>
+      <_CSharpScriptPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_CSharpScriptPublishDir>
+    </PropertyGroup>
+    <RemoveDir
+      Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)%(Identity)');$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)framework-docs;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-api;$(_CSharpScriptPublishDir)dotnet"
+    />
+    <Delete Files="$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-references.txt;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-framework.txt" />
   </Target>
 
   <!-- A trimmed or single-file publish gets nothing of this package. An app that means it silences this with NoWarn. -->
   <Target
     Name="_WarnCSharpScriptsLeftOut"
-    BeforeTargets="PrepareForPublish"
+    BeforeTargets="PrepareForPublish;PublishItemsOutputGroup"
     Condition="'$(_CSharpScriptIsApp)' == 'true' and '$(_CSharpScriptPublishes)' != 'true'"
   >
     <ItemGroup>
