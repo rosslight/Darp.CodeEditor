@@ -37,6 +37,13 @@ internal sealed class ServerConnection
         TaskCreationOptions.RunContinuationsAsynchronously
     );
 
+    /// <summary>
+    /// True once the documents opened in the process; false once it ended, or the server stopped, before they did.
+    /// </summary>
+    private readonly TaskCompletionSource<bool> _documentsOpened = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+
     /// <summary>Guarded: the documents open in the server, from <see cref="OnRunning"/> on.</summary>
     private readonly Dictionary<ServerDocument, OpenDocument> _documents = [];
 
@@ -82,6 +89,12 @@ internal sealed class ServerConnection
     /// start or answer, or the server was disposed.
     /// </summary>
     public Task<Exception?> Initialized => _initialized.Task;
+
+    /// <summary>
+    /// Completes with true once the documents opened in this process, after the start's settings went out; with false
+    /// once the process ended, or the server stopped, before they did.
+    /// </summary>
+    public Task<bool> DocumentsOpened => _documentsOpened.Task;
 
     /// <summary>Completes once this process has ended and the server has moved on to what comes next.</summary>
     public Task Ended
@@ -137,6 +150,7 @@ internal sealed class ServerConnection
         _areDocumentsOpen = true;
         foreach (ServerDocument document in documents)
             Open(document);
+        _documentsOpened.TrySetResult(true);
         SettingsComputed();
     }
 
@@ -260,49 +274,94 @@ internal sealed class ServerConnection
     /// <paramref name="cancellationToken"/> cancelled the request. The list resolves its items with this process only,
     /// while the document stays open in it.
     /// </summary>
+    /// <remarks>
+    /// The request goes out for the text that the server has when it reads it, and its answer is read against that
+    /// text: the text of the last <c>didOpen</c> or <c>didChange</c> written before it, read when the request is
+    /// written. The write loop writes messages in order, and such a message that waits to be written takes what is
+    /// typed until then, also after the request was queued. The editor asked for an older text, the same up to the
+    /// position while the answer counts: a change before the position makes it ask again, and drop this answer.
+    /// </remarks>
     /// <param name="document">The document.</param>
-    /// <param name="snapshot">The document's text that the word is in.</param>
-    /// <param name="word">The word before the caret, which ends at the caret: what items without an edit replace.</param>
+    /// <param name="word">
+    /// The word before the caret, which ends at the caret: what items without an edit replace. Its offsets are those of
+    /// the text that the server has.
+    /// </param>
     /// <param name="trigger">How completion was asked for.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     public Task<CompletionList?> CompletionAsync(
         ServerDocument document,
-        TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken
     )
     {
-        if (Target(document) is not { Features.Completion: { } provider } target)
-            return Task.FromResult<CompletionList?>(null);
-        var parameters = new CompletionParams(
-            new TextDocumentIdentifier(target.Uri),
-            Positions.ToLsp(snapshot.GetPosition(word.End)),
-            new CompletionContext(trigger.Kind, trigger.Character?.ToString())
-        );
-        (JsonRpcConnection rpc, string uri, _) = target;
-        Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve = provider.Resolves
-            ? (item, token) =>
-                // Only while the document is open in this process as it was when the item came, as every request.
-                Target(document) is { } now
-                && now.Rpc == rpc
-                && now.Uri == uri
-                    ? RequestForEditorAsync(
-                        rpc,
-                        "completionItem/resolve",
-                        writer => item.Source.WriteTo(writer),
-                        result => CompletionList.Resolved(item, result, snapshot),
-                        token
-                    )
-                    : Task.FromResult<CompletionItem?>(null)
-            : null;
-        return RequestForEditorAsync(
-            rpc,
-            "textDocument/completion",
-            writer => JsonSerializer.Serialize(writer, parameters, LspJsonContext.Default.CompletionParams),
-            result => CompletionList.Read(result, snapshot, word, provider.CommitCharacters, resolve),
-            cancellationToken
-        );
+        lock (_lock)
+        {
+            if (
+                _running is not { Features.Completion: { } provider } running
+                || !_documents.TryGetValue(document, out OpenDocument? open)
+            )
+            {
+                return Task.FromResult<CompletionList?>(null);
+            }
+            JsonRpcConnection rpc = running.Rpc;
+            string uri = open.Uri;
+            var context = new CompletionContext(trigger.Kind, trigger.Character?.ToString());
+            // Read as the request is written, under the lock: the text of the didOpen or didChange written before it.
+            TextSnapshot? asked = null;
+            return RequestForEditorAsync(
+                rpc,
+                "textDocument/completion",
+                writer =>
+                {
+                    TextSnapshot? sent;
+                    lock (_lock)
+                        asked = sent = open.Sent;
+                    // Closed meanwhile: the server has no such document, and its answer counts for nothing.
+                    TextPosition position = (sent ?? document.Owner.CurrentSnapshot).GetPosition(word.End);
+                    JsonSerializer.Serialize(
+                        writer,
+                        new CompletionParams(new TextDocumentIdentifier(uri), Positions.ToLsp(position), context),
+                        LspJsonContext.Default.CompletionParams
+                    );
+                },
+                result =>
+                {
+                    TextSnapshot? text;
+                    lock (_lock)
+                        text = asked;
+                    return text is null
+                        ? null
+                        : CompletionList.Read(
+                            result,
+                            text,
+                            word,
+                            provider.CommitCharacters,
+                            ResolveIn(text),
+                            IsCurrent
+                        );
+                },
+                cancellationToken
+            );
+
+            // Whether the document is still open in this process as it was when the list came: its items resolve
+            // only then, as every request goes, and the list counts as the server's as it is now.
+            bool IsCurrent() => Target(document) is { } now && now.Rpc == rpc && now.Uri == uri;
+
+            Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? ResolveIn(TextSnapshot text) =>
+                provider.Resolves
+                    ? (item, token) =>
+                        IsCurrent()
+                            ? RequestForEditorAsync(
+                                rpc,
+                                "completionItem/resolve",
+                                writer => item.Source.WriteTo(writer),
+                                result => CompletionList.Resolved(item, result, text),
+                                token
+                            )
+                            : Task.FromResult<CompletionItem?>(null)
+                    : null;
+        }
     }
 
     /// <summary>
@@ -406,6 +465,7 @@ internal sealed class ServerConnection
     public async Task StopAsync(TimeSpan timeLimit)
     {
         _initialized.TrySetResult(new ObjectDisposedException(nameof(LanguageServer)));
+        _documentsOpened.TrySetResult(false);
         Task? run;
         Running? running;
         lock (_lock)
@@ -432,6 +492,7 @@ internal sealed class ServerConnection
     public void Abandon()
     {
         _initialized.TrySetResult(new ObjectDisposedException(nameof(LanguageServer)));
+        _documentsOpened.TrySetResult(false);
         Kill();
     }
 
@@ -544,6 +605,7 @@ internal sealed class ServerConnection
         _initialized.TrySetResult(
             new InvalidOperationException($"The language server '{_options.FileName}' {failure}")
         );
+        _documentsOpened.TrySetResult(false);
         _server.OnEnded(this, hung, ranFor);
     }
 
@@ -1021,6 +1083,12 @@ internal sealed class ServerConnection
 
         /// <summary>The URI that the server knows the document by.</summary>
         public string Uri { get; }
+
+        /// <summary>
+        /// Guarded: the text of the last <c>didOpen</c> or <c>didChange</c> written, or being written: what the server
+        /// has when it reads a message written after it. Null before the first, and once closed.
+        /// </summary>
+        public TextSnapshot? Sent => _writing ?? (_sent.Count > 0 ? _sent[^1] : null);
 
         /// <summary>What names the document in the server's URIs, whatever form they take.</summary>
         public string Identity { get; }
