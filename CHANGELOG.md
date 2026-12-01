@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* keep the editor and Avalonia out of a script API ([#89](https://github.com/rosslight/Darp.CodeEditor/issues/89))
+
+### Features
+
+* add CodeLanguage.Jsonc for JSON with comments ([#83](https://github.com/rosslight/Darp.CodeEditor/issues/83)) ([171130c](https://github.com/rosslight/Darp.CodeEditor/commit/171130cc9246a63ab34e9eb1cbcb826f5e3af8a4))
+* keep the editor and Avalonia out of a script API ([#89](https://github.com/rosslight/Darp.CodeEditor/issues/89)) ([e571b16](https://github.com/rosslight/Darp.CodeEditor/commit/e571b16a2c6015b84c07c9ba1811a0e75cf03f46))
+* show every section of a symbol's XML docs in C# script hovers ([#81](https://github.com/rosslight/Darp.CodeEditor/issues/81)) ([13f5dc9](https://github.com/rosslight/Darp.CodeEditor/commit/13f5dc9815804ff5ddac12cb4f742b28809211f0))
+
+
+### Bug Fixes
+
+* ship the C# helpers through packaging tools ([#90](https://github.com/rosslight/Darp.CodeEditor/issues/90)) ([3ec0e4e](https://github.com/rosslight/Darp.CodeEditor/commit/3ec0e4eff8f3de2b82e1f9a635bbabed36b7c41f))
+* show character references in hovers as their characters ([#82](https://github.com/rosslight/Darp.CodeEditor/issues/82)) ([3b8bbe3](https://github.com/rosslight/Darp.CodeEditor/commit/3b8bbe35e479b367c48a8ebb77041ed5e15c0746))
+
 ## [0.4.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
