@@ -802,7 +802,7 @@ platform, in `helpers/script-api/`: their DLLs, their dependencies with native
 libraries and per-platform code, and one manifest. A marked package that another shared framework of the app has too is
 listed as that framework's assembly, and the app finds it in that framework's folder on the runtime that runs it, where
 the runner looks for what the manifest leaves out; a NativeAOT app's script API has its own copy instead. In
-every publish a project generated in `obj/` restores them together at the versions the app resolved, outside the
+every publish with the helpers a project generated in `obj/` restores them together at the versions the app resolved, outside the
 repository's package settings, with the packages of the bridge, also the transitive ones, pinned to the versions the
 runner carries: an incompatible pair, or a marked reference that needs a newer version of a package of the bridge, fails
 the publish with NuGet's error. What they depend on resolves for them alone, so a NativeAOT app's script API may ship
@@ -1422,7 +1422,7 @@ blocking:
   republish without a reference leaves none of its files. In an app on ASP.NET Core too, a marked package that it has
   comes from ASP.NET Core in development, framework-dependent and self-contained, and as a copy under NativeAOT, also
   offline and after a republish with another version. A trimmed and a single-file publish succeed with `DARPCS001` as
-  their only warning, and without the helpers or `dotnet/`;
+  the package's only warning, and without the helpers or `dotnet/`;
 - .NET's XML docs: a development build names the SDK's reference pack, a publish puts the docs in
   `helpers/framework-docs/`, and a republish with `PublishCSharpScriptFrameworkDocs=false` leaves none;
 - the server's assemblies have ReadyToRun code, and it starts with the installed .NET hidden. A published app with

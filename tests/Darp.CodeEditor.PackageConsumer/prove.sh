@@ -145,6 +145,15 @@ for way in PublishTrimmed=true PublishSingleFile=true; do
     [[ ! -e $out/helpers && ! -e $out/dotnet ]] || fail "$out has C# helpers or dotnet/."
 done
 
+echo "=== A publish setting that Directory.Build.targets sets after the package decided fails the publish"
+echo '<Project><PropertyGroup><PublishSingleFile>true</PublishSingleFile></PropertyGroup></Project>' \
+    >Consumer/Directory.Build.targets
+log=$(dotnet publish Consumer -c Release -r "$rid" --self-contained -o out/late 2>&1) &&
+    { echo "$log" >&2; fail "The publish with PublishSingleFile from Directory.Build.targets succeeded."; }
+grep -q 'changed after the C# script package read it' <<<"$log" ||
+    { echo "$log" >&2; fail "The publish with PublishSingleFile from Directory.Build.targets failed for another reason."; }
+rm Consumer/Directory.Build.targets
+
 echo "=== NativeAOT"
 dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -o out/aot
 without_dotnet "$PWD/out/aot/Consumer$extension"
