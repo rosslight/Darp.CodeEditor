@@ -12,6 +12,11 @@
     <IsPackable Condition="'$(_IsUnderSrc)' == 'true' and '$(_IsExecutable)' != 'true'">true</IsPackable>
   </PropertyGroup>
 
+  <!-- On .NET 11 the runtime runs async methods itself, without the compiler's state machines. -->
+  <PropertyGroup Condition="'$(TargetFramework)' != '' and $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>

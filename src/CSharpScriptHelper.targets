@@ -7,6 +7,9 @@
     helper's project treats them as local.
   -->
   <PropertyGroup Condition="'$(CSharpScriptHelperName)' != ''">
+    <!-- The oldest .NET of the packages: one build runs on the runtime of every app, also of a newer .NET. -->
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <IsAotCompatible>false</IsAotCompatible>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -48,8 +51,14 @@
     </ItemGroup>
   </Target>
 
-  <!-- For the library whose package carries a helper under tools/: set CSharpScriptPackedHelper to its project. -->
-  <Target Name="IncludeCSharpScriptHelper">
+  <!--
+    For the library whose package carries a helper under tools/: set CSharpScriptPackedHelper to its project. The helper
+    serves every target framework of the package, so the first one packs it.
+  -->
+  <PropertyGroup>
+    <_CSharpScriptFirstTargetFramework>$(TargetFrameworks.Split(';')[0])</_CSharpScriptFirstTargetFramework>
+  </PropertyGroup>
+  <Target Name="IncludeCSharpScriptHelper" Condition="'$(TargetFramework)' == '$(_CSharpScriptFirstTargetFramework)'">
     <MSBuild
       Projects="$(CSharpScriptPackedHelper)"
       Targets="$(CSharpScriptPackedHelperTargets);GetCSharpScriptHelperFiles"

@@ -2,9 +2,11 @@
 
 ## Tests
 
-`dotnet test` runs the tests. They also run as a NativeAOT app, which shows failures that only NativeAOT has. Publish
-the tests and the fixture processes they start into one folder, for any runtime identifier, then run the executable.
-`NativeAotTests.proj` publishes them in one call, side by side:
+The packages target .NET 10 and .NET 11 and build with the .NET 11 SDK; everything else targets .NET 11. `dotnet test`
+runs the tests, on the packages' .NET 11 build; `prove.sh` below runs their .NET 10 build in an app. The tests also run
+as a NativeAOT app, which shows failures that only NativeAOT has. Publish the tests and the fixture processes they start
+into one folder, for any runtime identifier, then run the executable. `NativeAotTests.proj` publishes them in one call,
+side by side:
 
 ```sh
 dotnet publish tests/NativeAotTests.proj -c Release -r linux-x64 -o artifacts/aot-tests

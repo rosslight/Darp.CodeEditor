@@ -5,7 +5,7 @@
     app names these types, which compiles none of their code into a NativeAOT app.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <IsAotCompatible>false</IsAotCompatible>
     <!-- The docs show up in the editor's hover and completion for scripts. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

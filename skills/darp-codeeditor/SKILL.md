@@ -8,7 +8,7 @@ description: Darp.CodeEditor in Avalonia apps. Use when adding a CodeEditor, or 
 The app owns each `CodeDocument`: its text, undo history and diagnostics. A `CodeEditor` is a view of one document,
 with its own caret, selection and scroll position.
 
-Every member is documented in `lib/net10.0/Darp.CodeEditor.xml` in this package. Read a type's `<remarks>` before using
+Every member is documented in `lib/net10.0/Darp.CodeEditor.xml` (or `lib/net11.0/`) in this package. Read a type's `<remarks>` before using
 it in a way this page does not cover. Task guides for the latest release are at
 <https://rosslight.github.io/Darp.CodeEditor/llms.txt>. Where they differ, the XML documentation matches the installed
 version.

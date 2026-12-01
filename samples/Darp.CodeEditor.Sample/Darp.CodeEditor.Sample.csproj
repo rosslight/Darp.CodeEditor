@@ -5,7 +5,7 @@
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>Sample</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Reports what NativeAOT can't handle while building, not only when publishing. -->
@@ -55,11 +55,11 @@
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
   </PropertyGroup>
-  <Target Name="SumUpDataGridWarnings" AfterTargets="PrepareForILLink">
+  <Target Name="SumUpDataGridWarnings" AfterTargets="_PrepareTrimConfiguration">
     <ItemGroup>
-      <ManagedAssemblyToLink Condition="'%(Filename)' == 'Avalonia.Controls.DataGrid'">
+      <ResolvedFileToPublish Condition="'%(Filename)%(Extension)' == 'Avalonia.Controls.DataGrid.dll'">
         <TrimmerSingleWarn>true</TrimmerSingleWarn>
-      </ManagedAssemblyToLink>
+      </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
 
