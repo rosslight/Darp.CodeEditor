@@ -23,9 +23,10 @@ A script API has two sides. Only the bridge crosses between the app and the proc
 
 A script API without reflection-heavy drivers may keep the bridge and the runner side in one project.
 
-The bridge references `StreamJsonRpc`. The runner side references the bridge and `Darp.CodeEditor.CSharpScript.Runner`.
-The app references the runner package and marks what scripts may use: both projects, and any package that scripts use
-directly:
+The bridge references `StreamJsonRpc`. The runner side references the bridge and
+`Darp.CodeEditor.CSharpScript.Runner.Abstractions`, which holds the interfaces it implements and keeps the editor and
+Avalonia out of what scripts compile against. The app references the runner package and marks what scripts may use: both
+projects, and any package that scripts use directly:
 
 ```xml
 <ItemGroup>

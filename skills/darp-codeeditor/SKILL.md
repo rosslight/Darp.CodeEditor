@@ -90,8 +90,9 @@ Talk to the app and Failures samples of the sample app run scripts:
 <https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample>.
 
 - **Projects:** a bridge project with two `[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`
-  interfaces and `[assembly: ExportRpcContractProxies]`; a runner-side project with the session object and the globals.
-  The app marks both with `CSharpScriptReference="true"`, and so each `PackageReference` that scripts use directly. With
+  interfaces and `[assembly: ExportRpcContractProxies]`; a runner-side project with the session object and the globals,
+  which references `Darp.CodeEditor.CSharpScript.Runner.Abstractions`, not the runner package. The app marks both with
+  `CSharpScriptReference="true"`, and so each `PackageReference` that scripts use directly. With
   `GenerateDocumentationFile` in the script API's projects, hover and completion show their docs.
 - **Session object:** implements the session side, `IScriptSessionObject<TSelf, TAppSide>` and one
   `IScriptGlobalsFactory<TGlobals, TInput>` per kind of script, explicitly. The globals' public members are what scripts

@@ -72,6 +72,7 @@ More information: [Getting started](https://rosslight.github.io/Darp.CodeEditor/
 | [`Darp.CodeEditor`](https://www.nuget.org/packages/Darp.CodeEditor) | The editor, JSON, XML and YAML, and a client for any language server | Available |
 | `Darp.CodeEditor.CSharpScript` | C# scripts with an environment your app defines: language server and compilation | Available |
 | `Darp.CodeEditor.CSharpScript.Runner` | Runs scripts in a separate process, with a typed bridge to your app | Available |
+| `Darp.CodeEditor.CSharpScript.Runner.Abstractions` | The interfaces your script API implements in that process, without the editor and Avalonia | Available |
 
 ## Features
 
