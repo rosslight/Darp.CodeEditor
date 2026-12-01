@@ -12,17 +12,21 @@ namespace Darp.CodeEditor.Benchmarks;
 public class CSharpScriptColdStartBenchmarks
 {
     private readonly string _text = ScriptText.OfLines(5000);
+    private CSharpScriptServer? _server;
+    private CSharpScriptDocument<ScriptGlobals>? _document;
 
     [Benchmark]
     [Core]
     [Budget(LatencyBudget.CSharpReady)]
     public int NewServerUntilTheFirstCompletion()
     {
-        using var server = new CSharpScriptServer();
-        using CSharpScriptDocument<ScriptGlobals> document = server.CreateDocument(
+        var server = new CSharpScriptServer();
+        _server = server;
+        CSharpScriptDocument<ScriptGlobals> document = server.CreateDocument(
             new CSharpScriptEnvironment<ScriptGlobals>(),
             _text
         );
+        _document = document;
         ScriptText.WaitUntilOpen(document);
         int caret =
             _text.IndexOf(ScriptText.MemberLine, StringComparison.Ordinal)
@@ -32,5 +36,14 @@ public class CSharpScriptColdStartBenchmarks
         return items is >= 100 and < 500
             ? items
             : throw new InvalidOperationException($"The member list has {items} items.");
+    }
+
+    /// <summary>Ends the server outside the measurement: "C# ready" ends with the first completion.</summary>
+    [IterationCleanup]
+    public void EndTheServer()
+    {
+        _document?.Dispose();
+        _server?.Dispose();
+        (_document, _server) = (null, null);
     }
 }

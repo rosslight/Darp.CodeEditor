@@ -67,7 +67,7 @@ report=BenchmarkDotNet.Artifacts/comparison.md
     cat "$results"/*-report-comparison.md 2>/dev/null || echo "No comparison: the run failed before it."
     if grep -q "Benchmarks with issues" "$results"/*-report-github.md 2>/dev/null; then
         echo
-        echo "> The target branch could not be measured with these benchmarks, most likely because it lacks members they use."
+        echo "> A version could not be measured: see the run's output. When it is the target, it most likely lacks members these benchmarks use."
     fi
     for budgets in "$results"/*-report-budgets.md; do
         [[ -s $budgets ]] && echo && cat "$budgets"

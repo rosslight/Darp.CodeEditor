@@ -23,7 +23,7 @@ confidence intervals of the versions' process means to lie more than 10% apart.
 
 Machines are shared: compare only within one paired run, never with numbers of another run, and rerun when the script
 warns about the load. The script measures the working tree, uncommitted changes included, and packs the target
-again only when the target commit changes.
+once per target commit, again only when one of its packages is missing.
 
 Without a comparison: `dotnet run -c Release --project benchmarks/Darp.CodeEditor.Benchmarks -- --filter '*Scrolling*'`.
 Every case once, as CI does: `-- --smoke`.
