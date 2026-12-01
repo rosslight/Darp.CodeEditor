@@ -16,7 +16,9 @@ internal static class Smoke
 {
     public static Summary[] Run()
     {
-        IConfig config = DefaultConfig.Instance.WithOptions(ConfigOptions.JoinSummary);
+        IConfig config = DefaultConfig
+            .Instance.AddJob(BenchmarkConfig.DefaultJob)
+            .WithOptions(ConfigOptions.JoinSummary);
         BenchmarkRunInfo[] runs =
         [
             .. typeof(Smoke)
