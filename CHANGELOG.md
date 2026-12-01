@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* **csharp:** complete method calls with parentheses and parameter hints ([#74](https://github.com/rosslight/Darp.CodeEditor/issues/74)) ([dbcc096](https://github.com/rosslight/Darp.CodeEditor/commit/dbcc0966f7aae115900aaaece697acb7a5c1f739))
+* draw the editor's own scroll bars with marks for problems, matches and the caret ([#73](https://github.com/rosslight/Darp.CodeEditor/issues/73)) ([0300fc5](https://github.com/rosslight/Darp.CodeEditor/commit/0300fc5e842c7724513d81eb58ccdfd04b944257))
+* show Loading… and No suggestions. when completion is asked for by key ([#80](https://github.com/rosslight/Darp.CodeEditor/issues/80)) ([5eab770](https://github.com/rosslight/Darp.CodeEditor/commit/5eab770a70051af44e227511f9ed2c654b5fb9d8))
+
+
+### Bug Fixes
+
+* **csharp:** list properties before methods and extension methods last ([#71](https://github.com/rosslight/Darp.CodeEditor/issues/71)) ([f718aa0](https://github.com/rosslight/Darp.CodeEditor/commit/f718aa02fed8169d175e54ae61bf9542917006d9))
+* dim a problem's source in the hover's color and judge themes without a background ([#69](https://github.com/rosslight/Darp.CodeEditor/issues/69)) ([1431297](https://github.com/rosslight/Darp.CodeEditor/commit/1431297b542df54b75c8d864fb40982c49bb028e))
+
 ## [0.3.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.2.0...v0.3.0) (2026-11-30)
 
 
