@@ -1,5 +1,11 @@
 # Contributing
 
+## Building
+
+The packages of the bundled language servers build their JavaScript bundles with Node.js, so building the solution
+needs Node.js 20 or later with npm. `src/Darp.CodeEditor.BundledServers/Server/package-lock.json` pins the npm packages
+they bundle.
+
 ## Tests
 
 `dotnet test` runs the tests. They also run as a NativeAOT app, which shows failures that only NativeAOT has. Publish
@@ -16,6 +22,13 @@ The tests of C# scripts publish into a folder of their own, with their fixture, 
 ```sh
 dotnet publish tests/NativeAotScriptTests.proj -c Release -r linux-x64 -o artifacts/aot-script-tests
 artifacts/aot-script-tests/Darp.CodeEditor.CSharpScript.Tests
+```
+
+The tests of the bundled language servers start the real servers, and also publish into a folder of their own:
+
+```sh
+dotnet publish tests/Darp.CodeEditor.BundledServers.Tests -c Release -r linux-x64 -o artifacts/aot-bundled-tests
+artifacts/aot-bundled-tests/Darp.CodeEditor.BundledServers.Tests
 ```
 
 `tests/Darp.CodeEditor.PackageConsumer` proves the NuGet packages as a customer uses them. It is outside the solution:

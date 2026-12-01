@@ -49,6 +49,10 @@ jobs:
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+      # Builds the bundles of the language servers that ship with the packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Pack packages
         run: dotnet pack -c Release -o ./artifacts

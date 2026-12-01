@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Language servers that ship with a Darp.CodeEditor app as JavaScript bundles, on a QuickJS host with nothing to install: what the JSON package runs on, and how an app ships its own.</Description>
+    <!-- The npm packages that the language packages' builds bundle into their servers. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Server/node_modules/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Darp.CodeEditor\Darp.CodeEditor.csproj" />
+    <PackageReference Include="Darp.QuickJs.Native" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive/*.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The language packages register their schemas through it. -->
+    <InternalsVisibleTo Include="Darp.CodeEditor.Json" />
+    <InternalsVisibleTo Include="Darp.CodeEditor.BundledServers.Tests" />
+    <InternalsVisibleTo Include="Darp.CodeEditor.Benchmarks" />
+  </ItemGroup>
+
+  <!-- Before the language packages, which reference this project, bundle their servers with these npm packages. -->
+  <Target
+    Name="RestoreServerPackages"
+    BeforeTargets="BeforeBuild"
+    Condition="'$(DesignTimeBuild)' != 'true'"
+    Inputs="Server/package.json;Server/package-lock.json"
+    Outputs="Server/node_modules/.package-lock.json"
+  >
+    <Exec Command="node --version" IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="_NodeExitCode" />
+    </Exec>
+    <Error
+      Condition="'$(_NodeExitCode)' != '0'"
+      Text="Building the bundled language servers needs Node.js 20 or later, with node and npm on PATH."
+    />
+    <Exec Command="npm ci --ignore-scripts --no-audit --no-fund" WorkingDirectory="Server" />
+  </Target>
+</Project>

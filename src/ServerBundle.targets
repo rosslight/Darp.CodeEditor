@@ -1,0 +1,47 @@
+<Project>
+  <!--
+    A package that ships a language server as a JavaScript bundle, imported after ServerBundleName is set. Its Server/
+    folder holds the server: server.js, and bundle.mjs with the bundle's title, esbuild options and notices. The build
+    bundles it with the npm packages of Darp.CodeEditor.BundledServers into obj/server/, with notices of what the bundle
+    contains and the license of this repository. Its BundledServer item puts them in helpers/$(ServerBundleName)/ of an
+    app: in this repository through the project references, from the package through the BundledServer item of the
+    package's buildTransitive targets.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)Darp.CodeEditor.BundledServers/buildTransitive/Darp.CodeEditor.BundledServers.targets" />
+  <PropertyGroup>
+    <_ServerScripts>$(MSBuildThisFileDirectory)Darp.CodeEditor.BundledServers/Server/</_ServerScripts>
+    <_ServerBundle>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(BaseIntermediateOutputPath), server))</_ServerBundle>
+  </PropertyGroup>
+  <ItemGroup>
+    <_ServerBundleInput Include="Server/**/*" />
+    <_ServerBundleInput Include="$(_ServerScripts)*.js;$(_ServerScripts)*.mjs;$(_ServerScripts)package-lock.json" />
+    <_ServerBundleInput Include="$(MSBuildThisFileDirectory)../LICENSE" />
+    <BundledServer
+      Include="$(_ServerBundle)server.js;$(_ServerBundle)THIRD-PARTY-NOTICES.txt;$(_ServerBundle)LICENSE"
+      Name="$(ServerBundleName)"
+    />
+    <None Include="@(BundledServer)" Pack="true" PackagePath="helpers/$(ServerBundleName)/" Visible="false" />
+    <None Include="buildTransitive/*.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <!-- After the project references, so that Darp.CodeEditor.BundledServers has restored its npm packages. -->
+  <Target
+    Name="BundleServer"
+    AfterTargets="ResolveProjectReferences"
+    Condition="'$(DesignTimeBuild)' != 'true'"
+    Inputs="@(_ServerBundleInput)"
+    Outputs="@(BundledServer)"
+  >
+    <!--
+      Paths relative to the project: the shell that runs the command would expand a $ in the path of the checkout. The
+      folder ends with ".", so that its trailing separator does not escape the quote on Windows.
+    -->
+    <Exec Command="node &quot;$([MSBuild]::MakeRelative($(MSBuildProjectDirectory), $(_ServerScripts)build.mjs))&quot; Server &quot;$([MSBuild]::MakeRelative($(MSBuildProjectDirectory), $(_ServerBundle))).&quot;" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)../LICENSE" DestinationFolder="$(_ServerBundle)" />
+    <!-- Copy keeps the license's time, older than an edited input: without a new one, every build would bundle again. -->
+    <Touch Files="$(_ServerBundle)LICENSE" />
+    <ItemGroup>
+      <FileWrites Include="@(BundledServer)" />
+    </ItemGroup>
+  </Target>
+</Project>

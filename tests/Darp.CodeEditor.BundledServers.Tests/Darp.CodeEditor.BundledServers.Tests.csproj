@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The language servers that ship as bundles, for real: each test starts its own QuickJS process. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot>true</PublishAot>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Not in the NativeAOT tests: coverlet can't be compiled ahead of time. -->
+    <PackageReference Include="coverlet.MTP" Condition="'$(_IsPublishing)' != 'true'" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3.aot" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Schemas that the tests register as the app's resources, and the documents they open. -->
+    <AvaloniaResource Include="JsonFixtures\*.schema.json" />
+    <None Update="JsonFixtures\*.txt;JsonFixtures\*.jsonc" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Shouldly" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.Json\Darp.CodeEditor.Json.csproj" />
+    <!-- The editor references it privately; the tests read what the client reads. -->
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.Lsp\Darp.CodeEditor.Lsp.csproj" />
+  </ItemGroup>
+
+  <!--
+    Servers of the tests' own, as an app ships one: each folder, such as GreetingServer/, bundled into obj/test-servers/
+    and shipped by its BundledServer item, which the package's buildTransitive targets turn into files in helpers/.
+  -->
+  <Import Project="..\..\src\Darp.CodeEditor.BundledServers\buildTransitive\Darp.CodeEditor.BundledServers.targets" />
+  <PropertyGroup>
+    <_ServerScripts>$(MSBuildThisFileDirectory)../../src/Darp.CodeEditor.BundledServers/Server/</_ServerScripts>
+    <_TestServers>$([MSBuild]::NormalizeDirectory($(MSBuildProjectDirectory), $(BaseIntermediateOutputPath), test-servers))</_TestServers>
+  </PropertyGroup>
+  <ItemGroup>
+    <_TestServer Include="GreetingServer" Bundle="greeting-server" />
+    <_TestServer Include="HeldServer" Bundle="held-server" />
+    <BundledServer Include="@(_TestServer->'$(_TestServers)%(Bundle)/server.js')" Name="%(Bundle)" />
+  </ItemGroup>
+  <!-- After the project references, so that Darp.CodeEditor.BundledServers has restored its npm packages. -->
+  <Target
+    Name="BundleTestServers"
+    AfterTargets="ResolveProjectReferences"
+    Condition="'$(DesignTimeBuild)' != 'true'"
+    Inputs="GreetingServer/server.js;GreetingServer/bundle.mjs;HeldServer/server.js;HeldServer/bundle.mjs;$(_ServerScripts)connection.js;$(_ServerScripts)documents.js;$(_ServerScripts)build.mjs"
+    Outputs="@(BundledServer)"
+  >
+    <!-- Paths relative to the project, as the packages' bundles have them: a shell would expand a $ in the checkout's. -->
+    <Exec Command="node &quot;$([MSBuild]::MakeRelative($(MSBuildProjectDirectory), $(_ServerScripts)build.mjs))&quot; %(_TestServer.Identity) &quot;$([MSBuild]::MakeRelative($(MSBuildProjectDirectory), $(_TestServers)))%(_TestServer.Bundle)/.&quot;" />
+    <ItemGroup>
+      <FileWrites Include="@(BundledServer);@(_TestServer->'$(_TestServers)%(Bundle)/THIRD-PARTY-NOTICES.txt')" />
+    </ItemGroup>
+  </Target>
+</Project>

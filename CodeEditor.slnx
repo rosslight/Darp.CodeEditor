@@ -7,10 +7,13 @@
     <Project Path="src/Darp.CodeEditor.CSharpScript.Server/Darp.CodeEditor.CSharpScript.Server.csproj" />
     <Project Path="src/Darp.CodeEditor.CSharpScript.Runner/Darp.CodeEditor.CSharpScript.Runner.csproj" />
     <Project Path="src/Darp.CodeEditor.CSharpScript.Runner.Process/Darp.CodeEditor.CSharpScript.Runner.Process.csproj" />
+    <Project Path="src/Darp.CodeEditor.BundledServers/Darp.CodeEditor.BundledServers.csproj" />
+    <Project Path="src/Darp.CodeEditor.Json/Darp.CodeEditor.Json.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Darp.CodeEditor.Tests/Darp.CodeEditor.Tests.csproj" />
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests/Darp.CodeEditor.CSharpScript.Tests.csproj" />
+    <Project Path="tests/Darp.CodeEditor.BundledServers.Tests/Darp.CodeEditor.BundledServers.Tests.csproj" />
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests.BeforeSetup/Darp.CodeEditor.CSharpScript.Tests.BeforeSetup.csproj" />
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests.Dependency/Darp.CodeEditor.CSharpScript.Tests.Dependency.csproj" />
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests.Extra/Darp.CodeEditor.CSharpScript.Tests.Extra.csproj" />

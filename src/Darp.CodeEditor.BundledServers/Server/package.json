@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "description": "The language servers that ship as bundles with Darp.CodeEditor's packages, and what they bundle.",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "vscode-json-languageservice": "5.7.2",
+    "vscode-languageserver": "11.0.2",
+    "vscode-uri": "3.2.0"
+  }
+}
