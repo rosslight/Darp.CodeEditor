@@ -2275,27 +2275,28 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
-    public Task Asked_by_key_a_list_whose_filter_hides_its_rows_after_50_ms_says_Loading_while_its_trigger_waits() =>
+    public Task Asked_by_key_rows_that_a_filter_hides_after_50_ms_give_way_to_Loading_while_a_request_waits() =>
         _ui.Run(async () =>
         {
             var fake = new FakeServer();
             var time = new ManualTime();
             await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
-            using CodeDocument words = await SetCompletionAsync(server, fake, Items("date", "datetime"));
-            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "da");
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("System.Console"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System.Console");
             var ranking = new HeldScheduler();
             using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
-            await OpenAsync(window, 2);
+            await OpenAsync(window, 6);
             using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
-            ranking.Hold();
-
-            window.Type(".");
-
+            // Asked for again for the same word: its row still fits, and shows while the request waits 50 ms.
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeTrue();
             await fake.WaitForAsync("completion ", 2);
-            // The word's rows still show when the request has waited 50 ms: their filter for the dot has not run.
             Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
-            Labels(window).ShouldBe(["date", "datetime"]);
-            await ranking.ReleaseAndWaitAsync();
+            Labels(window).ShouldBe(["System.Console"]);
+
+            // Over the dot, into the next word: the filter for it hides the row.
+            window.Press(Key.Right);
+
+            await ranking.RanAsync();
             await EditorWindow.RunPostedJobsAsync();
             window.Layout();
             List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
@@ -2693,26 +2694,29 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
-    public Task A_click_on_a_frozen_row_that_a_trigger_character_left_commits_nothing() =>
+    public Task A_click_on_a_frozen_row_left_behind_commits_nothing() =>
         _ui.Run(async () =>
         {
             var fake = new FakeServer();
             await using var server = new LanguageServer(fake.Options);
             using CodeDocument answer = await SetCompletionAsync(server, fake, Items("System.Console"));
-            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System");
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System.Console");
             var ranking = new HeldScheduler();
             using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
             await OpenAsync(window, 6);
             window.Type("z");
             await WaitForFrozenAsync(window, "System.Console");
+            // Asked for again for the same word, which keeps the frozen row; then over the dot, before the filter for
+            // it has run: the row shows, but it is left behind.
             using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
-            ranking.Hold();
-            TypeAlone(window, ".");
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeTrue();
             await fake.WaitForAsync("completion ", 2);
+            ranking.Hold();
+            window.Press(Key.Right);
 
             window.Click(RowCenter(window, 0), MouseButton.Left);
 
-            document.Text.ShouldBe("Systemz.");
+            document.Text.ShouldBe("Systemz.Console");
         });
 
     [Fact]
@@ -3006,6 +3010,33 @@ public sealed class CompletionTests(UiFixture ui)
             window.Press(Key.Enter);
 
             document.Text.ShouldBe("items.Length");
+        });
+
+    [Fact]
+    public Task Rows_that_asking_again_in_the_next_word_leaves_behind_go_at_once_and_Loading_shows() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("System.Console"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System.Console");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 6);
+            // Over the dot: the row still matches "System.".
+            window.Press(Key.Right);
+            await ranking.RanAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            Labels(window).ShouldBe(["System.Console"]);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeTrue();
+
+            await fake.WaitForAsync("completion ", 2);
+            Labels(window).ShouldBeEmpty();
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
         });
 
     [Fact]

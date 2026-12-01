@@ -1355,10 +1355,10 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
   and rows of the word before a trigger character that still match, go while its request waits, and Enter then commits
   none of them but breaks the line at once, nor does Enter or Tab commit from the answer that comes next, nor Enter once
   that answer came while the rows' own filter still runs, while Enter on a member list asked for again at its own
-  position commits its row, nor a click on a frozen row of the word left behind; "No suggestions." stays while a word
-  typed after it asks again and while moving back in the word asks again, and no row of an answer held when the server
-  stopped shows again; "Loading…" moves to the word after the trigger character; and Shift+Right ends the list and "No
-  suggestions.";
+  position commits its row, and asking again in the next word hides the rows at once and says "Loading…" at 50 ms, nor a
+  click on a frozen row of the word left behind; "No suggestions." stays while a word typed after it asks again and
+  while moving back in the word asks again, and no row of an answer held when the server stopped shows again; "Loading…"
+  moves to the word after the trigger character; and Shift+Right ends the list and "No suggestions.";
 - signature help opens on "(" with the active parameter in bold and its Markdown, moves the parameter at once on ",",
   asks again only after 120 ms without an edit, with a clock that the test advances, also after an edit that leaves
   the caret where it was, shows the other signatures on

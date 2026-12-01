@@ -299,6 +299,9 @@ internal sealed class CompletionController : IEditorFeature
         session.ByKey |= byKey;
         session.Pending?.Cancellation.Cancel();
         session.Pending = request;
+        // Rows that this request leaves behind, as it is for another word, go at once.
+        if (_filter.IsLeftBehind)
+            _filter.Hide();
         // "Loading…" goes on for this request, at its word.
         if (_view.ShowsLoading)
             _view.ShowLoading(request.Word.Start);
