@@ -18,8 +18,21 @@ public sealed class CodeLanguageTests
         CodeLanguage.PlainText.QuickSuggestions.ShouldBe(code);
         CodeLanguage.Xml.QuickSuggestions.ShouldBe(code);
         CodeLanguage.Json.QuickSuggestions.ShouldBe(alsoStrings);
+        CodeLanguage.Jsonc.QuickSuggestions.ShouldBe(alsoStrings);
         CodeLanguage.Yaml.QuickSuggestions.ShouldBe(alsoStrings);
         new CodeLanguage("toml") { QuickSuggestions = alsoStrings }.QuickSuggestions.ShouldBe(alsoStrings);
+    }
+
+    [Fact]
+    public async Task Json_with_comments_has_the_grammar_and_editing_rules_of_json_under_its_own_identifier()
+    {
+        LoadedLanguage jsonc = await CodeLanguage.Jsonc.Loaded;
+
+        CodeLanguage.Jsonc.Id.ShouldBe("jsonc");
+        CodeLanguage.Jsonc.Grammar.ShouldBe(CodeLanguage.Json.Grammar);
+        CodeLanguage.Jsonc.Configuration.ShouldBe(CodeLanguage.Json.Configuration);
+        jsonc.Grammar.ShouldNotBeNull().GetScopeName().ShouldBe("source.json");
+        jsonc.Configuration.LineComment.ShouldBe("//");
     }
 
     [Fact]

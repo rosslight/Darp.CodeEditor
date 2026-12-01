@@ -58,7 +58,7 @@ if (compilation.Succeeded)
 **Languages.** A `CodeLanguage` says what kind of text a document holds: a TextMate grammar for colors and VS Code's
 editing rules (comments, brackets, auto-closing pairs). Servers and script environments are not part of it.
 
-- **Built in:** `CodeLanguage.PlainText`, `Json`, `Xml` and `Yaml`. Packages add theirs as extension members:
+- **Built in:** `CodeLanguage.PlainText`, `Json`, `Jsonc`, `Xml` and `Yaml`. Packages add theirs as extension members:
   `CodeLanguage.CSharp` from the C# package, and Luau's from its package later. IntelliSense lists them all.
 - **How far it indents:** `AutoIndent` is `None`, `Keep`, `Brackets`, `Advanced` (also the rules for Enter) or `Full`
   (also the indentation rules), the default. YAML takes `Advanced`, because its indentation rules would indent the line

@@ -8,7 +8,8 @@ your own. Completion, hover and diagnostics come from a [language server](langua
 | Language | Property | Notes |
 |---|---|---|
 | Plain text | `CodeLanguage.PlainText` | No colors or editing rules |
-| JSON | `CodeLanguage.Json` | Also with comments |
+| JSON | `CodeLanguage.Json` | Servers report comments as errors |
+| JSON with comments | `CodeLanguage.Jsonc` | JSON's colors and editing rules; servers allow comments |
 | XML | `CodeLanguage.Xml` | |
 | YAML | `CodeLanguage.Yaml` | Enter after a key doesn't indent |
 
@@ -63,7 +64,7 @@ Built-in languages are immutable. To change one, create a language from its file
 | `Full` | Also follows the indentation rules, on Enter and while typing. The default |
 
 `QuickSuggestions` sets where typing a word opens completion: in code, comments or strings. By default it opens in code
-only, and JSON and YAML also open it in strings. Ctrl+Space and the server's trigger characters work everywhere.
+only, and JSON, JSON with comments and YAML also open it in strings. Ctrl+Space and the server's trigger characters work everywhere.
 
 ## Rules
 

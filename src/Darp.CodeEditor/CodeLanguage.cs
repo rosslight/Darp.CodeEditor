@@ -10,8 +10,9 @@ namespace Darp.CodeEditor;
 /// <remarks>
 /// <para>
 /// The editor's built-in languages are static properties: <see cref="PlainText"/>, <see cref="Json"/>,
-/// <see cref="Xml"/> and <see cref="Yaml"/>. Packages add theirs as extension members, such as <c>CodeLanguage.CSharp</c>
-/// from Darp.CodeEditor.CSharpScript. Built-in languages are made with the public constructor, as an app makes its own.
+/// <see cref="Jsonc"/>, <see cref="Xml"/> and <see cref="Yaml"/>. Packages add theirs as extension members, such as
+/// <c>CodeLanguage.CSharp</c> from Darp.CodeEditor.CSharpScript. Built-in languages are made with the public
+/// constructor, as an app makes its own.
 /// </para>
 /// <para>
 /// Grammars and editing rules use the formats of VS Code extensions (<c>.tmLanguage.json</c> and
@@ -34,6 +35,11 @@ public sealed class CodeLanguage
     private static readonly QuickSuggestions s_alsoInStrings = QuickSuggestions.Default with { Strings = true };
 
     private static readonly Lazy<CodeLanguage> s_json = new(() => BuiltIn("json", quickSuggestions: s_alsoInStrings));
+
+    /// <summary>JSON with comments has JSON's files: only its identifier differs, which servers read.</summary>
+    private static readonly Lazy<CodeLanguage> s_jsonc = new(() =>
+        new CodeLanguage("jsonc", Json.Grammar, Json.Configuration) { QuickSuggestions = s_alsoInStrings }
+    );
 
     private static readonly Lazy<CodeLanguage> s_xml = new(() => BuiltIn("xml"));
 
@@ -67,8 +73,17 @@ public sealed class CodeLanguage
     /// <summary>Text without colors or editing rules, such as logs.</summary>
     public static CodeLanguage PlainText => s_plainText.Value;
 
-    /// <summary>JSON, also with comments, from VS Code's JSON extension.</summary>
+    /// <summary>
+    /// JSON, from VS Code's JSON extension. Its colors also cover comments, but its language identifier, <c>json</c>,
+    /// tells servers that comments are errors.
+    /// </summary>
     public static CodeLanguage Json => s_json.Value;
+
+    /// <summary>
+    /// JSON with comments, such as VS Code's settings, with JSON's colors and editing rules. Its language identifier,
+    /// <c>jsonc</c>, tells servers that comments are allowed.
+    /// </summary>
+    public static CodeLanguage Jsonc => s_jsonc.Value;
 
     /// <summary>XML, from VS Code's XML extension.</summary>
     public static CodeLanguage Xml => s_xml.Value;
@@ -95,8 +110,8 @@ public sealed class CodeLanguage
 
     /// <summary>
     /// Where typing a word opens completion in the language's documents. Default: <see cref="QuickSuggestions.Default"/>,
-    /// in code only. <see cref="Json"/> and <see cref="Yaml"/> also open it in strings. To change a built-in language's,
-    /// create the language from its files, as for <see cref="AutoIndent"/>.
+    /// in code only. <see cref="Json"/>, <see cref="Jsonc"/> and <see cref="Yaml"/> also open it in strings. To change a
+    /// built-in language's, create the language from its files, as for <see cref="AutoIndent"/>.
     /// </summary>
     public QuickSuggestions QuickSuggestions { get; init; } = QuickSuggestions.Default;
 
