@@ -7,7 +7,8 @@ namespace Darp.CodeEditor.Benchmarks;
 
 /// <summary>
 /// TextMate highlighting of 5,000 lines of JSON with a grammar whose expressions are compiled: the background's
-/// throughput, and the UI thread's work for one screen.
+/// throughput, and the UI thread's work for one screen. Iterations of a fixed number of calls of about 150 ms, instead
+/// of as many as BenchmarkDotNet's pilot finds for half a second.
 /// </summary>
 [MemoryDiagnoser]
 [WarmupCount(2)]
@@ -54,7 +55,8 @@ public class HighlightingBenchmarks
     /// them. Fails if a line ran out of time.
     /// </summary>
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Core]
+    [InvocationCount(2)]
     public int TokenizeAllLinesWarm()
     {
         LineResult[] lines = BackgroundTextMateHighlighter.Tokenize(Grammar, null, _lines, CancellationToken.None);
@@ -69,6 +71,9 @@ public class HighlightingBenchmarks
     /// process would cut a measured run short.
     /// </summary>
     [Benchmark]
+    [Core]
+    [Budget(LatencyBudget.UiThread)]
+    [InvocationCount(128)]
     public int TokenizeScreenWarm()
     {
         TextMateGrammar grammar = Grammar;

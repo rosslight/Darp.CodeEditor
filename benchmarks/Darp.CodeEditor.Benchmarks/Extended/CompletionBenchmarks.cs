@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no completion: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
@@ -21,7 +19,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// counts, its time to think is nil. Each iteration is one call, so warming up takes many: the budget is for code that
 /// the JIT compiler has optimized.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(40)]
 [IterationCount(20)]
@@ -41,14 +38,13 @@ public class CompletionBenchmarks
     public void SetUp()
     {
         HeadlessEditor.SetUpApp();
-        string fakeServer = Path.Combine(AppContext.BaseDirectory, "Darp.CodeEditor.Tests.FakeServer.dll");
         _server = new LanguageServer(
             new LanguageServerOptions
             {
                 FileName = Environment.ProcessPath ?? "dotnet",
                 Arguments =
                 [
-                    fakeServer,
+                    FakeLanguageServer.Path,
                     "--completion-items",
                     $"{Items}",
                     "--no-diagnostics",
@@ -58,12 +54,12 @@ public class CompletionBenchmarks
             }
         );
         Task start = _server.StartAsync();
-        RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
+        HeadlessEditor.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
         start.GetAwaiter().GetResult();
         _document = _server.CreateDocument(CodeLanguage.Json, HeadlessEditor.Json(5000));
         // Editors ask only once the document is open in the server, after the start's settings went out.
         CodeDocument document = _document;
-        RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
+        HeadlessEditor.RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
         _editor = new CodeEditor { Document = _document };
         _window = HeadlessEditor.Show(_editor);
         HeadlessEditor.RenderUntilColored(_window, _editor, HeadlessEditor.JsonKey);
@@ -77,16 +73,19 @@ public class CompletionBenchmarks
     }
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Budget(LatencyBudget.Completion)]
     public void CtrlSpaceUntilAFrameShowsTheList()
     {
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyPress(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
         window.KeyRelease(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
-        RunJobsUntil(() => List(window)?.Items.Count == Items, "The list did not show.");
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items.Count == Items,
+            "The list did not show."
+        );
         HeadlessEditor.Render(window);
         // A list that showed nothing would look fast.
-        if (List(window)?.RowOf(0)?.Item is not { Item.Label: "alpha0" })
+        if (HeadlessEditor.CompletionList(window)?.RowOf(0)?.Item is not { Item.Label: "alpha0" })
             throw new InvalidOperationException("The frame does not show the list's items.");
     }
 
@@ -94,15 +93,18 @@ public class CompletionBenchmarks
     public void OpenTheList() => CtrlSpaceUntilAFrameShowsTheList();
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Budget(LatencyBudget.Completion)]
     public void TypeACharacterUntilAFrameShowsTheFilteredList()
     {
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyTextInput("a");
         // The items that start with "a": one in eight.
-        RunJobsUntil(() => List(window)?.Items.Count == Items / 8, "The list was not filtered.");
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items.Count == Items / 8,
+            "The list was not filtered."
+        );
         HeadlessEditor.Render(window);
-        if (List(window)?.RowOf(0)?.Item is not { Highlights.Length: 1 })
+        if (HeadlessEditor.CompletionList(window)?.RowOf(0)?.Item is not { Highlights.Length: 1 })
             throw new InvalidOperationException("The frame does not show the filtered list.");
     }
 
@@ -126,39 +128,6 @@ public class CompletionBenchmarks
         _document?.Dispose();
         _server?.Dispose();
     }
-
-    /// <summary>The list that a window showed last: an editor keeps its list, which shows again in the same window.</summary>
-    private static readonly ConditionalWeakTable<Window, CompletionListBox> s_lists = new();
-
-    /// <summary>
-    /// The list that shows in <paramref name="window"/>; null while none does. Found once, as looking through the
-    /// window's popups on each turn of a wait allocated more than the keystroke it waited for.
-    /// </summary>
-    internal static CompletionListBox? List(Window window)
-    {
-        if (s_lists.TryGetValue(window, out CompletionListBox? known) && TopLevel.GetTopLevel(known) == window)
-            return known;
-        CompletionListBox? list = OverlayLayer
-            .GetOverlayLayer(window)
-            ?.GetVisualDescendants()
-            .OfType<CompletionListBox>()
-            .FirstOrDefault();
-        if (list is not null)
-            s_lists.AddOrUpdate(window, list);
-        return list;
-    }
-
-    /// <summary>Runs the UI thread's jobs until <paramref name="condition"/> holds; fails after 10 seconds.</summary>
-    internal static void RunJobsUntil(Func<bool> condition, string failure)
-    {
-        long start = Stopwatch.GetTimestamp();
-        while (!condition())
-        {
-            Dispatcher.UIThread.RunJobs();
-            if (Stopwatch.GetElapsedTime(start) > TimeSpan.FromSeconds(10))
-                throw new InvalidOperationException(failure);
-        }
-    }
 }
 
 /// <summary>
@@ -168,7 +137,6 @@ public class CompletionBenchmarks
 /// matching, far past what a ranking scores by tables, so that it scores the cheaper way. The budget of 50 ms is the
 /// same.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(10)]
 [IterationCount(20)]
@@ -187,14 +155,13 @@ public class CompletionLongLabelBenchmarks
     public void SetUp()
     {
         HeadlessEditor.SetUpApp();
-        string fakeServer = Path.Combine(AppContext.BaseDirectory, "Darp.CodeEditor.Tests.FakeServer.dll");
         _server = new LanguageServer(
             new LanguageServerOptions
             {
                 FileName = Environment.ProcessPath ?? "dotnet",
                 Arguments =
                 [
-                    fakeServer,
+                    FakeLanguageServer.Path,
                     "--completion-items",
                     $"{Items}",
                     "--completion-label-length",
@@ -206,14 +173,11 @@ public class CompletionLongLabelBenchmarks
             }
         );
         Task start = _server.StartAsync();
-        CompletionBenchmarks.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
+        HeadlessEditor.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
         start.GetAwaiter().GetResult();
         _document = _server.CreateDocument(CodeLanguage.PlainText, s_typed);
         CodeDocument document = _document;
-        CompletionBenchmarks.RunJobsUntil(
-            () => document.Features is not null,
-            "The document did not open in the server."
-        );
+        HeadlessEditor.RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
         var editor = new CodeEditor { Document = _document };
         _window = HeadlessEditor.Show(editor);
         HeadlessEditor.Render(_window);
@@ -228,21 +192,21 @@ public class CompletionLongLabelBenchmarks
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyPress(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
         window.KeyRelease(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
-        CompletionBenchmarks.RunJobsUntil(
-            () => CompletionBenchmarks.List(window)?.Items is [{ Highlights.Length: 62 }, ..],
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items is [{ Highlights.Length: 62 }, ..],
             "The list was not filtered."
         );
         HeadlessEditor.Render(window);
     }
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Budget(LatencyBudget.Completion)]
     public void TypeACharacterUntilAFrameShowsTheFilteredLongLabels()
     {
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyTextInput("a");
-        CompletionBenchmarks.RunJobsUntil(
-            () => CompletionBenchmarks.List(window)?.Items is [{ Highlights.Length: 63 }, ..],
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items is [{ Highlights.Length: 63 }, ..],
             "The list was not filtered."
         );
         HeadlessEditor.Render(window);
@@ -277,7 +241,6 @@ public class CompletionLongLabelBenchmarks
 /// swapped, so that the word as typed and each of its six swaps fill a table for each item, some 1.9 million cells,
 /// just within the ranking's budget. The budget of 50 ms is the same.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(10)]
 [IterationCount(20)]
@@ -295,14 +258,13 @@ public class CompletionTableBudgetBenchmarks
     public void SetUp()
     {
         HeadlessEditor.SetUpApp();
-        string fakeServer = Path.Combine(AppContext.BaseDirectory, "Darp.CodeEditor.Tests.FakeServer.dll");
         _server = new LanguageServer(
             new LanguageServerOptions
             {
                 FileName = Environment.ProcessPath ?? "dotnet",
                 Arguments =
                 [
-                    fakeServer,
+                    FakeLanguageServer.Path,
                     "--completion-items",
                     $"{Items}",
                     "--completion-label-length",
@@ -314,14 +276,11 @@ public class CompletionTableBudgetBenchmarks
             }
         );
         Task start = _server.StartAsync();
-        CompletionBenchmarks.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
+        HeadlessEditor.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
         start.GetAwaiter().GetResult();
         _document = _server.CreateDocument(CodeLanguage.PlainText, Typed);
         CodeDocument document = _document;
-        CompletionBenchmarks.RunJobsUntil(
-            () => document.Features is not null,
-            "The document did not open in the server."
-        );
+        HeadlessEditor.RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
         var editor = new CodeEditor { Document = _document };
         _window = HeadlessEditor.Show(editor);
         HeadlessEditor.Render(_window);
@@ -339,27 +298,27 @@ public class CompletionTableBudgetBenchmarks
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyPress(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
         window.KeyRelease(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
-        CompletionBenchmarks.RunJobsUntil(
-            () => CompletionBenchmarks.List(window)?.Items is [{ Highlights.Length: 8 }, ..],
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items is [{ Highlights.Length: 8 }, ..],
             "The list was not ranked."
         );
         window.KeyTextInput("b");
-        CompletionBenchmarks.RunJobsUntil(
-            () => CompletionBenchmarks.List(window)?.Items is [{ Highlights.Length: 9 }, ..],
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items is [{ Highlights.Length: 9 }, ..],
             "The list was not filtered."
         );
         HeadlessEditor.Render(window);
     }
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Budget(LatencyBudget.Completion)]
     public void BackspaceUntilAFrameShowsTheListRankedByTables()
     {
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
         window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
-        CompletionBenchmarks.RunJobsUntil(
-            () => CompletionBenchmarks.List(window)?.Items is [{ Highlights.Length: 8 }, ..],
+        HeadlessEditor.RunJobsUntil(
+            () => HeadlessEditor.CompletionList(window)?.Items is [{ Highlights.Length: 8 }, ..],
             "The list was not ranked."
         );
         HeadlessEditor.Render(window);
@@ -388,9 +347,8 @@ public class CompletionTableBudgetBenchmarks
 /// The UI thread's time for a keystroke in the worst case that the design's budgets consider: 10,000 items of 128
 /// characters, such as long names a server sends, and a typed word of 64 characters that every label holds in order,
 /// so that matching runs fully for each. Filtering runs off the UI thread, so the keystroke with its frame costs what a
-/// keystroke without completion does, plus scheduling the filter. Not in the CI category: no budget names this case.
+/// keystroke without completion does, plus scheduling the filter.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(10)]
 [IterationCount(20)]
@@ -409,14 +367,13 @@ public class CompletionWorstCaseBenchmarks
     public void SetUp()
     {
         HeadlessEditor.SetUpApp();
-        string fakeServer = Path.Combine(AppContext.BaseDirectory, "Darp.CodeEditor.Tests.FakeServer.dll");
         _server = new LanguageServer(
             new LanguageServerOptions
             {
                 FileName = Environment.ProcessPath ?? "dotnet",
                 Arguments =
                 [
-                    fakeServer,
+                    FakeLanguageServer.Path,
                     "--completion-items",
                     $"{Items}",
                     "--completion-label-length",
@@ -428,15 +385,12 @@ public class CompletionWorstCaseBenchmarks
             }
         );
         Task start = _server.StartAsync();
-        CompletionBenchmarks.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
+        HeadlessEditor.RunJobsUntil(() => start.IsCompleted, "The language server did not start.");
         start.GetAwaiter().GetResult();
         _document = _server.CreateDocument(CodeLanguage.PlainText, s_typed);
         // Editors ask only once the document is open in the server, after the start's settings went out.
         CodeDocument document = _document;
-        CompletionBenchmarks.RunJobsUntil(
-            () => document.Features is not null,
-            "The document did not open in the server."
-        );
+        HeadlessEditor.RunJobsUntil(() => document.Features is not null, "The document did not open in the server.");
         var editor = new CodeEditor { Document = _document };
         _window = HeadlessEditor.Show(editor);
         HeadlessEditor.Render(_window);
@@ -451,9 +405,9 @@ public class CompletionWorstCaseBenchmarks
         Window window = _window ?? throw new InvalidOperationException("Not set up.");
         window.KeyPress(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
         window.KeyRelease(Key.Space, RawInputModifiers.Control, PhysicalKey.Space, null);
-        CompletionBenchmarks.RunJobsUntil(
+        HeadlessEditor.RunJobsUntil(
             () =>
-                CompletionBenchmarks.List(window)?.Items is { Count: > 0 } items
+                HeadlessEditor.CompletionList(window)?.Items is { Count: > 0 } items
                 && items[0].Highlights.Length == s_typed.Length,
             "The list was not filtered."
         );
@@ -493,4 +447,3 @@ public class CompletionWorstCaseBenchmarks
         _server?.Dispose();
     }
 }
-#endif

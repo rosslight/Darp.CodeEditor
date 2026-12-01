@@ -9,28 +9,55 @@
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="BenchmarkDotNet" />
-  </ItemGroup>
-  <!-- Default: benchmark the library in this working tree. -->
-  <ItemGroup Condition="'$(DarpCodeEditorBaselineVersion)' == ''">
-    <ProjectReference Include="..\..\src\Darp.CodeEditor\Darp.CodeEditor.csproj" />
-    <!-- The language server that the completion benchmarks ask; the baseline has no completion to ask for. -->
-    <ProjectReference Include="..\..\tests\Darp.CodeEditor.Tests.FakeServer\Darp.CodeEditor.Tests.FakeServer.csproj" />
-    <!-- The real C# script server, over the scripts' API of its tests; the baseline has no scripts to ask. -->
-    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript\Darp.CodeEditor.CSharpScript.csproj" />
+    <!-- What the C# scripts see, in both versions alike. -->
     <ProjectReference
-      Include="..\..\tests\Darp.CodeEditor.CSharpScript.Tests.ScriptApi\Darp.CodeEditor.CSharpScript.Tests.ScriptApi.csproj"
+      Include="..\Darp.CodeEditor.Benchmarks.ScriptApi\Darp.CodeEditor.Benchmarks.ScriptApi.csproj"
       CSharpScriptReference="true"
     />
   </ItemGroup>
-  <!-- Baseline job: benchmark a packed version of the library, without the benchmarks of code it lacks ([NotInBaseline]). -->
-  <PropertyGroup Condition="'$(DarpCodeEditorBaselineVersion)' != ''">
-    <DefineConstants>$(DefineConstants);BENCHMARK_BASELINE</DefineConstants>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(DarpCodeEditorBaselineVersion)' != ''">
-    <PackageReference Include="Darp.CodeEditor" VersionOverride="$(DarpCodeEditorBaselineVersion)" />
+  <!-- Default: benchmark the libraries in this working tree. -->
+  <ItemGroup Condition="'$(DarpCodeEditorBaselineVersion)' == ''">
+    <ProjectReference Include="..\..\src\Darp.CodeEditor\Darp.CodeEditor.csproj" />
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript\Darp.CodeEditor.CSharpScript.csproj" />
+    <!-- The language server that the benchmarks of language features ask. -->
+    <ProjectReference Include="..\..\tests\Darp.CodeEditor.Tests.FakeServer\Darp.CodeEditor.Tests.FakeServer.csproj" />
   </ItemGroup>
   <Import
     Project="..\..\src\Darp.CodeEditor.CSharpScript\buildTransitive\Darp.CodeEditor.CSharpScript.targets"
     Condition="'$(DarpCodeEditorBaselineVersion)' == ''"
   />
+
+  <!--
+    Baseline job: benchmark the target branch's packages, without the benchmarks of code it lacks ([NotInBaseline]). The
+    fake server builds from this working tree into a folder of its own, so that its LSP assembly can't replace the
+    package's in the benchmarks' folder, which BenchmarkDotNet shares between all projects of a build.
+  -->
+  <PropertyGroup Condition="'$(DarpCodeEditorBaselineVersion)' != ''">
+    <DefineConstants>$(DefineConstants);BENCHMARK_BASELINE</DefineConstants>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DarpCodeEditorBaselineVersion)' != ''">
+    <PackageReference Include="Darp.CodeEditor" VersionOverride="$(DarpCodeEditorBaselineVersion)" />
+    <!--
+      Its build files act in this app only: in BenchmarkDotNet's app, which references this one, they would write empty
+      lists of the scripts' references over this app's.
+    -->
+    <PackageReference
+      Include="Darp.CodeEditor.CSharpScript"
+      VersionOverride="$(DarpCodeEditorBaselineVersion)"
+      PrivateAssets="contentfiles;analyzers;build;buildTransitive"
+    />
+    <ProjectReference
+      Include="..\..\tests\Darp.CodeEditor.Tests.FakeServer\Darp.CodeEditor.Tests.FakeServer.csproj"
+      ReferenceOutputAssembly="false"
+      AdditionalProperties="OutDir=$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'fake-server'))"
+    />
+  </ItemGroup>
+  <!--
+    A run of the core set builds the baseline from Core/ and the shared files alone: the extended benchmarks may use
+    members that the target branch lacks, and must not cost every pull request its comparison.
+  -->
+  <ItemGroup Condition="'$(DarpCodeEditorBaselineVersion)' != '' and '$(DarpCodeEditorBenchmarkSet)' == 'Core'">
+    <Compile Remove="Extended/**" />
+  </ItemGroup>
 </Project>

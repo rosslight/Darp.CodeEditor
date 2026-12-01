@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no scroll bar marks: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -19,7 +17,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// again is the UI thread's work when what they show changes; a caret move draws the marks laid out before. A frame on
 /// the headless platform also rasterizes it, which an app does on its render thread.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class ScrollBarMarkBenchmarks
@@ -58,7 +55,7 @@ public class ScrollBarMarkBenchmarks
         editor.OpenSearch();
         SearchBar search = editor.GetVisualDescendants().OfType<SearchBar>().Single();
         search.FindBox.Text = "e";
-        CompletionBenchmarks.RunJobsUntil(
+        HeadlessEditor.RunJobsUntil(
             () =>
                 search.Matches?.Count == TextSearch.MaxMatches
                 && document.ShownDiagnostics.Count == DiagnosticsBatch.MaxShown,
@@ -70,7 +67,7 @@ public class ScrollBarMarkBenchmarks
             .OfType<TextScrollBar>()
             .Single(bar => bar.Orientation == Orientation.Vertical);
         // The theme's colors load in the background: until then the bar draws no marks.
-        CompletionBenchmarks.RunJobsUntil(
+        HeadlessEditor.RunJobsUntil(
             () =>
             {
                 HeadlessEditor.Render(_window);
@@ -153,4 +150,3 @@ public class ScrollBarMarkBenchmarks
                 .Take(DiagnosticsBatch.MaxShown),
         ];
 }
-#endif

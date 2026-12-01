@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no hover: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -16,7 +14,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// many lines, runs of one color, and characters as a hover shows (<see cref="HoverBudget"/>), the runs alternating
 /// between two colors. The frame alone takes about 5 ms of it.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class HoverBenchmarks
@@ -80,4 +77,3 @@ public class HoverBenchmarks
     [GlobalCleanup]
     public void Close() => _window?.Close();
 }
-#endif
