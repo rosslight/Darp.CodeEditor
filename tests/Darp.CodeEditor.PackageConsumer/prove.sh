@@ -83,6 +83,9 @@ expect_layout() {
     fi
     if [[ $api == api ]]; then
         [[ -f $out/helpers/script-api/CSharpScriptApiRoot.dll ]] || fail "$out has no script API of its own."
+        # The runner side references the runner's interfaces alone, without the editor and Avalonia.
+        [[ -z $(find "$out/helpers/script-api" \( -name 'Avalonia*.dll' -o -name Darp.CodeEditor.dll \)) ]] ||
+            fail "$out has the editor or Avalonia in its script API."
     else
         [[ ! -e $out/helpers/script-api ]] || fail "$out has a script API of its own."
     fi

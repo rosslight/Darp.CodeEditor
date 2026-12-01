@@ -10,6 +10,7 @@
   <ItemGroup>
     <!-- The bridge's proxies are generated at build time, for NativeAOT. -->
     <PackageReference Include="StreamJsonRpc" />
-    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner\Darp.CodeEditor.CSharpScript.Runner.csproj" />
+    <!-- For the session object's interfaces, without the editor and Avalonia. -->
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
   </ItemGroup>
 </Project>

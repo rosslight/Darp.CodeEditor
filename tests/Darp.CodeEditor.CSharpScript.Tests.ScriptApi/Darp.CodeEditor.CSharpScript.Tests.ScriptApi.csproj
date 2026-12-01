@@ -9,6 +9,6 @@
     <!-- For session objects whose creation fails, and a bridge without generated proxies. -->
     <PackageReference Include="StreamJsonRpc" />
     <ProjectReference Include="..\..\samples\Darp.CodeEditor.UseCases.ScriptApi\Darp.CodeEditor.UseCases.ScriptApi.csproj" />
-    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner\Darp.CodeEditor.CSharpScript.Runner.csproj" />
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
   </ItemGroup>
 </Project>

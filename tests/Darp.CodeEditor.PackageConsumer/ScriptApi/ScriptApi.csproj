@@ -6,7 +6,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner" Version="$(DarpCodeEditorVersion)" />
+    <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner.Abstractions" Version="$(DarpCodeEditorVersion)" />
     <ProjectReference Include="..\Bridge\Bridge.csproj" />
     <ProjectReference Include="..\Dependency\Dependency.csproj" />
   </ItemGroup>
