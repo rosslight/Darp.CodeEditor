@@ -6,5 +6,7 @@
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner" Version="$(DarpCodeEditorVersion)" />
     <ProjectReference Include="..\Library\Library.csproj" CSharpScriptReference="true" />
+    <!-- Marked too, at the library's version: the script API still gets the runner's, and the publish fails. -->
+    <PackageReference Include="Nerdbank.Streams" Version="2.14.416" CSharpScriptReference="true" />
   </ItemGroup>
 </Project>
