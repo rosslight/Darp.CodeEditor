@@ -226,6 +226,8 @@ MyApp/
 ```
 
 A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there.
+Set `SelfContained`, `PublishAot`, `PublishTrimmed` and `PublishSingleFile` in the project, `Directory.Build.props`, a
+publish profile or on the command line: the package reads them before `Directory.Build.targets`.
 
 `PublishTrimmed=true` or `PublishSingleFile=true` without `PublishAot` publishes the app without the helpers, so its
 scripts don't run, and warns with `DARPCS001`. If you ship the helpers yourself, add `DARPCS001` to `NoWarn`.

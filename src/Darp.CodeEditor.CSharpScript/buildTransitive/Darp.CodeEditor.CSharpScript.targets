@@ -27,13 +27,13 @@
     dotnet/. Any other self-contained app is published framework-dependent on that folder instead, with an app host that
     looks only there, whatever the app set, so that it shares the runtime with the helpers. A trimmed app or a single file
     can share neither its runtime nor its DLLs: the package leaves its publish alone, and says so. It decides before
-    Directory.Build.targets is read, and a publish checks that the decision still holds.
+    Directory.Build.targets is read, so these settings belong in the project, Directory.Build.props, a publish profile
+    or the command line.
   -->
   <PropertyGroup Condition="'$(_CSharpScriptIsApp)' == 'true'">
     <_CSharpScriptPublishes
       Condition="'$(PublishAot)' == 'true' or ('$(PublishTrimmed)' != 'true' and '$(PublishSingleFile)' != 'true')"
       >true</_CSharpScriptPublishes>
-    <_CSharpScriptMode>$(PublishAot)|$(_CSharpScriptPublishes)</_CSharpScriptMode>
     <_CSharpScriptSharedDotNet
       Condition="'$(_CSharpScriptPublishes)' == 'true' and '$(SelfContained)' == 'true' and '$(PublishAot)' != 'true'"
       >true</_CSharpScriptSharedDotNet>
@@ -524,26 +524,17 @@
     />
   </Target>
 
-  <!--
-    A trimmed or single-file publish gets nothing of this package. An app that means it silences this with NoWarn. A
-    publish setting changed after the package decided, as in Directory.Build.targets, would publish a mix of both.
-  -->
-  <Target Name="_CheckCSharpScriptPublish" BeforeTargets="PrepareForPublish" Condition="'$(_CSharpScriptIsApp)' == 'true'">
-    <PropertyGroup>
-      <_CSharpScriptPublishesNow
-        Condition="'$(PublishAot)' == 'true' or ('$(PublishTrimmed)' != 'true' and '$(PublishSingleFile)' != 'true')"
-        >true</_CSharpScriptPublishesNow>
-    </PropertyGroup>
-    <Error
-      Condition="'$(PublishAot)|$(_CSharpScriptPublishesNow)' != '$(_CSharpScriptMode)'"
-      Text="PublishAot, PublishTrimmed or PublishSingleFile changed after the C# script package read it, as in Directory.Build.targets: set it in the project file, Directory.Build.props or on the command line."
-    />
-    <ItemGroup Condition="'$(_CSharpScriptPublishes)' != 'true'">
+  <!-- A trimmed or single-file publish gets nothing of this package. An app that means it silences this with NoWarn. -->
+  <Target
+    Name="_WarnCSharpScriptsLeftOut"
+    BeforeTargets="PrepareForPublish"
+    Condition="'$(_CSharpScriptIsApp)' == 'true' and '$(_CSharpScriptPublishes)' != 'true'"
+  >
+    <ItemGroup>
       <_CSharpScriptLeftOutBy Include="PublishTrimmed=true" Condition="'$(PublishTrimmed)' == 'true'" />
       <_CSharpScriptLeftOutBy Include="PublishSingleFile=true" Condition="'$(PublishSingleFile)' == 'true'" />
     </ItemGroup>
     <Warning
-      Condition="'$(_CSharpScriptPublishes)' != 'true'"
       Code="DARPCS001"
       Text="C# scripts are not published with @(_CSharpScriptLeftOutBy, ' and '): the C# helpers and script lists are left out, so scripts won't run unless you ship them yourself. For an app with C# scripts, SelfContained=true is smaller and needs nothing extra."
     />
