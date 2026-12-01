@@ -78,6 +78,8 @@ public class CSharpScriptCompletionBenchmarks
     [Budget(LatencyBudget.Completion)]
     public void TypePeriodUntilAFrameShowsTheMemberList()
     {
+        // BenchmarkDotNet's async engine loses the context installed in global setup before invoking the workload.
+        using var context = AvaloniaSynchronizationContext.Ensure(DispatcherPriority.Normal);
         FocusedInput.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "." });
         RenderList();
     }
@@ -87,6 +89,7 @@ public class CSharpScriptCompletionBenchmarks
     [Budget(LatencyBudget.Completion)]
     public void CtrlSpaceUntilAFrameShowsTheList()
     {
+        using var context = AvaloniaSynchronizationContext.Ensure(DispatcherPriority.Normal);
         var pressed = new KeyEventArgs
         {
             RoutedEvent = InputElement.KeyDownEvent,
