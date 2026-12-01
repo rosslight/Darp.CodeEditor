@@ -14,6 +14,7 @@ public sealed class FirstRequestTests
 
     [Theory]
     [InlineData("json-server", "json", "{\"port\": 1, |}", "name", "The listening port")]
+    [InlineData("yaml-server", "yaml", "port: 1\n|", "name", "The listening port")]
     public async Task Answer_with_the_schemas_while_the_settings_are_unanswered(
         string bundle,
         string language,

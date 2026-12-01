@@ -10,6 +10,7 @@ using Darp.CodeEditor.BundledServers;
 using Darp.CodeEditor.Json;
 using Darp.CodeEditor.LanguageClient;
 using Darp.CodeEditor.Lsp;
+using Darp.CodeEditor.Yaml;
 
 namespace Darp.CodeEditor.Benchmarks;
 
@@ -35,7 +36,7 @@ public class BundledServerBenchmarks
     private CodeDocument? _newDocument;
     private bool _edited;
 
-    [Params("json")]
+    [Params("json", "yaml")]
     public string Server { get; set; } = "";
 
     private ServerScenario Scenario => _scenario ?? throw new InvalidOperationException("Not set up.");
@@ -170,6 +171,27 @@ internal sealed record ServerScenario(
                 CompletionAfter: "\"mode\": ",
                 ExpectedLabel: "\"production\"",
                 HoverOn: "\"port\"",
+                EditFrom: "80",
+                EditTo: "81"
+            ),
+            "yaml" => new ServerScenario(
+                "yaml-server",
+                () =>
+                    YamlLanguageServer.Create([
+                        new JsonSchema(new Uri("https://example.com/benchmark.schema.json"))
+                        {
+                            FileMatch = ["benchmark.yaml"],
+                            Content = Schema,
+                        },
+                    ]),
+                CodeLanguage.Yaml,
+                "benchmark.yaml",
+                "name: Benchmark\nmode: development\nport: \"80\"\nitems:\n",
+                index => $"  - {{ name: item {index}, value: {index} }}\n",
+                "",
+                CompletionAfter: "mode: ",
+                ExpectedLabel: "production",
+                HoverOn: "port",
                 EditFrom: "80",
                 EditTo: "81"
             ),

@@ -1,10 +1,11 @@
 using Darp.CodeEditor.Json;
+using Darp.CodeEditor.Yaml;
 
 namespace Darp.CodeEditor.BundledServers.Tests;
 
 /// <summary>
 /// A $ref resolves as a URI reference, as RFC 3986 has it, against the URI of its schema or against the schema's $id:
-/// in documents, a port that the referenced schema makes an integer is wrong as text.
+/// in the documents of each server, a port that the referenced schema makes an integer is wrong as text.
 /// </summary>
 public sealed class SchemaReferenceTests : IDisposable
 {
@@ -17,6 +18,7 @@ public sealed class SchemaReferenceTests : IDisposable
 
     [Theory]
     [InlineData("json")]
+    [InlineData("yaml")]
     public async Task Keeps_the_query_of_a_reference(string language)
     {
         await using LanguageServer server = Create(
@@ -31,6 +33,7 @@ public sealed class SchemaReferenceTests : IDisposable
 
     [Theory]
     [InlineData("json")]
+    [InlineData("yaml")]
     public async Task Resolves_against_a_relative_id(string language)
     {
         await using LanguageServer server = Create(
@@ -51,6 +54,7 @@ public sealed class SchemaReferenceTests : IDisposable
     /// <summary>A schema file read again after a change loses the base of the $id it no longer has.</summary>
     [Theory]
     [InlineData("json")]
+    [InlineData("yaml")]
     public async Task Forgets_an_id_that_a_schema_file_no_longer_has(string language)
     {
         string file = Path.Combine(_folder.FullName, "service.schema.json");
@@ -73,6 +77,7 @@ public sealed class SchemaReferenceTests : IDisposable
         language switch
         {
             "json" => JsonLanguageServer.Create(schemas),
+            "yaml" => YamlLanguageServer.Create(schemas),
             _ => throw new ArgumentOutOfRangeException(nameof(language)),
         };
 
@@ -83,6 +88,11 @@ public sealed class SchemaReferenceTests : IDisposable
                 CodeLanguage.Json,
                 """{ "port": "80" }""",
                 Path.Combine(_folder.FullName, "service.json")
+            ),
+            "yaml" => server.CreateDocument(
+                CodeLanguage.Yaml,
+                "port: \"80\"\n",
+                Path.Combine(_folder.FullName, "service.yaml")
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(language)),
         };

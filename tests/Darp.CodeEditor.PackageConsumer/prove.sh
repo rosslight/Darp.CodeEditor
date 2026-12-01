@@ -23,7 +23,7 @@ dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript.Runner" -c Release -o "$work
 sources="$work/code\$checkout"
 mkdir -p "$sources"
 (cd "$repo" && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$sources"
-for package in BundledServers Json; do
+for package in BundledServers Json Yaml; do
     dotnet pack "$sources/src/Darp.CodeEditor.$package" -c Release -o "$work/feed" "-p:Version=$version"
 done
 cd "$work"

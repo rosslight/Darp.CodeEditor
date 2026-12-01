@@ -1,4 +1,4 @@
-// How the JSON server loads schemas: those that the app registered with their text, and local files by their
+// How the JSON and YAML servers load schemas: those that the app registered with their text, and local files by their
 // path. Nothing loads from a network, neither the web nor a share, whose path a document could name.
 import { URI } from "vscode-uri";
 
@@ -67,7 +67,7 @@ function rememberBase(uri, content) {
 
 /**
  * Resolves a reference, such as a $ref or a $id, as a URI reference against the URI of the schema or document that has
- * it: for a server that applies a schema's $id itself.
+ * it: for a server that applies a schema's $id itself, as yaml-language-server does.
  */
 export const workspaceContext = {
     resolveRelativePath: (reference, resource) => resolveReference(resource, reference),

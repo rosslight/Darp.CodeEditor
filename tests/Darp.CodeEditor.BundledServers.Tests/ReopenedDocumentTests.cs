@@ -16,6 +16,7 @@ public sealed class ReopenedDocumentTests
     /// <summary>From a client that leaves the server's questions for settings unanswered.</summary>
     [Theory]
     [InlineData("json-server", "json", "{ \"port\": \"80\" }", "{ \"port\": 80 }")]
+    [InlineData("yaml-server", "yaml", "port: \"80\"\n", "port: 80\n")]
     public async Task Get_the_diagnostics_of_their_new_text(string bundle, string language, string before, string after)
     {
         await using var server = new RawServer(bundle);

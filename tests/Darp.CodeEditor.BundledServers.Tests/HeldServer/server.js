@@ -1,5 +1,5 @@
 // A language server of the tests' own whose checks wait for the client: it asks the client for each document's
-// diagnostics, so that a test decides when a check ends. It publishes them as the JSON server does.
+// diagnostics, so that a test decides when a check ends. It publishes them as the JSON and YAML servers do.
 import { TextDocument } from "vscode-json-languageservice";
 import { TextDocuments, TextDocumentSyncKind } from "vscode-languageserver";
 import { createHostConnection } from "../../../src/Darp.CodeEditor.BundledServers/Server/connection.js";

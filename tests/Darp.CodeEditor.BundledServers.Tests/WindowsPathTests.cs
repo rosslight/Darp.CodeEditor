@@ -17,6 +17,7 @@ public sealed class WindowsPathTests
 
     [Theory]
     [InlineData("json-server", "json", "{ \"$schema\": \"./port.schema.json\", \"port\": \"80\" }")]
+    [InlineData("yaml-server", "yaml", "# yaml-language-server: $schema=./port.schema.json\nport: \"80\"\n")]
     public async Task Resolve_a_relative_schema_against_a_drives_folder(string bundle, string language, string text)
     {
         await using var server = new RawServer(bundle);
@@ -27,7 +28,7 @@ public sealed class WindowsPathTests
         string[] diagnostics = await server.DiagnosticsAsync(Uri + language);
         JsonNode? hover = await server.RequestAsync(
             "textDocument/hover",
-            RawServer.At(Uri + language, text, text.IndexOf("port\"", StringComparison.Ordinal) + 1)
+            RawServer.At(Uri + language, text, text.LastIndexOf("port", StringComparison.Ordinal) + 1)
         );
 
         diagnostics.ShouldHaveSingleItem().ShouldContain("Expected \"integer\"");

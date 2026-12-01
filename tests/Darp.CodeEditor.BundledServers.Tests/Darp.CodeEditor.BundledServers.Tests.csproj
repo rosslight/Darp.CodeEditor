@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Darp.CodeEditor.Json\Darp.CodeEditor.Json.csproj" />
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.Yaml\Darp.CodeEditor.Yaml.csproj" />
     <!-- The editor references it privately; the tests read what the client reads. -->
     <ProjectReference Include="..\..\src\Darp.CodeEditor.Lsp\Darp.CodeEditor.Lsp.csproj" />
   </ItemGroup>

@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\tests\Darp.CodeEditor.Tests.FakeServer\Darp.CodeEditor.Tests.FakeServer.csproj" />
     <!-- The language servers that ship as bundles, on the QuickJS host; the baseline has none. -->
     <ProjectReference Include="..\..\src\Darp.CodeEditor.Json\Darp.CodeEditor.Json.csproj" />
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.Yaml\Darp.CodeEditor.Yaml.csproj" />
   </ItemGroup>
   <Import
     Project="..\..\src\Darp.CodeEditor.CSharpScript\buildTransitive\Darp.CodeEditor.CSharpScript.targets"

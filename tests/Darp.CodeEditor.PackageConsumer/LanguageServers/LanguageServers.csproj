@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.Json" Version="$(DarpCodeEditorVersion)" />
+    <PackageReference Include="Darp.CodeEditor.Yaml" Version="$(DarpCodeEditorVersion)" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Schemas\*.json" />
