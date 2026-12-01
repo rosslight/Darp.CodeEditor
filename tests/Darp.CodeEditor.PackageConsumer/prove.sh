@@ -182,6 +182,15 @@ if grep -q consumer_native out/aot/helpers/script-references.txt; then
 fi
 "out/probe/PayloadProbe$extension" out/aot/helpers/script-api/CSharpScriptApiRoot.dll
 
+# The script API's own publish must follow neither the app's publish profile, which packaging tools pass as
+# PublishProfileFullPath and Visual Studio as WebPublishProfileFile, nor PublishSelfContained.
+echo "=== A NativeAOT app published with a publish profile, as packaging tools and Visual Studio do"
+profile=("-p:PublishProfileFullPath=$PWD/Profile.pubxml" "-p:WebPublishProfileFile=$PWD/Profile.pubxml")
+dotnet publish Consumer -c Release -r "$rid" -p:PublishAot=true -p:PublishSelfContained=true "${profile[@]}"
+without_dotnet "$PWD/out/profile/Consumer$extension"
+expect_layout out/profile 1 api
+expect_publish_items out/profile "-p:RuntimeIdentifier=$rid" -p:PublishAot=true -p:PublishSelfContained=true "${profile[@]}"
+
 echo "=== A self-contained app looks for .NET in dotnet/ only, whatever the app or an earlier publish set"
 # A framework-dependent publish whose app host looks elsewhere leaves that host in obj/.
 dotnet publish Consumer -c Release -r "$rid" -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=elsewhere \

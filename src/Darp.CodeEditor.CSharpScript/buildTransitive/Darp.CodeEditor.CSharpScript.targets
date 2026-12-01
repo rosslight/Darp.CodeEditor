@@ -17,6 +17,12 @@
     <_CSharpScriptFromPackage Condition="Exists('$(_CSharpScriptTools)csharp-server')">true</_CSharpScriptFromPackage>
     <_CSharpScriptHelpers>helpers/</_CSharpScriptHelpers>
     <_CSharpScriptHelperRemovedProperties>RuntimeIdentifier;SelfContained</_CSharpScriptHelperRemovedProperties>
+    <!--
+      The script API's project in obj/ sets its own: the app's publish profile would send its files elsewhere, and
+      PublishSelfContained would add a runtime.
+    -->
+    <_CSharpScriptApiRemovedProperties
+      >TargetFramework;NoBuild;PublishProfile;PublishProfileFullPath;WebPublishProfileFile;PublishSelfContained</_CSharpScriptApiRemovedProperties>
     <!-- .NET's XML docs, which hover, completion and signature help show, take 31 MB of a published app. -->
     <PublishCSharpScriptFrameworkDocs Condition="'$(PublishCSharpScriptFrameworkDocs)' == ''"
       >true</PublishCSharpScriptFrameworkDocs>
@@ -314,13 +320,13 @@
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="Restore"
       Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid());_CSharpScriptRuntime=true"
-      RemoveProperties="TargetFramework;NoBuild"
+      RemoveProperties="$(_CSharpScriptApiRemovedProperties)"
     />
     <MSBuild
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="_GetCSharpScriptRuntime"
       Properties="_CSharpScriptRuntime=true"
-      RemoveProperties="TargetFramework;NoBuild"
+      RemoveProperties="$(_CSharpScriptApiRemovedProperties)"
     >
       <Output TaskParameter="TargetOutputs" ItemName="_CSharpScriptRuntimeItem" />
     </MSBuild>
@@ -544,7 +550,7 @@
     <MSBuild
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
       Targets="Publish;_WriteCSharpScriptLists"
-      RemoveProperties="TargetFramework;NoBuild"
+      RemoveProperties="$(_CSharpScriptApiRemovedProperties)"
     />
   </Target>
 
