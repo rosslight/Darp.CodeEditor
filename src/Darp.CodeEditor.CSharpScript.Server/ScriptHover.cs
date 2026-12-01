@@ -1,6 +1,7 @@
 using System.Text;
 using Darp.CodeEditor.Lsp;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 using Microsoft.CodeAnalysis.QuickInfo;
 
@@ -89,7 +90,17 @@ internal static class ScriptHover
             ITypeParameterSymbol { ContainingSymbol: { } member } typeParameter => XmlDocs
                 .Of(member.OriginalDefinition, model, offset, cancellationToken)
                 .TypeParameter(typeParameter.Name),
+            // Quick info shows an attribute as its type, where the symbol is the constructor that it calls.
+            IMethodSymbol { MethodKind: MethodKind.Constructor, ContainingType: { } type }
+                when IsAttributeName(model, offset, cancellationToken) => XmlDocs
+                .Of(type.OriginalDefinition, model, offset, cancellationToken)
+                .Documentation,
             _ => XmlDocs.Of(symbol.OriginalDefinition, model, offset, cancellationToken).Documentation,
         };
     }
+
+    private static bool IsAttributeName(SemanticModel model, int offset, CancellationToken cancellationToken) =>
+        model.SyntaxTree.GetRoot(cancellationToken).FindToken(offset).Parent?.FirstAncestorOrSelf<AttributeSyntax>()
+            is { } attribute
+        && attribute.Name.Span.Contains(offset);
 }

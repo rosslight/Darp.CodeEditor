@@ -158,6 +158,51 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
     }
 
     [Fact]
+    public async Task Hover_inherits_inside_a_section_and_where_its_own_sections_say_nothing()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            class Base
+            {
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.ArgumentException">Always.</exception>
+                public virtual void Run() { }
+            }
+            class Derived : Base
+            {
+                /// <inheritdoc/>
+                /// <summary><inheritdoc/> Then derives.<example> </example></summary>
+                /// <exception/>
+                public override void Run() { }
+            }
+            new Derived().R|un();
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldEndWith("Runs. Then derives.\n\n**Exceptions:**\n\n- `ArgumentException` — Always.");
+    }
+
+    [Fact]
+    public async Task Hover_on_an_attribute_shows_its_types_docs()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            /// <summary>Marks a class.</summary>
+            class MarkAttribute : System.Attribute
+            {
+                /// <summary>Makes a mark.</summary>
+                public MarkAttribute(int index) { }
+            }
+            [Ma|rk(0)] class Marked { }
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldContain("class MarkAttribute");
+        hover.ShouldContain("Marks a class.");
+        hover.ShouldNotContain("Makes a mark.");
+    }
+
+    [Fact]
     public async Task Hover_on_a_constructed_type_shows_the_constructors_docs()
     {
         using var script = await _fixture.OpenAsync(

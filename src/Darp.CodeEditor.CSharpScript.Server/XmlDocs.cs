@@ -11,7 +11,7 @@ namespace Darp.CodeEditor.CSharpScript.Server;
 /// and <c>&lt;c&gt;</c> are code spans; a reference to a web page is a link, <c>&lt;code&gt;</c> is a code block, and
 /// paragraphs, examples and list items stay on lines of their own. With <c>&lt;inheritdoc/&gt;</c>, what the docs leave
 /// out comes from the member they inherit from, as in hover, its parameters and type parameters by their place, as an
-/// override or implementation may rename them.
+/// override or implementation may rename them; inside a section, it reads as that section of the member.
 /// </summary>
 internal sealed class XmlDocs
 {
@@ -79,7 +79,7 @@ internal sealed class XmlDocs
         }
         XmlDocs? inherited =
             inheriting > 0
-            && docs?.Element("inheritdoc") is { } inheritdoc
+            && docs?.Descendants("inheritdoc").FirstOrDefault() is { } inheritdoc
             && InheritedFrom(symbol, inheritdoc, model.Compilation) is { } from
                 ? Of(from, model, position, inheriting - 1, cancellationToken)
                 : null;
@@ -143,38 +143,55 @@ internal sealed class XmlDocs
 
     public string? Parameter(string name) =>
         Text(Named("param", name))
-        ?? (_inherited is { } inherited ? inherited.Parameter(InheritedName(name, inherited, ParametersOf)) : null);
+        ?? (Fallback is { } inherited ? inherited.Parameter(InheritedName(name, inherited, ParametersOf)) : null);
 
     public string? TypeParameter(string name) =>
         Text(Named("typeparam", name))
         ?? (
-            _inherited is { } inherited
-                ? inherited.TypeParameter(InheritedName(name, inherited, TypeParametersOf))
-                : null
+            Fallback is { } inherited ? inherited.TypeParameter(InheritedName(name, inherited, TypeParametersOf)) : null
         );
+
+    /// <summary>
+    /// The docs that what these leave out comes from: those of the inherited member, with an
+    /// <c>&lt;inheritdoc/&gt;</c> of their own, not one inside a section.
+    /// </summary>
+    private XmlDocs? Fallback => _docs?.Element("inheritdoc") is null ? null : _inherited;
 
     /// <summary>The exceptions that the docs name, each with when it is thrown.</summary>
     private string? Exceptions =>
-        _docs?.Elements("exception").ToList() is { Count: > 0 } exceptions
-            ? Items(
-                exceptions.Select(exception =>
-                    Lines(Reference(exception)) is { } name ? Item(name, Text(exception)) : null
-                )
+        Items(
+            (_docs?.Elements("exception") ?? []).Select(exception =>
+                Lines(Reference(exception)) is { } name ? Item(name, Text(exception)) : null
             )
-            : _inherited?.Exceptions;
+        ) ?? Fallback?.Exceptions;
 
     /// <summary>What the docs' <c>&lt;seealso&gt;</c> name, one after another.</summary>
     private string? SeeAlso =>
-        _docs?.Elements("seealso").Select(reference => Text([reference])).OfType<string>().ToList()
+        (_docs?.Elements("seealso") ?? []).Select(reference => Text([reference])).OfType<string>().ToList()
             is { Count: > 0 } all
             ? string.Join(", ", all)
-            : _inherited?.SeeAlso;
+            : Fallback?.SeeAlso;
 
     /// <summary>The text of the docs' sections named <paramref name="tag"/>, a paragraph each; null for none.</summary>
     private string? Section(string tag) =>
-        _docs?.Elements(tag).Select(Text).OfType<string>().ToList() is { Count: > 0 } sections
+        (_docs?.Elements(tag) ?? []).Select(Text).OfType<string>().ToList() is { Count: > 0 } sections
             ? string.Join("\n\n", sections)
-            : _inherited?.Section(tag);
+            : Fallback?.Section(tag);
+
+    /// <summary>
+    /// The inherited member's docs, and their section in the place of <paramref name="section"/>, one of these docs'
+    /// sections; null for none.
+    /// </summary>
+    private (XmlDocs Docs, XElement Section)? Counterpart(XElement section)
+    {
+        if (_inherited is not { } inherited)
+            return null;
+        string tag = section.Name.LocalName;
+        XElement? counterpart = (string?)section.Attribute("name") is { } name
+            ? inherited.Named(tag, InheritedName(name, inherited, tag == "typeparam" ? TypeParametersOf : ParametersOf))
+            : inherited._docs?.Element(tag);
+        return counterpart is null ? null : (inherited, counterpart);
+    }
 
     /// <summary>The name that <paramref name="inherited"/> gives the parameter in the place of <paramref name="name"/>.</summary>
     private string InheritedName(string name, XmlDocs inherited, Func<ISymbol, IReadOnlyList<ISymbol>> parametersOf)
@@ -293,9 +310,20 @@ internal sealed class XmlDocs
                     text.Append("\n\n").Append(CodeBlock(code.Value)).Append("\n\n");
                     break;
                 case XElement { Name.LocalName: "example" } example:
+                    int before = text.Length;
                     text.Append("\n\n**Example:** ");
+                    int start = text.Length;
                     Append(text, example.Nodes());
-                    text.Append("\n\n");
+                    // An example without text leaves no label behind.
+                    if (Enumerable.Range(start, text.Length - start).All(i => char.IsWhiteSpace(text[i])))
+                        text.Length = before;
+                    else
+                        text.Append("\n\n");
+                    break;
+                case XElement { Name.LocalName: "inheritdoc" } inheritdoc
+                    when inheritdoc.Ancestors().FirstOrDefault(section => section.Parent == _docs) is { } section
+                        && Counterpart(section) is var (inherited, counterpart):
+                    inherited.Append(text, counterpart.Nodes());
                     break;
                 case XElement { Name.LocalName: "para" or "list" } block:
                     text.Append("\n\n");
