@@ -1,6 +1,6 @@
 using System.Reflection;
 using BenchmarkDotNet.Exporters;
-using BenchmarkDotNet.Loggers;
+using BenchmarkDotNet.Helpers;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
 
@@ -15,7 +15,11 @@ internal sealed class BudgetExporter : ExporterBase
     protected override string FileExtension => "md";
     protected override string FileNameSuffix => "-budgets";
 
-    public override void ExportToLog(Summary summary, ILogger logger)
+    public override async ValueTask ExportAsync(
+        Summary summary,
+        CancelableStreamWriter writer,
+        CancellationToken cancellationToken
+    )
     {
         BenchmarkCase[] budgeted =
         [
@@ -28,15 +32,16 @@ internal sealed class BudgetExporter : ExporterBase
         ];
         if (budgeted.Length > 0)
         {
-            logger.WriteLine(
-                "Latency budgets (design/design.md, section 1.2) against this version: the mean, or the 95th percentile where the budget names it."
+            await writer.WriteLineAsync(
+                "Latency budgets (design/design.md, section 1.2) against this version: the mean, or the 95th percentile where the budget names it.",
+                cancellationToken
             );
-            logger.WriteLine();
-            logger.WriteLine("| Budget | Benchmark | Measured | Target | Verdict |");
-            logger.WriteLine("| --- | --- | ---: | ---: | --- |");
+            await writer.WriteLineAsync(cancellationToken);
+            await writer.WriteLineAsync("| Budget | Benchmark | Measured | Target | Verdict |", cancellationToken);
+            await writer.WriteLineAsync("| --- | --- | ---: | ---: | --- |", cancellationToken);
             foreach (BenchmarkCase benchmarkCase in budgeted)
-                logger.WriteLine(Row(summary, benchmarkCase));
-            logger.WriteLine();
+                await writer.WriteLineAsync(Row(summary, benchmarkCase), cancellationToken);
+            await writer.WriteLineAsync(cancellationToken);
         }
 
         // The core set's time, which a run of other cases doesn't tell.
@@ -49,8 +54,9 @@ internal sealed class BudgetExporter : ExporterBase
         {
             TimeSpan time = summary.TotalTime;
             string verdict = time <= CoreAttribute.TimeBudget ? "within" : "over";
-            logger.WriteLine(
-                $"Benchmark execution took {Format(time)}, {verdict} the core set's soft budget of {Format(CoreAttribute.TimeBudget)} (benchmarks/README.md)."
+            await writer.WriteLineAsync(
+                $"Benchmark execution took {Format(time)}, {verdict} the core set's soft budget of {Format(CoreAttribute.TimeBudget)} (benchmarks/README.md).",
+                cancellationToken
             );
         }
     }

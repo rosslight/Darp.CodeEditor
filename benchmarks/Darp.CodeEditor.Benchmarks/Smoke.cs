@@ -25,7 +25,7 @@ internal static class Smoke
                     type.GetMethods().Any(method => method.IsDefined(typeof(BenchmarkAttribute), inherit: false))
                 )
                 .Select(type => BenchmarkConverter.TypeToBenchmarks(type, config))
-                .Select(run => new BenchmarkRunInfo([.. run.BenchmarksCases.Select(Once)], run.Type, run.Config)),
+                .Select(run => run.WithBenchmarks([.. run.BenchmarksCases.Select(Once)])),
         ];
         return BenchmarkRunner.Run(runs);
     }
