@@ -52,8 +52,173 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
         using var script = await _fixture.OpenAsync("var groups = new[] { 1 }.Group|By(n => n % 2);");
         string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
         hover.ShouldContain("**Returns:** An `IEnumerable<IGrouping<TKey, TSource>>` in C\\# or");
-        hover.ShouldContain("each `IGrouping<out TKey, out TElement>` object");
-        hover.ShouldContain("**Exceptions:** `ArgumentNullException`");
+        hover.ShouldContain("each `IGrouping<TKey, TElement>` object");
+        hover.ShouldContain("**Exceptions:**\n\n- `ArgumentNullException` — `source` or `keySelector` is `null`.");
+    }
+
+    [Fact]
+    public async Task Hover_shows_every_section_of_the_xml_docs()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            /// <summary>
+            /// Counts <paramref name="text"/>.
+            /// <example>Counts once.</example>
+            /// </summary>
+            /// <param name="text">The text.</param>
+            /// <param name="times">How often.</param>
+            /// <returns>The count.</returns>
+            /// <exception cref="System.ArgumentException">The text is empty.</exception>
+            /// <remarks>Fast.</remarks>
+            /// <example>
+            /// <code>
+            /// var n = Count("a", 2);
+            /// if (n > 0)
+            ///     Print(n);
+            /// </code>
+            /// </example>
+            /// <seealso cref="string"/>
+            /// <seealso href="https://example.com/(docs)">The docs</seealso>
+            int Count(string text, int times) => text.Length * times;
+            var n = Cou|nt("a", 2);
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldStartWith("```csharp\nint Count(string text, int times)\n```\n\n");
+        hover.ShouldEndWith(
+            """
+            Counts `text`.
+
+            **Example:** Counts once.
+
+            **Parameters:**
+
+            - `text` — The text.
+            - `times` — How often.
+
+            **Returns:** The count.
+
+            **Exceptions:**
+
+            - `ArgumentException` — The text is empty.
+
+            **Remarks:** Fast.
+
+            **Example:**
+
+            ```csharp
+            var n = Count("a", 2);
+            if (n > 0)
+                Print(n);
+            ```
+
+            **See also:** `string`, [The docs](https://example.com/%28docs%29)
+            """.ReplaceLineEndings("\n")
+        );
+    }
+
+    [Fact]
+    public async Task Hover_on_a_parameter_shows_what_its_member_says_of_it()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            /// <summary>Counts.</summary>
+            /// <param name="text">The text.</param>
+            int Count(string text) => te|xt.Length;
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldContain("```\n\nThe text.\n\n");
+        hover.ShouldNotContain("Counts.");
+    }
+
+    [Fact]
+    public async Task Hover_shows_the_sections_that_docs_inherit()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            interface IRunner
+            {
+                /// <summary>Runs.</summary>
+                /// <returns>Whether it ran.</returns>
+                /// <seealso cref="string"/>
+                bool Run();
+            }
+            class Runner : IRunner
+            {
+                /// <inheritdoc/>
+                /// <remarks>Quickly.</remarks>
+                public bool Run() => true;
+            }
+            var ran = new Runner().R|un();
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldEndWith("Runs.\n\n**Returns:** Whether it ran.\n\n**Remarks:** Quickly.\n\n**See also:** `string`");
+    }
+
+    [Fact]
+    public async Task Hover_inherits_inside_a_section_and_where_its_own_sections_say_nothing()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            class Base
+            {
+                /// <summary>Runs.</summary>
+                /// <exception cref="System.ArgumentException">Always.</exception>
+                public virtual void Run() { }
+            }
+            class Derived : Base
+            {
+                /// <inheritdoc/>
+                /// <summary><inheritdoc/> Then derives.<example> </example></summary>
+                /// <exception/>
+                public override void Run() { }
+            }
+            new Derived().R|un();
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldEndWith("Runs. Then derives.\n\n**Exceptions:**\n\n- `ArgumentException` — Always.");
+    }
+
+    [Fact]
+    public async Task Hover_on_an_attribute_shows_its_types_docs()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            /// <summary>Marks a class.</summary>
+            class MarkAttribute : System.Attribute
+            {
+                /// <summary>Makes a mark.</summary>
+                public MarkAttribute(int index) { }
+            }
+            [Ma|rk(0)] class Marked { }
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldContain("class MarkAttribute");
+        hover.ShouldContain("Marks a class.");
+        hover.ShouldNotContain("Makes a mark.");
+    }
+
+    [Fact]
+    public async Task Hover_on_a_constructed_type_shows_the_constructors_docs()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            /// <summary>A box.</summary>
+            class Box
+            {
+                /// <summary>Makes an empty box.</summary>
+                public Box() { }
+            }
+            var box = new B|ox();
+            """
+        );
+        string hover = HoverText((await script.HoverAsync()).ShouldNotBeNull());
+        hover.ShouldContain("Makes an empty box.");
+        hover.ShouldNotContain("A box.");
     }
 
     [Fact]
