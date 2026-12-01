@@ -530,14 +530,17 @@ How the client talks to a server, where the protocol leaves a choice:
     of the `didOpen` or `didChange` written before it, at the position where it was asked, which a change before it
     would have made completion ask for again; the answer's edits are offsets of that text, and what was typed since
     filters it. A server that opens the document without completion, and a start that ends first, answer it with
-    nothing, so it says "No suggestions.". A server that starts or stops serving the document ends a list that shows; a
-    request under way ends with its answer, nothing from a server that ended, and "No suggestions." stays, while the
-    answer held gives way to an empty one that is incomplete: none of its rows shows again, and the next character typed
-    in the word asks again. Without a server, or once it failed or was disposed, the key does not apply. Matching runs
-    off the UI thread, whatever the list's length and the typed text's: each change cancels the filter under way, and
-    the list shows the newest result, the previous one meanwhile. The UI thread reads no text for it, and matching reads
-    the first 128 characters of an item's typed text, as VS Code's does: an edit that starts further before the caret,
-    also when the caret is in a line's collapsed tail, where only code puts it, matches by those, and costs no more.
+    nothing, so it says "No suggestions.". A server that starts or stops serving the document, or opens it anew, ends a
+    list that shows if its rows came from the server as it was before, the same process under the same URI; a request
+    under way ends with its answer, nothing from a server that ended, and "No suggestions." stays, while an answer held
+    from the server before gives way to an empty one that is incomplete: none of its rows shows again, and the next
+    character typed in the word asks again. An answer from the server as it is now stays, also when the notice that the
+    server opened the document comes after it. Without a server, or once it failed or was disposed, the key does not
+    apply. Matching runs off the UI thread, whatever the list's length and the typed text's: each change cancels the
+    filter under way, and the list shows the newest result, the previous one meanwhile. The UI thread reads no text for
+    it, and matching reads the first 128 characters of an item's typed text, as VS Code's does: an edit that starts
+    further before the caret, also when the caret is in a line's collapsed tail, where only code puts it, matches by
+    those, and costs no more.
   - **Asking again:** a list marked `isIncomplete` is asked for again on each character that the user types on in a
     word, for incomplete completions, and shows meanwhile. Moving back before where completion was asked asks again
     while a word is left, as invoked, as VS Code does, and so does an edit before it, as by another editor of the

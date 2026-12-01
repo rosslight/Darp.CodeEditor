@@ -13,22 +13,28 @@ namespace Darp.CodeEditor.LanguageClient;
 internal sealed class CompletionList
 {
     private readonly Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? _resolve;
+    private readonly Func<bool>? _isCurrent;
 
     /// <param name="items">The items, sorted by their <see cref="CompletionItem.SortKey"/>.</param>
     /// <param name="isIncomplete">Whether typing more asks the server again.</param>
     /// <param name="resolve">Asks the server that answered to resolve an item; null when it does not resolve.</param>
     /// <param name="snapshot">The text that the list was asked for, whose offsets its edits are in.</param>
+    /// <param name="isCurrent">
+    /// Whether the server that answered still serves the document as it did then; null for a list that no server gave.
+    /// </param>
     public CompletionList(
         IReadOnlyList<CompletionItem> items,
         bool isIncomplete,
         Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve,
-        TextSnapshot snapshot
+        TextSnapshot snapshot,
+        Func<bool>? isCurrent
     )
     {
         Items = items;
         IsIncomplete = isIncomplete;
         _resolve = resolve;
         Snapshot = snapshot;
+        _isCurrent = isCurrent;
     }
 
     /// <summary>The items, sorted by their <see cref="CompletionItem.SortKey"/>.</summary>
@@ -42,6 +48,12 @@ internal sealed class CompletionList
     /// offsets of it.
     /// </summary>
     public TextSnapshot Snapshot { get; }
+
+    /// <summary>
+    /// Whether the server that answered still serves the document as it did then, the same process under the same URI:
+    /// what it says about the document changed since only once this is false. False for a list that no server gave.
+    /// </summary>
+    public bool IsCurrent => _isCurrent?.Invoke() ?? false;
 
     /// <summary>Whether the server resolves items: adds their details, documentation and additional edits.</summary>
     public bool Resolves => _resolve is not null;
@@ -66,13 +78,15 @@ internal sealed class CompletionList
     /// </param>
     /// <param name="commitCharacters">The characters that commit items that name none of their own.</param>
     /// <param name="resolve">Asks the server to resolve an item; null when it does not resolve.</param>
+    /// <param name="isCurrent">Whether the server that answered still serves the document as it did then.</param>
     /// <exception cref="JsonException">The result is not a completion list.</exception>
     public static CompletionList? Read(
         JsonElement result,
         TextSnapshot snapshot,
         TextRange word,
         string commitCharacters,
-        Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve
+        Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve,
+        Func<bool> isCurrent
     )
     {
         JsonElement items;
@@ -99,7 +113,7 @@ internal sealed class CompletionList
             if (ReadItem(item, snapshot, line, word, wholeWord, commitCharacters) is { } completion)
                 read.Add(completion);
         }
-        return new CompletionList([.. read.OrderBy(item => item.SortKey)], isIncomplete, resolve, snapshot);
+        return new CompletionList([.. read.OrderBy(item => item.SortKey)], isIncomplete, resolve, snapshot, isCurrent);
     }
 
     /// <summary>

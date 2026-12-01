@@ -332,19 +332,26 @@ internal sealed class ServerConnection
                         text = asked;
                     return text is null
                         ? null
-                        : CompletionList.Read(result, text, word, provider.CommitCharacters, ResolveIn(text));
+                        : CompletionList.Read(
+                            result,
+                            text,
+                            word,
+                            provider.CommitCharacters,
+                            ResolveIn(text),
+                            IsCurrent
+                        );
                 },
                 cancellationToken
             );
 
+            // Whether the document is still open in this process as it was when the list came: its items resolve
+            // only then, as every request goes, and the list counts as the server's as it is now.
+            bool IsCurrent() => Target(document) is { } now && now.Rpc == rpc && now.Uri == uri;
+
             Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? ResolveIn(TextSnapshot text) =>
                 provider.Resolves
                     ? (item, token) =>
-                        // Only while the document is open in this process as it was when the item came, as every
-                        // request.
-                        Target(document) is { } now
-                        && now.Rpc == rpc
-                        && now.Uri == uri
+                        IsCurrent()
                             ? RequestForEditorAsync(
                                 rpc,
                                 "completionItem/resolve",

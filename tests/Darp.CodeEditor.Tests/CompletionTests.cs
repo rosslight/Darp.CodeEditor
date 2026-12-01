@@ -2181,6 +2181,8 @@ public sealed class CompletionTests(UiFixture ui)
             {
                 using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "x = ");
                 using var window = new EditorWindow(new CodeEditor { Document = document });
+                int notices = 0;
+                document.LanguageFeaturesChanged += (_, _) => notices++;
                 // The server runs, and the start's settings hold back the document's opening.
                 await fake.WaitForAsync("initialized");
                 window.Editor.Selection = new TextSelection(4);
@@ -2197,6 +2199,11 @@ public sealed class CompletionTests(UiFixture ui)
                 release.Set();
                 (await fake.WaitForAsync("completion ")).ShouldEndWith(" 1 - 4");
                 await WaitForLabelsAsync(window, ["beta1"]);
+                // Whether it came before or after the answer, the notice that the server opened the document keeps it.
+                await Wait.UntilAsync(() => notices > 0);
+                await EditorWindow.RunPostedJobsAsync();
+                window.Render();
+                Labels(window).ShouldBe(["beta1"]);
             }
             finally
             {
@@ -2640,6 +2647,8 @@ public sealed class CompletionTests(UiFixture ui)
                 );
                 using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Conole.WriteLine()");
                 using var window = new EditorWindow(new CodeEditor { Document = document });
+                int notices = 0;
+                document.LanguageFeaturesChanged += (_, _) => notices++;
                 await fake.WaitForAsync("initialized");
                 window.Editor.Selection = new TextSelection(3);
                 window.Press(Key.Space, KeyModifiers.Control);
@@ -2647,6 +2656,11 @@ public sealed class CompletionTests(UiFixture ui)
                 window.Type("s");
                 release.Set();
                 await WaitForLabelsAsync(window, ["Console"]);
+                // Whether it came before or after the answer, the notice that the server opened the document keeps it.
+                await Wait.UntilAsync(() => notices > 0);
+                await EditorWindow.RunPostedJobsAsync();
+                window.Render();
+                Labels(window).ShouldBe(["Console"]);
 
                 window.Press(Key.Tab);
 
@@ -3037,6 +3051,38 @@ public sealed class CompletionTests(UiFixture ui)
             Labels(window).ShouldBeEmpty();
             Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
             List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+        });
+
+    [Fact]
+    public Task A_notice_about_the_server_that_answered_keeps_its_answer_and_its_rows() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Console", "Convert"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Co");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await StartServingAsync(server, document);
+            await EditorWindow.RunPostedJobsAsync();
+            ranking.Hold();
+            window.Editor.Selection = new TextSelection(2);
+            window.Press(Key.Space, KeyModifiers.Control);
+            // The answer has come, and its filter waits.
+            await Wait.UntilAsync(() => ranking.Held >= 1);
+
+            // As the notice that the server opened the document, which can come after the answer to a request that
+            // waited for the server's start: it is about the server that answered.
+            document.OnLanguageFeaturesChanged();
+            await EditorWindow.RunPostedJobsAsync();
+            await ranking.ReleaseAndWaitAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            Labels(window).ShouldBe(["Console", "Convert"]);
+
+            // Also while its rows show.
+            document.OnLanguageFeaturesChanged();
+            await EditorWindow.RunPostedJobsAsync();
+            Labels(window).ShouldBe(["Console", "Convert"]);
         });
 
     [Fact]

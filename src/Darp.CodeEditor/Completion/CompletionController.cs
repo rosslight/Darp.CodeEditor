@@ -51,9 +51,9 @@ namespace Darp.CodeEditor.Completion;
 /// document, and any other caret move that is not the keyboard's (<see cref="CaretMoves"/>), as by a click, an undo,
 /// code or another editor's edit before the caret, the editor becoming read-only, the list scrolling out of view, the
 /// text losing the keyboard focus, also to the search bar, which ends an accept that waits for the filter, a server
-/// that starts or stops serving the document while the list shows, new colors, the list running out of matches, and the
-/// editor no longer showing the document. Ending it hides its message too, and cancels the request still under way with
-/// <c>$/cancelRequest</c>, and so does a newer request; a late answer is dropped.
+/// that starts or stops serving the document while the list shows rows of the server before, new colors, the list
+/// running out of matches, and the editor no longer showing the document. Ending it hides its message too, and cancels
+/// the request still under way with <c>$/cancelRequest</c>, and so does a newer request; a late answer is dropped.
 /// </para>
 /// </remarks>
 internal sealed class CompletionController : IEditorFeature
@@ -378,7 +378,7 @@ internal sealed class CompletionController : IEditorFeature
                     _performKey(key);
                 return;
             }
-            list ??= new CompletionList([], isIncomplete: false, resolve: null, request.Snapshot);
+            list ??= new CompletionList([], isIncomplete: false, resolve: null, request.Snapshot, isCurrent: null);
         }
         session.Answer = new CompletionAnswer(list, request);
         Update();
@@ -541,23 +541,25 @@ internal sealed class CompletionController : IEditorFeature
     private void OnClosingChange(object? sender, EventArgs e) => Close();
 
     /// <summary>
-    /// A server that starts or stops serving the document ends a list that shows: its rows are the server's before. A
-    /// request under way ends with its answer, nothing from a server that ended, and "No suggestions." stays. An answer
-    /// held, as for "No suggestions.", is the server's before too: an answer with nothing, but incomplete, takes its
-    /// place, so that none of its rows shows again and the next character typed in the word asks again.
+    /// A server that starts or stops serving the document, or opens it anew, ends a list that shows if its rows came
+    /// from the server as it was before. An answer held from it, as for "No suggestions.", gives way to an answer with
+    /// nothing, but incomplete, so that none of its rows shows again and the next character typed in the word asks
+    /// again; "No suggestions." stays. An answer from the server as it is now stays, as when the notice that the server
+    /// opened the document comes after the answer to a request that waited for it. A request under way ends with its
+    /// answer, nothing from a server that ended.
     /// </summary>
     private void OnLanguageFeaturesChanged(object? sender, EventArgs e)
     {
-        if (_filter.IsShowing)
+        if (_filter.ShownAnswer is { List.IsCurrent: false })
         {
             Close();
             return;
         }
-        if (_session?.Answer is not { } answer)
+        if (_session?.Answer is not { List.IsCurrent: false } answer)
             return;
         _session.Answer = answer with
         {
-            List = new CompletionList([], isIncomplete: true, resolve: null, answer.List.Snapshot),
+            List = new CompletionList([], isIncomplete: true, resolve: null, answer.List.Snapshot, isCurrent: null),
         };
         // The filter of the answer before, if one runs, gives way.
         _filter.Run(_session.Answer);
