@@ -229,12 +229,11 @@ internal sealed class ScriptContext
             .Select(handle => metadata.GetCustomAttribute(handle).Constructor)
             .Where(constructor => constructor.Kind == HandleKind.MemberReference)
             .Select(constructor => metadata.GetMemberReference((MemberReferenceHandle)constructor).Parent)
+            .Where(type => type.Kind == HandleKind.TypeReference)
+            .Select(type => metadata.GetTypeReference((TypeReferenceHandle)type))
             .Any(type =>
-                type.Kind == HandleKind.TypeReference
-                && metadata.StringComparer.Equals(
-                    metadata.GetTypeReference((TypeReferenceHandle)type).Name,
-                    "ReferenceAssemblyAttribute"
-                )
+                metadata.StringComparer.Equals(type.Namespace, "System.Runtime.CompilerServices")
+                && metadata.StringComparer.Equals(type.Name, "ReferenceAssemblyAttribute")
             );
     }
 }
