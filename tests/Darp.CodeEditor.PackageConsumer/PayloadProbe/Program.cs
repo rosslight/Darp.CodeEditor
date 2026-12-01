@@ -1,9 +1,11 @@
 using System.Reflection;
 using System.Runtime.Loader;
 
-// Takes the published folder of an app, and loads its helpers/script-api through one AssemblyDependencyResolver.
-string payload = Path.Combine(Path.GetFullPath(args[0]), "helpers", "script-api");
-var resolver = new AssemblyDependencyResolver(Path.Combine(payload, "CSharpScriptApiRoot.dll"));
+// Takes what a runner resolves the script API through, the app or helpers/script-api/CSharpScriptApiRoot.dll, and loads
+// the marked references through one AssemblyDependencyResolver of it.
+string root = Path.GetFullPath(args[0]);
+string payload = Path.GetDirectoryName(root)!;
+var resolver = new AssemblyDependencyResolver(root);
 var context = new PayloadContext(resolver);
 
 object? Call(string assembly, string type, string method) =>

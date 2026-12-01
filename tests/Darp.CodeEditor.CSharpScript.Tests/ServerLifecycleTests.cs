@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Darp.CodeEditor.CSharpScript.Protocol;
@@ -145,7 +146,7 @@ public sealed class ServerLifecycleTests
     public async Task Without_the_folder_of_dotnet_docs_hover_answers_without_them()
     {
         string missing = Path.Combine(AppContext.BaseDirectory, "missing-dotnet-docs");
-        await using var server = RawServer.Start(ScriptAppFiles.ServerCommand(frameworkDocs: missing));
+        await using var server = RawServer.Start(ScriptAppFiles.ServerCommand(missing));
         await server.InitializeAsync();
         await server.WriteAsync([
             RawServer.Open("untitled:a", "var text = string.Concat(\"a\", \"b\");"),
@@ -179,6 +180,135 @@ public sealed class ServerLifecycleTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task A_reference_that_is_no_dotnet_assembly_is_left_out()
+    {
+        string folder = Directory.CreateTempSubdirectory("script-native").FullName;
+        try
+        {
+            // A native library, as a publish for a runtime identifier puts next to the assemblies.
+            string native = Path.Combine(folder, "native.dll");
+            File.WriteAllBytes(native, [0x7F, (byte)'E', (byte)'L', (byte)'F', 0, 0, 0, 0]);
+            await using var server = RawServer.Start();
+            await server.InitializeAsync();
+            await server.WriteAsync([
+                RawServer.Open("untitled:a", "Gree", native),
+                RawServer.Request(2, "textDocument/completion", RawServer.Position("untitled:a", 0, 4)),
+            ]);
+            JsonElement items = (await server.ReadUntilAsync(m => IsAnswerTo(m, 2)))[^1]
+                .GetProperty("result")
+                .GetProperty("items");
+            items.EnumerateArray().ShouldContain(i => i.GetProperty("label").ValueEquals("Greeting"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_reference_without_xml_docs_next_to_it_has_those_in_a_folder_of_the_frameworks_docs()
+    {
+        string root = Directory.CreateTempSubdirectory("script-shared").FullName;
+        try
+        {
+            // As a marked package that another shared framework of the app has: that framework's folder has no docs.
+            ScriptEnvironmentData data = ScriptAppFiles
+                .Read()
+                .Describe(new CSharpScriptEnvironment<ScriptTestGlobals>());
+            string extra = data.References.Single(r => r.EndsWith("Tests.Extra.dll", StringComparison.Ordinal));
+            string shared = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "shared")).FullName, "Extra.dll");
+            string docs = Directory.CreateDirectory(Path.Combine(root, "docs")).FullName;
+            File.Copy(extra, shared);
+            File.Copy(Path.ChangeExtension(extra, ".xml"), Path.Combine(docs, "Extra.xml"));
+            await using var server = RawServer.Start(ScriptAppFiles.ServerCommand(docs));
+            await server.InitializeAsync();
+            string text = "ScriptTests.Extra.ExtraTools.Twice(2);";
+            await server.WriteAsync([
+                RawServer.Open(
+                    "untitled:a",
+                    text,
+                    data with
+                    {
+                        References = [.. data.References.Select(r => r == extra ? shared : r)],
+                    }
+                ),
+                RawServer.Request(2, "textDocument/hover", RawServer.Position("untitled:a", 0, 31)),
+            ]);
+            JsonElement answer = (await server.ReadUntilAsync(m => IsAnswerTo(m, 2)))[^1];
+            string hover = answer.GetProperty("result").GetProperty("contents").GetProperty("value").GetString() ?? "";
+            hover.ShouldContain("Doubles a number.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_listed_file_of_a_shared_framework_is_in_its_folder_on_the_runtime_that_runs_the_app()
+    {
+        Assert.SkipWhen(AppContext.GetData("APP_CONTEXT_DEPS_FILES") is null, "No .NET host started this app.");
+        ScriptAppFiles
+            .PathOfListed("shared/Microsoft.NETCore.App/System.Runtime.dll")
+            .ShouldBe(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "System.Runtime.dll"));
+    }
+
+    [Fact]
+    public void The_frameworks_are_the_shared_ones_of_the_manifests_that_the_host_read_not_the_app()
+    {
+        // A .NET installation and an app, each in a folder with a semicolon, the app in one that looks like a framework's.
+        string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "dot;net"));
+        string app = Path.Combine(root, "shared", "App", "1.0.0");
+        string aspNetCore = Path.Combine(root, "dotnet", "shared", "Microsoft.AspNetCore.App", "10.0.1");
+        string netCore = Path.Combine(root, "dotnet", "shared", "Microsoft.NETCore.App", "10.0.1");
+        string tool = Path.Combine(root, "Tool", "1.0.0");
+        string manifests = string.Join(
+            ';',
+            Path.Combine(app, "App.deps.json"),
+            Path.Combine(tool, "Tool.deps.json"),
+            Path.Combine(aspNetCore, "Microsoft.AspNetCore.App.deps.json"),
+            Path.Combine(netCore, "Microsoft.NETCore.App.deps.json")
+        );
+
+        ScriptAppFiles
+            .Frameworks(manifests, app + Path.DirectorySeparatorChar)
+            .ShouldBe(
+                new Dictionary<string, string>
+                {
+                    ["Microsoft.AspNetCore.App"] = aspNetCore,
+                    ["Microsoft.NETCore.App"] = netCore,
+                }
+            );
+        ScriptAppFiles.Frameworks(null, app).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_helper_rolls_forward_to_the_newer_runtime_of_its_app()
+    {
+        foreach (string helper in (string[])["csharp-server", "csharp-runner"])
+        {
+            string folder = Path.Combine(AppContext.BaseDirectory, "helpers", helper);
+            Assert.SkipUnless(Directory.Exists(folder), "This app has no C# helpers next to it.");
+            string config = File.ReadAllText(Directory.GetFiles(folder, "*.runtimeconfig.json").Single());
+            JsonDocument
+                .Parse(config)
+                .RootElement.GetProperty("runtimeOptions")
+                .GetProperty("rollForward")
+                .GetString()
+                .ShouldBe("Major");
+        }
+    }
+
+    [Fact]
+    public void A_helper_on_the_installed_dotnet_runs_on_the_runtime_that_runs_the_app()
+    {
+        (_, string[] arguments) = ScriptAppFiles.RunnerCommand();
+        Assert.SkipWhen(arguments is [], "This app starts its helpers through their app hosts.");
+        string runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory()).Name;
+        arguments[..3].ShouldBe(["exec", "--fx-version", runtime]);
     }
 
     private static bool IsAnswerTo(JsonElement message, int id) =>
@@ -217,11 +347,16 @@ public sealed class ServerLifecycleTests
             await ReadUntilAsync(m => IsAnswerTo(m, 1));
         }
 
-        public static string Open(string uri, string text)
+        public static string Open(string uri, string text, params string[] moreReferences)
         {
             ScriptEnvironmentData data = ScriptAppFiles
                 .Read()
                 .Describe(new CSharpScriptEnvironment<ScriptTestGlobals>());
+            return Open(uri, text, data with { References = [.. data.References, .. moreReferences] });
+        }
+
+        public static string Open(string uri, string text, ScriptEnvironmentData data)
+        {
             string environment = JsonSerializer.Serialize(data, ScriptProtocolJson.Default.ScriptEnvironmentData);
             string document =
                 $"\"uri\":\"{uri}\",\"languageId\":\"csharp\",\"version\":0,\"text\":{Quoted(text)},\"data\":{environment}";

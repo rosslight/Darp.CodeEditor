@@ -1,13 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- An app that uses the packages as a customer does. prove.sh publishes it as JIT and NativeAOT. -->
+  <!-- An app that uses the packages as a customer does. prove.sh publishes it in each way an app can ship. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- prove.sh builds it for a newer .NET once, where that SDK is installed. -->
     <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework Condition="'$(ConsumerFramework)' != ''">$(ConsumerFramework)</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsAotCompatible>true</IsAotCompatible>
-    <!-- Publishing compiles the C# helpers with ReadyToRun. Only then: it would otherwise give every build a RID. -->
-    <PublishReadyToRun Condition="'$(_IsPublishing)' == 'true'">true</PublishReadyToRun>
+    <!-- prove.sh gives it a name with dots once. -->
+    <AssemblyName Condition="'$(ConsumerName)' != ''">$(ConsumerName)</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.CSharpScript" Version="$(DarpCodeEditorVersion)" />
@@ -25,5 +27,10 @@
     />
     <ProjectReference Include="..\CompatibleB\CompatibleB.csproj" CSharpScriptReference="true" />
     <ProjectReference Include="..\MultiTargeted\MultiTargeted.csproj" CSharpScriptReference="true" />
+    <!-- Built against the first version of a package, while the app resolves the second, which needs another one. -->
+    <ProjectReference Include="..\UsesVersioned\UsesVersioned.csproj" CSharpScriptReference="true" />
+    <PackageReference Include="ConsumerVersioned" Version="$(ConsumerVersionedNew)" />
+    <!-- A marked package with a native library named like an assembly, which is no script reference. -->
+    <PackageReference Include="ConsumerNative" Version="$(ConsumerPackageVersion)" CSharpScriptReference="true" />
   </ItemGroup>
 </Project>

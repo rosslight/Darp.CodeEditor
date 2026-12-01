@@ -50,15 +50,19 @@ internal sealed class ScriptServer
     /// <summary>.NET's assemblies with their XML docs, which every environment references.</summary>
     private readonly ImmutableArray<MetadataReference> _framework;
 
+    /// <summary>The folders of the shared frameworks' XML docs and assemblies.</summary>
+    private readonly string[] _frameworkFolders;
+
     private int _lastCompletionList;
 
     /// <summary>Whether the client takes an <c>InsertReplaceEdit</c> as a completion item's edit.</summary>
     private bool _insertReplace;
 
-    /// <summary>A server for the client on <paramref name="input"/> and <paramref name="output"/>, with .NET's XML docs from the folder <paramref name="frameworkDocs"/>.</summary>
-    public ScriptServer(Stream input, Stream output, string frameworkDocs)
+    /// <summary>A server for the client on <paramref name="input"/> and <paramref name="output"/>, with the shared frameworks' XML docs and assemblies in the folders <paramref name="frameworkFolders"/>.</summary>
+    public ScriptServer(Stream input, Stream output, string[] frameworkFolders)
     {
-        _framework = ScriptContext.Framework(frameworkDocs);
+        _frameworkFolders = frameworkFolders;
+        _framework = ScriptContext.Framework(frameworkFolders);
         _rpc = new JsonRpcConnection(input, output, HandleRequest, HandleNotification, startRequestsInOrder: true);
     }
 
@@ -261,7 +265,7 @@ internal sealed class ScriptServer
     {
         string key = JsonSerializer.Serialize(environment, ScriptProtocolJson.Default.ScriptEnvironmentData);
         if (!_contexts.TryGetValue(key, out ScriptContext? context))
-            _contexts[key] = context = new ScriptContext(environment, _framework);
+            _contexts[key] = context = new ScriptContext(environment, _framework, _frameworkFolders);
         return context;
     }
 

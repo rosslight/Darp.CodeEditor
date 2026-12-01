@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app that hosts a web API next to its scripts: it runs on ASP.NET Core too, which has the logging abstractions
+    that it marks, so the app's own output leaves out the package's copy. prove.sh changes the package's version and
+    takes the mark away.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <WebHostLoggingVersion Condition="'$(WebHostLoggingVersion)' == ''">10.0.0</WebHostLoggingVersion>
+    <WebHostLoggingMarked Condition="'$(WebHostLoggingMarked)' == ''">true</WebHostLoggingMarked>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner" Version="$(DarpCodeEditorVersion)" />
+    <PackageReference
+      Include="Microsoft.Extensions.Logging.Abstractions"
+      Version="$(WebHostLoggingVersion)"
+      CSharpScriptReference="$(WebHostLoggingMarked)"
+    />
+    <ProjectReference Include="..\Api\Api.csproj" CSharpScriptReference="true" />
+  </ItemGroup>
+</Project>

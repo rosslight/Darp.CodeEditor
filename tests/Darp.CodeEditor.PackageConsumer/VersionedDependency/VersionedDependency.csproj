@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the second version of ConsumerVersioned needs at run time. prove.sh packs it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ConsumerVersionedDependency</AssemblyName>
+  </PropertyGroup>
+</Project>

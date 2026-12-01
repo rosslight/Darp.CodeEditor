@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A package with an assembly and, for each platform that CI publishes for, a native library named like an assembly,
+    as a publish for a runtime identifier puts it next to the app. prove.sh packs it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ConsumerNative</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <None
+      Include="consumer_native.dll"
+      Pack="true"
+      PackagePath="runtimes/linux-x64/native/;runtimes/linux-arm64/native/;runtimes/win-x64/native/;runtimes/win-arm64/native/;runtimes/osx-arm64/native/"
+    />
+  </ItemGroup>
+</Project>

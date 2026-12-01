@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using System.Text;
 using Darp.CodeEditor.CSharpScript.Protocol;
@@ -58,10 +59,15 @@ internal sealed class ScriptContext
     private readonly string? _error;
 
     /// <summary>
-    /// Loads <paramref name="environment"/> on <paramref name="framework"/>. What can't be loaded, as a file that changed
-    /// since the app checked it, becomes an error on each of its documents rather than the end of the server.
+    /// Loads <paramref name="environment"/> on <paramref name="framework"/>, with what the shared frameworks have in the
+    /// folders <paramref name="frameworkFolders"/>. What can't be loaded, as a file that changed since the app checked
+    /// it, becomes an error on each of its documents rather than the end of the server.
     /// </summary>
-    public ScriptContext(ScriptEnvironmentData environment, ImmutableArray<MetadataReference> framework)
+    public ScriptContext(
+        ScriptEnvironmentData environment,
+        ImmutableArray<MetadataReference> framework,
+        string[] frameworkFolders
+    )
     {
         if (!LanguageVersionFacts.TryParse(environment.LanguageVersion, out LanguageVersion version))
             _error = $"'{environment.LanguageVersion}' is not a C# language version.";
@@ -76,8 +82,8 @@ internal sealed class ScriptContext
         );
         try
         {
-            _references = [.. framework, .. LoadReferences(environment)];
-            _globals = LoadGlobals(environment);
+            _references = [.. framework, .. LoadReferences(environment, frameworkFolders)];
+            _globals = LoadGlobals(environment, frameworkFolders);
         }
         // Whatever is wrong with the app's files is the script's error to show.
         catch (Exception e)
@@ -87,8 +93,8 @@ internal sealed class ScriptContext
         }
     }
 
-    /// <summary>.NET's assemblies, with their XML docs from <paramref name="docs"/>, for every environment.</summary>
-    public static ImmutableArray<MetadataReference> Framework(string docs)
+    /// <summary>.NET's assemblies, with their XML docs from one of the folders <paramref name="docs"/>, for every environment.</summary>
+    public static ImmutableArray<MetadataReference> Framework(string[] docs)
     {
         var provider = new FrameworkDocs(docs, s_frameworkPaths);
         return [.. s_frameworkPaths.Select(path => MetadataReference.CreateFromFile(path, documentation: provider))];
@@ -124,9 +130,13 @@ internal sealed class ScriptContext
 
     /// <summary>
     /// The assemblies scripts may name, with their XML docs, then what they depend on, found next to them, under the
-    /// private alias.
+    /// private alias. A file that is no .NET assembly, such as a native library of the same name, is left out. What a
+    /// shared framework of the app has, its XML docs too, is in one of the folders <paramref name="frameworkFolders"/>.
     /// </summary>
-    private static IEnumerable<MetadataReference> LoadReferences(ScriptEnvironmentData environment)
+    private static IEnumerable<MetadataReference> LoadReferences(
+        ScriptEnvironmentData environment,
+        string[] frameworkFolders
+    )
     {
         var loaded = new HashSet<string>(s_frameworkPaths.Select(Path.GetFileNameWithoutExtension).OfType<string>());
         var pending = new Queue<(string Path, bool IsVisible)>();
@@ -137,10 +147,18 @@ internal sealed class ScriptContext
         }
         while (pending.TryDequeue(out (string Path, bool IsVisible) next))
         {
+            if (!IsAssembly(next.Path))
+            {
+                Console.Error.WriteLine($"Left out {next.Path}: it is no .NET assembly.");
+                continue;
+            }
             AssemblyMetadata metadata = AssemblyMetadata.CreateFromFile(next.Path);
-            string xml = Path.ChangeExtension(next.Path, ".xml");
+            string? xml = frameworkFolders
+                .Select(folder => Path.Combine(folder, Path.GetFileNameWithoutExtension(next.Path) + ".xml"))
+                .Prepend(Path.ChangeExtension(next.Path, ".xml"))
+                .FirstOrDefault(File.Exists);
             yield return metadata.GetReference(
-                File.Exists(xml) ? XmlDocumentationProvider.CreateFromFile(xml) : null,
+                xml is null ? null : XmlDocumentationProvider.CreateFromFile(xml),
                 next.IsVisible ? default : [DependencyAlias],
                 filePath: next.Path
             );
@@ -149,28 +167,73 @@ internal sealed class ScriptContext
             foreach (AssemblyReferenceHandle handle in reader.AssemblyReferences)
             {
                 string name = reader.GetString(reader.GetAssemblyReference(handle).Name);
-                string dependency = Path.Combine(directory, name + ".dll");
-                if (File.Exists(dependency) && loaded.Add(name))
+                string? dependency = frameworkFolders
+                    .Prepend(directory)
+                    .Select(folder => Path.Combine(folder, name + ".dll"))
+                    .FirstOrDefault(File.Exists);
+                if (dependency is not null && loaded.Add(name))
                     pending.Enqueue((dependency, false));
             }
         }
     }
 
+    /// <summary>Whether <paramref name="path"/> is a file with .NET metadata.</summary>
+    private static bool IsAssembly(string path)
+    {
+        try
+        {
+            using var reader = new PEReader(File.OpenRead(path));
+            return reader.HasMetadata;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Reads the globals type, which Roslyn takes as a <see cref="Type"/>. It loads apart from the server's own
-    /// assemblies, and none of its code runs.
+    /// assemblies, and none of its code runs. What it builds on comes from next to it or from the app's shared
+    /// frameworks in <paramref name="frameworkFolders"/>, past the reference assemblies of a development build's
+    /// reference packs.
     /// </summary>
-    private static Type LoadGlobals(ScriptEnvironmentData environment)
+    private static Type LoadGlobals(ScriptEnvironmentData environment, string[] frameworkFolders)
     {
         var context = new AssemblyLoadContext(environment.GlobalsType);
         string directory = Path.GetDirectoryName(environment.GlobalsAssembly) ?? "";
         context.Resolving += (loader, name) =>
-            Path.Combine(directory, name.Name + ".dll") is var path && File.Exists(path)
+            frameworkFolders
+                .Prepend(directory)
+                .Select(folder => Path.Combine(folder, name.Name + ".dll"))
+                .FirstOrDefault(path => File.Exists(path) && !IsReferenceAssembly(path))
+                is { } path
                 ? loader.LoadFromAssemblyPath(path)
                 : null;
         return context
                 .LoadFromAssemblyPath(environment.GlobalsAssembly)
                 .GetType(environment.GlobalsType, throwOnError: true)
             ?? throw new InvalidOperationException($"The globals type '{environment.GlobalsType}' was not found.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is a reference assembly, which a context can't load. Trying would also keep the
+    /// context from loading the runtime's assembly of the same name.
+    /// </summary>
+    private static bool IsReferenceAssembly(string path)
+    {
+        using var pe = new PEReader(File.OpenRead(path));
+        MetadataReader metadata = pe.GetMetadataReader();
+        return metadata
+            .GetAssemblyDefinition()
+            .GetCustomAttributes()
+            .Select(handle => metadata.GetCustomAttribute(handle).Constructor)
+            .Where(constructor => constructor.Kind == HandleKind.MemberReference)
+            .Select(constructor => metadata.GetMemberReference((MemberReferenceHandle)constructor).Parent)
+            .Where(type => type.Kind == HandleKind.TypeReference)
+            .Select(type => metadata.GetTypeReference((TypeReferenceHandle)type))
+            .Any(type =>
+                metadata.StringComparer.Equals(type.Namespace, "System.Runtime.CompilerServices")
+                && metadata.StringComparer.Equals(type.Name, "ReferenceAssemblyAttribute")
+            );
     }
 }

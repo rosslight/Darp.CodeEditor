@@ -6,18 +6,26 @@
   <ItemGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
     <_CSharpScriptHelper
       Include="csharp-runner"
+      Main="Darp.CodeEditor.CSharpScript.Runner.Process"
       HelperProject="$(MSBuildThisFileDirectory)..\..\Darp.CodeEditor.CSharpScript.Runner.Process\Darp.CodeEditor.CSharpScript.Runner.Process.csproj"
       Tools="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'tools', 'csharp-runner'))"
     />
   </ItemGroup>
 
-  <!-- The bridge loads once, from the runner: the publish of the marked references must resolve the runner's versions. -->
+  <!--
+    The bridge loads once, from the runner: the marked references must not need newer versions of its packages. Only
+    this restore reads the pins, so the published runner goes without them.
+  -->
   <Target
     Name="_ReadCSharpScriptBridgePins"
-    BeforeTargets="_PublishCSharpScriptApi"
+    BeforeTargets="_RestoreCSharpScriptApi"
     DependsOnTargets="_GetCSharpScriptHelperFiles"
+    Condition="'$(_CSharpScriptPublishes)' == 'true'"
   >
-    <ReadLinesFromFile File="@(_CSharpScriptHelperFile->WithMetadataValue('HelperPath', 'bridge-pins.txt'))">
+    <ItemGroup>
+      <_CSharpScriptBridgePinFile Include="@(_CSharpScriptHelperFile->WithMetadataValue('HelperPath', 'bridge-pins.txt'))" />
+    </ItemGroup>
+    <ReadLinesFromFile File="@(_CSharpScriptBridgePinFile)">
       <Output TaskParameter="Lines" ItemName="_CSharpScriptBridgePinLine" />
     </ReadLinesFromFile>
     <ItemGroup>
@@ -27,6 +35,7 @@
         Version="$([System.String]::Copy('%(Identity)').Split(' ')[1])"
       />
       <_CSharpScriptBridgePin Include="@(_CSharpScriptBridgePinPart->'%(PackageId)')" />
+      <_CSharpScriptHelperFile Remove="@(_CSharpScriptBridgePinFile)" />
     </ItemGroup>
   </Target>
 </Project>

@@ -11,9 +11,17 @@ using StreamJsonRpc.Protocol;
 (Stream input, Stream output) = RunnerPipes.TakeConnection();
 
 // Everything of the script API loads through its one manifest. The runner's own copies of the bridge are found first.
+// What the manifest leaves to another shared framework of the app is in that framework's folder, one of args[4..].
 var resolver = new AssemblyDependencyResolver(args[0]);
+string[] frameworks = args[4..];
 AssemblyLoadContext.Default.Resolving += (context, name) =>
-    resolver.ResolveAssemblyToPath(name) is { } path ? context.LoadFromAssemblyPath(path) : null;
+    (
+        resolver.ResolveAssemblyToPath(name)
+        ?? frameworks.Select(folder => Path.Combine(folder, name.Name + ".dll")).FirstOrDefault(File.Exists)
+    )
+        is { } path
+        ? context.LoadFromAssemblyPath(path)
+        : null;
 AssemblyLoadContext.Default.ResolvingUnmanagedDll += (_, name) =>
     resolver.ResolveUnmanagedDllToPath(name) is { } path ? NativeLibrary.Load(path) : 0;
 

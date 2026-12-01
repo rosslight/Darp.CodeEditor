@@ -16,14 +16,15 @@ public sealed class ScriptServerFixture : IAsyncLifetime
     /// Whether the app has a server next to it. A NativeAOT test app gets one once publishing deploys the helpers; until
     /// then it runs only the tests that need no server.
     /// </summary>
-    internal static bool HasServer
-    {
-        get
-        {
-            (string fileName, string[] arguments) = ScriptAppFiles.ServerCommand();
-            return File.Exists(arguments.FirstOrDefault() ?? fileName);
-        }
-    }
+    internal static bool HasServer =>
+        File.Exists(
+            Path.Combine(
+                AppContext.BaseDirectory,
+                "helpers",
+                "csharp-server",
+                "Darp.CodeEditor.CSharpScript.Server.dll"
+            )
+        );
 
     public async ValueTask InitializeAsync()
     {

@@ -12,7 +12,15 @@ internal sealed class ScriptAppFiles
     private const string ServerName = "Darp.CodeEditor.CSharpScript.Server";
     private const string RunnerName = "Darp.CodeEditor.CSharpScript.Runner.Process";
 
-    private static readonly string s_helpers = Path.Combine(AppContext.BaseDirectory, "helpers");
+    private static readonly string s_app = AppContext.BaseDirectory;
+
+    private static readonly string s_helpers = Path.Combine(s_app, "helpers");
+
+    /// <summary>The folders of the shared frameworks that run the app, by name: none for a self-contained or NativeAOT app.</summary>
+    private static readonly Dictionary<string, string> s_frameworks = Frameworks(
+        AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string,
+        s_app
+    );
 
     /// <summary>The marked assemblies' paths, by assembly name.</summary>
     private readonly Dictionary<string, string> _marked;
@@ -26,47 +34,60 @@ internal sealed class ScriptAppFiles
         _framework = framework;
     }
 
-    /// <summary>How to start the server, with the folder of .NET's XML docs that a development build names.</summary>
-    public static (string FileName, string[] Arguments) ServerCommand() =>
-        ServerCommand(Lines("script-framework-docs.txt") is [string folder] ? folder : null);
-
     /// <summary>
-    /// How to start the server with .NET's XML docs from <paramref name="frameworkDocs"/>. Without it, the server reads
-    /// them next to its runtime, where a published app has them.
+    /// How to start the server, with the shared frameworks' XML docs from the folders that a development build names, or
+    /// from <c>helpers/framework-docs</c>, where a published app has them, and their assemblies from the frameworks that
+    /// run the app.
     /// </summary>
-    internal static (string FileName, string[] Arguments) ServerCommand(string? frameworkDocs)
+    public static (string FileName, string[] Arguments) ServerCommand() =>
+        ServerCommand([
+            .. Lines("script-framework-docs.txt") is { Length: > 0 } docs
+                ? docs
+                : [Path.Combine(s_helpers, "framework-docs")],
+            .. s_frameworks.Values,
+        ]);
+
+    /// <summary>How to start the server with the shared frameworks' XML docs and assemblies in <paramref name="frameworkFolders"/>.</summary>
+    internal static (string FileName, string[] Arguments) ServerCommand(params string[] frameworkFolders)
     {
         (string fileName, string[] arguments) = HelperCommand("csharp-server", ServerName);
-        return (fileName, frameworkDocs is null ? arguments : [.. arguments, frameworkDocs]);
+        return (fileName, [.. arguments, .. frameworkFolders]);
     }
 
     /// <summary>How to start a session's runner.</summary>
     public static (string FileName, string[] Arguments) RunnerCommand() => HelperCommand("csharp-runner", RunnerName);
 
     /// <summary>
-    /// The assembly whose dependency manifest describes what a runner loads: the publish of the marked references, or
-    /// in development the app itself, whose output holds them.
+    /// The assembly whose dependency manifest describes what a runner loads: the untrimmed publish of the marked
+    /// references next to a NativeAOT app, or else the app itself, which holds them.
     /// </summary>
     public static string ScriptApiRoot()
     {
         string published = Path.Combine(s_helpers, "script-api", "CSharpScriptApiRoot.dll");
         return File.Exists(published)
             ? published
-            : Path.Combine(AppContext.BaseDirectory, Assembly.GetEntryAssembly()?.GetName().Name + ".dll");
+            : Path.Combine(s_app, Assembly.GetEntryAssembly()?.GetName().Name + ".dll");
     }
 
     /// <summary>
-    /// How to start a helper. A published app has its app host, which runs on the runtime in <c>helpers/dotnet</c>. In
-    /// development the helper runs on the <c>dotnet</c> host of the installation whose runtime runs the app, never on
-    /// one from <c>PATH</c>, which may lack that runtime.
+    /// Where a runner finds the assemblies that the script API's manifest leaves to the app's other shared frameworks.
+    /// </summary>
+    public static IEnumerable<string> FrameworkFolders() => s_frameworks.Values;
+
+    /// <summary>
+    /// How to start a helper. A published app with a <c>dotnet</c> folder has the helper's app host, which runs on the
+    /// runtime there. Otherwise the helper runs on the <c>dotnet</c> host of the installation whose runtime runs the app,
+    /// never on one from <c>PATH</c>, which may lack that runtime, and on that very runtime, also when the app rolled
+    /// forward to a newer one.
     /// </summary>
     private static (string FileName, string[] Arguments) HelperCommand(string folder, string name)
     {
         string helper = Path.Combine(s_helpers, folder, name);
         string extension = OperatingSystem.IsWindows() ? ".exe" : "";
         string appHost = helper + extension;
-        return !File.Exists(appHost) && InstalledHost(RuntimeEnvironment.GetRuntimeDirectory(), extension) is { } host
-            ? (host, [helper + ".dll"])
+        string runtime = RuntimeEnvironment.GetRuntimeDirectory();
+        return !File.Exists(appHost) && InstalledHost(runtime, extension) is { } host
+            ? (host, ["exec", "--fx-version", new DirectoryInfo(runtime).Name, helper + ".dll"])
             : (appHost, []);
     }
 
@@ -90,9 +111,37 @@ internal sealed class ScriptAppFiles
     {
         var marked = new Dictionary<string, string>();
         foreach (string file in Lines("script-references.txt"))
-            marked[Path.GetFileNameWithoutExtension(file)] = Path.Combine(AppContext.BaseDirectory, file);
+            marked[Path.GetFileNameWithoutExtension(file)] = PathOfListed(file);
         return new ScriptAppFiles(marked, [.. Lines("script-framework.txt")]);
     }
+
+    /// <summary>
+    /// The path of a file that the build listed relative to the app, or as <c>shared/&lt;framework&gt;/&lt;file&gt;</c>
+    /// when a shared framework of the app has it: then it is in that framework's folder on the runtime that runs the app.
+    /// </summary>
+    internal static string PathOfListed(string file) =>
+        file.Split('/') is ["shared", string framework, string name]
+            ? Path.Combine(s_frameworks.GetValueOrDefault(framework, ""), name)
+            : Path.Combine(s_app, file);
+
+    /// <summary>
+    /// The folders of the shared frameworks in <paramref name="depsFiles"/>, the manifests that the app's host read, by
+    /// name. The host joins them with semicolons on every platform, which a path may hold too. A framework's is
+    /// <c>shared/&lt;name&gt;/&lt;version&gt;/&lt;name&gt;.deps.json</c>; the app's own, in <paramref name="appFolder"/>,
+    /// is none, wherever the app lies.
+    /// </summary>
+    internal static Dictionary<string, string> Frameworks(string? depsFiles, string appFolder) =>
+        (depsFiles ?? "")
+            .Split(".deps.json;", StringSplitOptions.RemoveEmptyEntries)
+            .Select(file => new FileInfo(
+                file.EndsWith(".deps.json", StringComparison.Ordinal) ? file : file + ".deps.json"
+            ))
+            .Where(file =>
+                file.Directory is { Parent: { Parent.Name: "shared" } framework } folder
+                && file.Name == framework.Name + ".deps.json"
+                && folder.FullName != Path.TrimEndingDirectorySeparator(Path.GetFullPath(appFolder))
+            )
+            .ToDictionary(file => file.Directory!.Parent!.Name, file => file.DirectoryName!);
 
     /// <summary>The lines of a file that the build wrote in <c>helpers/</c>; none without it.</summary>
     private static string[] Lines(string name) =>

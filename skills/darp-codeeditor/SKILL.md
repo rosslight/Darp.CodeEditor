@@ -112,9 +112,12 @@ Talk to the app and Failures samples of the sample app run scripts:
   `OperationCanceledException`, or completes normally if the script caught it. The session object's disposal failure is
   `session.Exited`'s `DisposeException`. After `ConnectionLostException`, await `session.Exited` for the reason. A
   session doesn't restart: stop using it once disposing begins, and start a new one.
-- **Publishing:** needs a `RuntimeIdentifier` and `PublishReadyToRun=true`, also in a NativeAOT app. A NativeAOT app, or
-  one with `UseAppHost=false`, that publishes for another platform than the SDK's also sets `UseAppHost=true`.
-  `PublishCSharpScriptFrameworkDocs=false` leaves out .NET's XML docs, 31 MB, which scripts then don't show.
+- **Publishing:** framework-dependent, `SelfContained=true` or `PublishAot=true`. The helpers run on the installed .NET,
+  on `dotnet/`, which a self-contained app is published framework-dependent on, or on a NativeAOT app's `dotnet/` of
+  their own. Scripts use the app's DLLs, or a NativeAOT app's `helpers/script-api/`. `PublishTrimmed` or
+  `PublishSingleFile` without `PublishAot` leaves the helpers out, so scripts don't run, and warns with `DARPCS001`,
+  which `NoWarn` silences. `PublishReadyToRun=false` saves about 40 MB, and the helpers start slower;
+  `PublishCSharpScriptFrameworkDocs=false` saves about 30 MB, and hovers lose .NET's docs.
 - A callback that outlives its run may use only what outlives the run: the session object, not the run's globals.
 
 ## Look and keys
