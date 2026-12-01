@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What the runner side of a script API implements. It depends on nothing, so that a script API, and what scripts
+    compile against, goes without the editor and Avalonia. The runner package depends on it and forwards its types.
+  -->
+  <PropertyGroup>
+    <Description>The interfaces that the runner side of a C# script API implements for Darp.CodeEditor.CSharpScript.Runner, without the editor or Avalonia.</Description>
+    <RootNamespace>Darp.CodeEditor.CSharpScript.Runner</RootNamespace>
+  </PropertyGroup>
+</Project>
