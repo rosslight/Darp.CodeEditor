@@ -19,8 +19,8 @@ public partial interface IWebHostApp
 [JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IWebHostSession;
 
-/// <summary>What scripts see.</summary>
-public sealed class WebHostGlobals
+/// <summary>What scripts see. It builds on a type of the logging abstractions, so loading it needs them.</summary>
+public sealed class WebHostGlobals : ISupportExternalScope
 {
     private readonly IWebHostApp _app;
     private readonly CancellationToken _stop;
@@ -36,6 +36,9 @@ public sealed class WebHostGlobals
 
     /// <summary>Tells the app the text.</summary>
     public Task ReportAsync(string text) => _app.ReportAsync(text, _stop);
+
+    /// <inheritdoc />
+    void ISupportExternalScope.SetScopeProvider(IExternalScopeProvider scopeProvider) { }
 }
 
 /// <summary>The session object.</summary>

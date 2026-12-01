@@ -83,7 +83,7 @@ internal sealed class ScriptContext
         try
         {
             _references = [.. framework, .. LoadReferences(environment, frameworkFolders)];
-            _globals = LoadGlobals(environment);
+            _globals = LoadGlobals(environment, frameworkFolders);
         }
         // Whatever is wrong with the app's files is the script's error to show.
         catch (Exception e)
@@ -193,19 +193,48 @@ internal sealed class ScriptContext
 
     /// <summary>
     /// Reads the globals type, which Roslyn takes as a <see cref="Type"/>. It loads apart from the server's own
-    /// assemblies, and none of its code runs.
+    /// assemblies, and none of its code runs. What it builds on comes from next to it or from the app's shared
+    /// frameworks in <paramref name="frameworkFolders"/>, past the reference assemblies of a development build's
+    /// reference packs.
     /// </summary>
-    private static Type LoadGlobals(ScriptEnvironmentData environment)
+    private static Type LoadGlobals(ScriptEnvironmentData environment, string[] frameworkFolders)
     {
         var context = new AssemblyLoadContext(environment.GlobalsType);
         string directory = Path.GetDirectoryName(environment.GlobalsAssembly) ?? "";
         context.Resolving += (loader, name) =>
-            Path.Combine(directory, name.Name + ".dll") is var path && File.Exists(path)
+            frameworkFolders
+                .Prepend(directory)
+                .Select(folder => Path.Combine(folder, name.Name + ".dll"))
+                .FirstOrDefault(path => File.Exists(path) && !IsReferenceAssembly(path))
+                is { } path
                 ? loader.LoadFromAssemblyPath(path)
                 : null;
         return context
                 .LoadFromAssemblyPath(environment.GlobalsAssembly)
                 .GetType(environment.GlobalsType, throwOnError: true)
             ?? throw new InvalidOperationException($"The globals type '{environment.GlobalsType}' was not found.");
+    }
+
+    /// <summary>
+    /// Whether <paramref name="path"/> is a reference assembly, which a context can't load. Trying would also keep the
+    /// context from loading the runtime's assembly of the same name.
+    /// </summary>
+    private static bool IsReferenceAssembly(string path)
+    {
+        using var pe = new PEReader(File.OpenRead(path));
+        MetadataReader metadata = pe.GetMetadataReader();
+        return metadata
+            .GetAssemblyDefinition()
+            .GetCustomAttributes()
+            .Select(handle => metadata.GetCustomAttribute(handle).Constructor)
+            .Where(constructor => constructor.Kind == HandleKind.MemberReference)
+            .Select(constructor => metadata.GetMemberReference((MemberReferenceHandle)constructor).Parent)
+            .Any(type =>
+                type.Kind == HandleKind.TypeReference
+                && metadata.StringComparer.Equals(
+                    metadata.GetTypeReference((TypeReferenceHandle)type).Name,
+                    "ReferenceAssemblyAttribute"
+                )
+            );
     }
 }
