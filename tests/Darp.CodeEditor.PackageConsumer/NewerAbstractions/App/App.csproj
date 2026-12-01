@@ -6,5 +6,11 @@
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner" Version="$(DarpCodeEditorVersion)" />
     <ProjectReference Include="..\Library\Library.csproj" CSharpScriptReference="true" />
+    <!-- Marked too, at the library's version: the script API still gets the runner's, and the publish fails. -->
+    <PackageReference
+      Include="Darp.CodeEditor.CSharpScript.Runner.Abstractions"
+      Version="$(DarpCodeEditorVersion).1"
+      CSharpScriptReference="true"
+    />
   </ItemGroup>
 </Project>

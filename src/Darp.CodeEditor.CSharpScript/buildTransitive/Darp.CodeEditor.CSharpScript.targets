@@ -244,6 +244,10 @@
       <_CSharpScriptApiKnown Include="@(_CSharpScriptEdge->WithMetadataValue('Parent', '')->'%(Child)')" />
       <_CSharpScriptApiOther Include="@(_CSharpScriptApiKnown)" Exclude="@(_CSharpScriptApiMarked)" />
       <_CSharpScriptApiPackage Include="@(_CSharpScriptApiKnown)" Exclude="@(_CSharpScriptApiOther)" />
+      <!-- A marked package that the runner pins is listed once, at the pinned version, and stays marked. -->
+      <_CSharpScriptPinUnmarked Include="@(_CSharpScriptBridgePin)" Exclude="@(_CSharpScriptApiPackage)" />
+      <_CSharpScriptPinMarked Include="@(_CSharpScriptBridgePin)" Exclude="@(_CSharpScriptPinUnmarked)" />
+      <_CSharpScriptApiPackage Remove="@(_CSharpScriptBridgePin)" />
       <_CSharpScriptSharedFramework
         Include="@(RuntimeFramework)"
         Exclude="Microsoft.NETCore.App"
@@ -292,7 +296,8 @@
   <ItemGroup>
 @(_CSharpScriptApiProject->Replace('&', '&amp;')->'    <ProjectReference Include="%(Identity)" CSharpScriptReference="true" />', '%0A')
 @(_CSharpScriptApiPackage->'    <PackageReference Include="%(Identity)" Version="%(Version)" CSharpScriptReference="true" NoWarn="NU1510" />', '%0A')
-@(_CSharpScriptBridgePin->'    <PackageReference Include="%(Identity)" Version="[%(Version)]" />', '%0A')
+@(_CSharpScriptPinUnmarked->'    <PackageReference Include="%(Identity)" Version="[%(Version)]" />', '%0A')
+@(_CSharpScriptPinMarked->'    <PackageReference Include="%(Identity)" Version="[%(Version)]" CSharpScriptReference="true" NoWarn="NU1510" />', '%0A')
 @(_CSharpScriptSharedFramework->'    <FrameworkReference Include="%(Identity)" />', '%0A')
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
