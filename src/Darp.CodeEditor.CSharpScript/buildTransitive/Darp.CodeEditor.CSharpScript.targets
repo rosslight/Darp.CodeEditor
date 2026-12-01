@@ -76,10 +76,19 @@
     />
   </ItemGroup>
 
-  <!-- The helpers' files, with Helper, their folder, and HelperPath, their path in it. -->
+  <!-- The helpers' files, with Helper, their folder, HelperPath, their path in it, and IsMain on the entry assembly. -->
   <Target Name="_GetCSharpScriptHelperFiles" Returns="@(_CSharpScriptHelperFile)">
     <ItemGroup Condition="'$(_CSharpScriptFromPackage)' == 'true'">
-      <_CSharpScriptPackagedFile Include="%(_CSharpScriptHelper.Tools)**" Helper="%(_CSharpScriptHelper.Identity)" />
+      <_CSharpScriptPackagedFile
+        Include="%(_CSharpScriptHelper.Tools)**"
+        Exclude="%(_CSharpScriptHelper.Tools)%(_CSharpScriptHelper.Main).dll"
+        Helper="%(_CSharpScriptHelper.Identity)"
+      />
+      <_CSharpScriptPackagedFile
+        Include="%(_CSharpScriptHelper.Tools)%(_CSharpScriptHelper.Main).dll"
+        Helper="%(_CSharpScriptHelper.Identity)"
+        IsMain="true"
+      />
       <_CSharpScriptHelperFile
         Include="@(_CSharpScriptPackagedFile)"
         HelperPath="%(_CSharpScriptPackagedFile.RecursiveDir)%(_CSharpScriptPackagedFile.Filename)%(_CSharpScriptPackagedFile.Extension)"
@@ -557,38 +566,28 @@
   <!-- With dotnet/, an app host for each helper, made in obj/, that looks in ../../dotnet only. -->
   <Target
     Name="_CreateCSharpScriptAppHosts"
-    DependsOnTargets="_GetCSharpScriptPublishFiles"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_RestoreCSharpScriptApi"
     Condition="'$(_CSharpScriptDotNet)' == 'true'"
-    Outputs="%(_CSharpScriptHelper.Identity)"
   >
-    <PropertyGroup>
-      <_CSharpScriptAppHostHelper>%(_CSharpScriptHelper.Identity)</_CSharpScriptAppHostHelper>
-      <_CSharpScriptAppHostMain>%(_CSharpScriptHelper.Main)</_CSharpScriptAppHostMain>
-      <_CSharpScriptAppHostPath>$(IntermediateOutputPath)csharp-script-apphost/$(_CSharpScriptAppHostHelper)/$(_CSharpScriptAppHostMain)$(_NativeExecutableExtension)</_CSharpScriptAppHostPath>
-    </PropertyGroup>
     <ItemGroup>
-      <_CSharpScriptAppHostMainFile
-        Include="@(_CSharpScriptPublishFile)"
-        Condition="'%(_CSharpScriptPublishFile.RelativePath)' == '$(_CSharpScriptHelpers)$(_CSharpScriptAppHostHelper)/$(_CSharpScriptAppHostMain).dll'"
-      />
+      <_CSharpScriptHelperMain Include="@(_CSharpScriptHelperFile->WithMetadataValue('IsMain', 'true'))" />
     </ItemGroup>
-    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_CSharpScriptAppHostPath)'))" />
+    <MakeDir Directories="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)')" />
     <CreateAppHost
       AppHostSourcePath="@(_CSharpScriptRuntimeItem->WithMetadataValue('Kind', 'AppHost'))"
-      AppHostDestinationPath="$(_CSharpScriptAppHostPath)"
-      AppBinaryName="$(_CSharpScriptAppHostMain).dll"
-      IntermediateAssembly="@(_CSharpScriptAppHostMainFile->'%(FullPath)')"
+      AppHostDestinationPath="$(IntermediateOutputPath)csharp-script-apphost/%(_CSharpScriptHelperMain.Helper)/%(_CSharpScriptHelperMain.Filename)$(_NativeExecutableExtension)"
+      AppBinaryName="%(_CSharpScriptHelperMain.Filename)%(_CSharpScriptHelperMain.Extension)"
+      IntermediateAssembly="%(_CSharpScriptHelperMain.FullPath)"
       EnableMacOSCodeSign="$(RuntimeIdentifier.StartsWith('osx'))"
       DotNetSearchLocations="AppRelative"
       AppRelativeDotNet="../../dotnet"
     />
     <ItemGroup>
-      <_CSharpScriptAppHostMainFile Remove="@(_CSharpScriptAppHostMainFile)" />
       <_CSharpScriptPublishFile
-        Include="$(_CSharpScriptAppHostPath)"
-        RelativePath="$(_CSharpScriptHelpers)$(_CSharpScriptAppHostHelper)/$(_CSharpScriptAppHostMain)$(_NativeExecutableExtension)"
+        Include="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)/%(Filename)$(_NativeExecutableExtension)')"
+        RelativePath="$(_CSharpScriptHelpers)%(_CSharpScriptHelperMain.Helper)/%(_CSharpScriptHelperMain.Filename)$(_NativeExecutableExtension)"
       />
-      <FileWrites Include="$(_CSharpScriptAppHostPath)" />
+      <FileWrites Include="@(_CSharpScriptHelperMain->'$(IntermediateOutputPath)csharp-script-apphost/%(Helper)/%(Filename)$(_NativeExecutableExtension)')" />
     </ItemGroup>
   </Target>
 
