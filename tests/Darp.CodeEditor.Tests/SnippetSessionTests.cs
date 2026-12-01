@@ -213,8 +213,9 @@ public sealed class SnippetSessionTests(UiFixture ui)
     public Task Escape_ends_the_session_after_completion_and_signature_help_and_before_the_hover_and_the_search_bar() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
             var editor = new CodeEditor { Document = document };
             using var window = new EditorWindow(editor);
@@ -250,6 +251,7 @@ public sealed class SnippetSessionTests(UiFixture ui)
             editor.OpenSearch();
             EditorWindow.PartOf(editor).TextArea.Focus();
             window.MoveMouse(window.PointAt(1));
+            Hovers.Pass(window, time, Hovers.Delay);
             await Wait.UntilAsync(() =>
             {
                 window.Render();
@@ -369,6 +371,89 @@ public sealed class SnippetSessionTests(UiFixture ui)
             window.Press(Key.Escape);
             window.RenderAndCountPixels(stop).ShouldBe(0);
             window.RenderAndCountPixels(final, aroundFinal).ShouldBe(0);
+        });
+
+    [Fact]
+    public Task A_closing_character_goes_on_to_the_next_stop_only_once_the_stops_text_closes_what_it_opens() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Item("empty<$1>()$0", "empty"));
+            // Angle brackets only surround, as C#'s: nothing closes the one that a nested type argument opens.
+            var angles = new CodeLanguage(
+                "angles",
+                configuration: new Uri("avares://Darp.CodeEditor.Tests/Languages/angles.language-configuration.json")
+            );
+            await angles.Loaded;
+            using CodeDocument document = server.CreateDocument(angles, "em");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+
+            await OpenAsync(window, 2);
+            window.Press(Key.Enter);
+            window.Type("List<int>");
+            document.Text.ShouldBe("empty<List<int>>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(15));
+
+            window.Type(">");
+            document.Text.ShouldBe("empty<List<int>>()");
+            window.Editor.Selection.ShouldBe(new TextSelection(18));
+        });
+
+    [Fact]
+    public Task A_bracket_in_a_string_in_a_stop_leaves_its_closing_one_to_go_on_to_the_next_stop() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Item("{\"a\": [$1], \"b\": $2}", "array")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.Json, "");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            await window.TokensKnownAsync();
+
+            await OpenAsync(window, 0);
+            window.Press(Key.Enter);
+            window.Type("\"[\"");
+            window.Type("]");
+
+            const string text = "{\"a\": [\"[\"], \"b\": }";
+            document.Text.ShouldBe(text);
+            window.Editor.Selection.ShouldBe(new TextSelection(text.Length - 1));
+        });
+
+    [Fact]
+    public Task An_escaped_closing_quote_stays_in_its_stop() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Item("{\"message\":\"$1\",\"enabled\":$2}", "message")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.Json, "");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            await window.TokensKnownAsync();
+
+            await OpenAsync(window, 0);
+            window.Press(Key.Enter);
+            window.Type("\\\"");
+            const string text = "{\"message\":\"\\\"\",\"enabled\":}";
+            document.Text.ShouldBe(text);
+            window.Editor.Selection.ShouldBe(new TextSelection(14));
+
+            // The quote after it closes the string, and goes on to the next stop.
+            window.Type("\"");
+            document.Text.ShouldBe(text);
+            window.Editor.Selection.ShouldBe(new TextSelection(text.Length - 1));
         });
 
     /// <summary>A complete list of one item, whose text is <paramref name="snippet"/> in the snippet syntax.</summary>

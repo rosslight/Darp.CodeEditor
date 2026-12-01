@@ -43,10 +43,10 @@ internal static class ScriptImports
     /// <param name="receiver">The type of the receiver whose member the word is; null for none.</param>
     /// <param name="cancellationToken">Stops the ranking.</param>
     /// <returns>
-    /// The indices, each with an extension method's return type, as the receiver calls it, and null for a type; and
-    /// whether more match.
+    /// The indices, each with the overloads of an extension method's item, as the receiver calls them, and none for a
+    /// type; and whether more match.
     /// </returns>
-    public static (IReadOnlyList<(int Index, ITypeSymbol? Returns)> Best, bool More) Best(
+    public static (IReadOnlyList<(int Index, IReadOnlyList<IMethodSymbol> Overloads)> Best, bool More) Best(
         IReadOnlyList<CompletionItem> items,
         IReadOnlyList<int> candidates,
         string typed,
@@ -71,17 +71,19 @@ internal static class ScriptImports
             );
         }
         var namespaces = new Dictionary<string, INamespaceSymbol?>();
-        var best = new List<(int Index, ITypeSymbol? Returns)>(MaxItems);
+        var best = new List<(int Index, IReadOnlyList<IMethodSymbol> Overloads)>(MaxItems);
         bool graceful = others + MaxItems <= CompletionMatcher.MaxGracefulItems;
         t_matcher ??= new CompletionMatcher();
         foreach (RankedCompletion match in t_matcher.Rank(texts, graceful, cancellationToken))
         {
             int index = candidates[match.Index];
-            if (!IsNameable(items[index], compilation, receiver, namespaces, out ITypeSymbol? returns))
+            if (
+                !IsNameable(items[index], compilation, receiver, namespaces, out IReadOnlyList<IMethodSymbol> overloads)
+            )
                 continue;
             if (best.Count == MaxItems)
                 return (best, true);
-            best.Add((index, returns));
+            best.Add((index, overloads));
         }
         return (best, false);
     }
@@ -91,17 +93,18 @@ internal static class ScriptImports
     /// its description names. The compilation's global namespace merges only the assemblies that scripts may name: the
     /// ones under the private alias are not in it. Roslyn's item does not say which method it is, so an extension
     /// method's counts when one of its name there that the script may call applies to <paramref name="receiver"/>, and
-    /// the first such one gives <paramref name="returns"/>.
+    /// those are its <paramref name="overloads"/>, reduced to the receiver: of a generic method's item its generic ones,
+    /// as in scope, and of the other item the others, where there are any. A type has none.
     /// </summary>
     private static bool IsNameable(
         CompletionItem item,
         Compilation compilation,
         ITypeSymbol? receiver,
         Dictionary<string, INamespaceSymbol?> namespaces,
-        out ITypeSymbol? returns
+        out IReadOnlyList<IMethodSymbol> overloads
     )
     {
-        returns = null;
+        overloads = [];
         if (!namespaces.TryGetValue(item.InlineDescription, out INamespaceSymbol? found))
             namespaces[item.InlineDescription] = found = Namespace(compilation.GlobalNamespace, item.InlineDescription);
         if (found is null)
@@ -128,9 +131,11 @@ internal static class ScriptImports
                 return false;
             // A generic method's item, "GetFromJsonAsync<>", is its generic overloads', as in scope.
             bool generic = item.DisplayTextSuffix == "<>";
-            returns = (
-                Array.Find(applying, method => (method.ReducedFrom ?? method).Arity > 0 == generic) ?? applying[0]
-            ).ReturnType;
+            IMethodSymbol[] named = Array.FindAll(
+                applying,
+                method => (method.ReducedFrom ?? method).Arity > 0 == generic
+            );
+            overloads = named.Length > 0 ? named : applying;
             return true;
         }
         // An attribute's item leaves out the "Attribute" of its name.

@@ -175,6 +175,7 @@ internal sealed record LspCompletionEdit(
 /// <param name="InsertTextFormat">2 when its text is a snippet; null for plain text.</param>
 /// <param name="AdditionalTextEdits">What committing it changes besides, such as an import, once resolved.</param>
 /// <param name="LabelDetails">What its row shows besides its label, such as its type.</param>
+/// <param name="Command">What the client runs once it went in, such as opening signature help.</param>
 internal sealed record LspCompletionItem(
     string Label,
     int Kind,
@@ -189,8 +190,14 @@ internal sealed record LspCompletionItem(
     IReadOnlyList<string>? CommitCharacters = null,
     int? InsertTextFormat = null,
     IReadOnlyList<LspTextEdit>? AdditionalTextEdits = null,
-    LspCompletionItemLabelDetails? LabelDetails = null
+    LspCompletionItemLabelDetails? LabelDetails = null,
+    LspCommand? Command = null
 );
+
+/// <summary>A command that the client runs, by its id, such as one of VS Code's editor commands.</summary>
+/// <param name="Title">What it is called, where the client shows it.</param>
+/// <param name="Command">Its id, such as <c>editor.action.triggerParameterHints</c>.</param>
+internal sealed record LspCommand(string Title, string Command);
 
 /// <summary>What a completion item's row shows besides its label.</summary>
 /// <param name="Detail">What shows right after the label, such as a method's parameters.</param>

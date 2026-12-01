@@ -23,6 +23,12 @@ internal sealed record ColorThemeFile(
     IReadOnlyDictionary<string, SemanticTokenStyle> SemanticTokenColors
 )
 {
+    /// <summary>
+    /// Whether the theme's <c>type</c> says it is dark (<c>dark</c>, <c>hc</c>) or light (<c>light</c>,
+    /// <c>hcLight</c>); the theme's own overrides an included one. Null when none says.
+    /// </summary>
+    public bool? DeclaredDark { get; init; }
+
     /// <summary>Reads a theme file and the themes it includes, relative to it.</summary>
     public static ColorThemeFile Read(Uri source)
     {
@@ -31,6 +37,7 @@ internal sealed record ColorThemeFile(
         var colors = new Dictionary<string, Color>();
         var semanticTokenColors = new Dictionary<string, SemanticTokenStyle>();
         var files = new HashSet<Uri>();
+        bool? declaredDark = null;
         ReadFile(source);
         // As VS Code does, text without a rule of its own has the editor's foreground and background.
         var defaults = new ThemeRaw();
@@ -39,7 +46,10 @@ internal sealed record ColorThemeFile(
         if (colors.TryGetValue("editor.background", out Color background))
             defaults["background"] = Hex(background);
         rules.Insert(0, new ThemeRaw { ["settings"] = defaults });
-        return new ColorThemeFile(new ThemeRaw { ["tokenColors"] = rules }, tokenColors, colors, semanticTokenColors);
+        return new ColorThemeFile(new ThemeRaw { ["tokenColors"] = rules }, tokenColors, colors, semanticTokenColors)
+        {
+            DeclaredDark = declaredDark,
+        };
 
         void ReadFile(Uri file)
         {
@@ -50,6 +60,15 @@ internal sealed record ColorThemeFile(
             JsonElement root = json.RootElement;
             if (root.TryGetProperty("include", out JsonElement include))
                 ReadFile(new Uri(file, include.GetString()));
+            if (root.TryGetProperty("type", out JsonElement type) && type.ValueKind == JsonValueKind.String)
+            {
+                declaredDark = type.GetString() switch
+                {
+                    "dark" or "hc" or "hcDark" => true,
+                    "light" or "hcLight" => false,
+                    _ => declaredDark,
+                };
+            }
             if (root.TryGetProperty("colors", out JsonElement colorValues))
             {
                 foreach (JsonProperty color in colorValues.EnumerateObject())

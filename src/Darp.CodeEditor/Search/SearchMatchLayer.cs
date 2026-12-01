@@ -30,6 +30,7 @@ internal sealed class SearchMatchLayer(TextArea textArea) : SelectionOverlay(tex
     /// <summary>The matches to highlight; null for none.</summary>
     public TextSegmentCollection<TextSegment>? Matches
     {
+        get => _matches;
         set
         {
             _matches = value;

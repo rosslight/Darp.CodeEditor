@@ -1,0 +1,6 @@
+{
+  "comment": "Editing rules for tests: parentheses that close as they are typed, and angle brackets that only surround, as C#'s.",
+  "brackets": [["(", ")"]],
+  "autoClosingPairs": [["(", ")"]],
+  "surroundingPairs": [["(", ")"], ["<", ">"]]
+}

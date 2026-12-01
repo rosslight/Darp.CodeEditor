@@ -26,6 +26,19 @@ public sealed class PairTests(UiFixture ui)
             MarkedText.Of(window).ShouldBe("{\n    \"a\": [1]]|\n}");
         });
 
+    [Fact]
+    public Task A_closing_bracket_steps_over_past_brackets_in_strings() =>
+        _ui.Run(async () =>
+        {
+            using EditorWindow window = await ShowColored("{\"tokens\": |}", CodeLanguage.Json);
+
+            window.Type("[\"[\"");
+            MarkedText.Of(window).ShouldBe("{\"tokens\": [\"[\"|]}");
+            window.Type("]");
+
+            MarkedText.Of(window).ShouldBe("{\"tokens\": [\"[\"]|}");
+        });
+
     /// <summary>A quote after an odd number of backslashes is escaped: it goes into the string.</summary>
     [Theory]
     [InlineData("\\\\", "{\n    \"a\": \"\\\\\"|\n}")]

@@ -2,6 +2,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
+using Darp.CodeEditor.Scrolling;
 using TextMateSharp.Internal.Themes;
 
 namespace Darp.CodeEditor.Popups;
@@ -84,8 +85,8 @@ internal sealed record PopupColors
     /// <summary>The text area's selection: selected text in a hover.</summary>
     public required IBrush Selection { get; init; }
 
-    /// <summary><c>scrollbarSlider.background</c>, <c>.hoverBackground</c> and <c>.activeBackground</c>.</summary>
-    public required (IBrush Normal, IBrush Hover, IBrush Active) Slider { get; init; }
+    /// <summary><c>scrollbarSlider.*</c>, as the text's scroll bars have them.</summary>
+    public required SliderColors Slider { get; init; }
 
     /// <summary>Reads the popups' colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
     public static PopupColors From(ColorThemeFile theme, TextAreaColors text)
@@ -148,11 +149,7 @@ internal sealed record PopupColors
             InfoIcon = Icon("problemsInfoIcon.foreground", "editorInfo.foreground", 0xFF3794FF, 0xFF1A85FF),
             FocusBorder = Brush(Own("focusBorder") ?? Hex(dark ? 0xFF007FD4 : 0xFF0090F1)),
             Selection = text.Selection,
-            Slider = (
-                Brush(Own("scrollbarSlider.background") ?? Hex(dark ? 0x66797979u : 0x66646464u)),
-                Brush(Own("scrollbarSlider.hoverBackground") ?? Hex(0xB3646464)),
-                Brush(Own("scrollbarSlider.activeBackground") ?? Hex(dark ? 0x66BFBFBF : 0x99000000))
-            ),
+            Slider = SliderColors.From(theme),
         };
 
         Color? Own(string key) => colors.TryGetValue(key, out Color color) ? color : null;

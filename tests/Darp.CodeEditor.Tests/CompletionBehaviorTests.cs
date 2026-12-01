@@ -500,7 +500,7 @@ public sealed class CompletionBehaviorTests(UiFixture ui)
         });
 
     [Fact]
-    public Task Only_an_items_triggerSuggest_command_runs_after_the_commit() =>
+    public Task An_items_triggerSuggest_command_asks_again_after_the_commit_and_other_editor_commands_do_not_run() =>
         _ui.Run(async () =>
         {
             var fake = new FakeServer();
@@ -537,6 +537,98 @@ public sealed class CompletionBehaviorTests(UiFixture ui)
             await BarrierAsync(server, fake);
             document.Text.ShouldBe("other");
             fake.LinesStartingWith("completion ").Count.ShouldBe(asked);
+        });
+
+    [Fact]
+    public Task An_items_triggerSuggest_command_asks_again_at_once_while_its_resolve_is_still_under_way() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // The resolve brings a detail only, which the next list does not need.
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "key", "insertText": "\"key\": ", "data": { "detail": "A property." },
+                      "command": { "title": "Suggest", "command": "editor.action.triggerSuggest" } } ] }
+                    """
+                )
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-resolve", "holding resolve");
+
+            await OpenAsync(window, 0);
+            await fake.WaitForAsync("resolve ");
+            window.Press(Key.Enter);
+
+            document.Text.ShouldBe("\"key\": ");
+            (await fake.WaitForAsync("completion ", 2)).ShouldEndWith(" 1 - 7");
+        });
+
+    [Fact]
+    public Task An_items_triggerParameterHints_command_opens_signature_help_in_the_call_that_it_put_in() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, CallItems());
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            await OpenAsync(window, 2);
+            window.Press(Key.Enter);
+
+            document.Text.ShouldBe("call()");
+            window.Editor.Selection.ShouldBe(new TextSelection(5));
+            // Asked for as its key asks.
+            (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith(" 1 - False - 5");
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return PopupFrames.Find(window, "SignatureHelp") is not null;
+            });
+        });
+
+    [Fact]
+    public Task An_items_command_waits_for_the_additional_edits_that_its_resolve_brings_after_the_commit() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // As a call from a namespace that the document does not import: the call names nothing before its using.
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Parse(
+                    """
+                    { "items": [ { "label": "call", "insertText": "call($0)", "insertTextFormat": 2,
+                      "command": { "title": "Trigger Parameter Hints", "command": "editor.action.triggerParameterHints" },
+                      "data": { "additionalTextEdits": [
+                        { "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+                          "newText": "using System;\n" } ] } } ] }
+                    """
+                )
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "ca");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            using (await CommandAsync(server, fake, "hold-resolve", "holding resolve"))
+            {
+                await OpenAsync(window, 2);
+                await fake.WaitForAsync("resolve ");
+                window.Press(Key.Enter);
+                document.Text.ShouldBe("call()");
+            }
+            using (await CommandAsync(server, fake, "release-resolve", "released resolve"))
+            {
+                // Asked for once the using went in before the call, in the document's line break.
+                string imported = "using System;" + document.LineBreak;
+                (await fake.WaitForAsync("signatureHelp ")).ShouldEndWith($" 1 - False - {imported.Length + 5}");
+                document.Text.ShouldBe(imported + "call()");
+            }
         });
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.Loader;
+using Darp.CodeEditor.Tests;
 using ScriptTests.Api;
 
 namespace Darp.CodeEditor.CSharpScript.Tests;
@@ -127,11 +128,16 @@ public sealed class ScriptCompileTests(ScriptServerFixture fixture)
     public async Task A_compile_waits_for_a_server_that_restarts()
     {
         SkipWithoutServer();
-        await using var server = new CSharpScriptServer();
+        var time = new ManualTime();
+        await using var server = new CSharpScriptServer(new CSharpScriptServerOptions { TimeProvider = time });
         await server.StartAsync(Token);
         Process.GetProcessById(server.ProcessId.ShouldNotBeNull()).Kill();
 
-        var compilation = await server.CompileAsync(s_environment, "Add(2, 3)", Token);
+        var compiling = server.CompileAsync(s_environment, "Add(2, 3)", Token);
+        // The server restarts after its delay.
+        await Wait.UntilAsync(() => server.State == LanguageServerState.Restarting);
+        time.Advance(TimeSpan.FromSeconds(0.5));
+        var compilation = await Wait.ForAsync(compiling);
 
         (await RunAsync(compilation.Script.ShouldNotBeNull())).ShouldBe(5);
     }

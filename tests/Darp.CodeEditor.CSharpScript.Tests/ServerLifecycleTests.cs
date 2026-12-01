@@ -6,6 +6,7 @@ using System.Text.Json;
 using Darp.CodeEditor.CSharpScript.Protocol;
 using Darp.CodeEditor.LanguageClient;
 using Darp.CodeEditor.Lsp;
+using Darp.CodeEditor.Tests;
 using ScriptTests.Api;
 
 namespace Darp.CodeEditor.CSharpScript.Tests;
@@ -26,7 +27,8 @@ public sealed class ServerLifecycleTests
     public async Task A_restart_reopens_documents_in_their_environment()
     {
         Assert.SkipUnless(ScriptServerFixture.HasServer, "This app has no C# script server next to it.");
-        await using var server = new CSharpScriptServer();
+        var time = new ManualTime();
+        await using var server = new CSharpScriptServer(new CSharpScriptServerOptions { TimeProvider = time });
         await server.StartAsync(TestContext.Current.CancellationToken);
         using var script = await Script<ScriptTestGlobals>.OpenAsync(
             server,
@@ -37,6 +39,9 @@ public sealed class ServerLifecycleTests
         int first = server.ProcessId.ShouldNotBeNull();
 
         Process.GetProcessById(first).Kill();
+        // The server restarts after its delay.
+        await Wait.UntilAsync(() => server.State == LanguageServerState.Restarting);
+        time.Advance(TimeSpan.FromSeconds(0.5));
         await Wait.UntilAsync(() => server.ProcessId is { } id && id != first && script.Document.Features is not null);
 
         await Wait.UntilAsync(() => script.Document.Diagnostics.Count > 0);

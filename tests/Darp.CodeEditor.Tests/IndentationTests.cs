@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Input;
 using AvaloniaEdit;
@@ -5,6 +6,7 @@ using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Darp.CodeEditor.Editing;
+using Darp.CodeEditor.Loading;
 
 namespace Darp.CodeEditor.Tests;
 
@@ -144,16 +146,36 @@ public sealed class IndentationTests(UiFixture ui)
 
     [Fact]
     public Task Indentation_that_runs_out_of_time_leaves_the_line_as_typed() =>
-        _ui.Run(async () =>
+        _ui.Run(() =>
         {
-            // The increase pattern backtracks on every line above: matching gives up as a whole, not line by line.
-            var language = new CodeLanguage(
-                "backtracking",
-                configuration: new Uri(
-                    "avares://Darp.CodeEditor.Tests/Languages/backtracking.language-configuration.json"
-                )
+            // The rules that a language loads limit the time of each match. The increase pattern backtracks on every
+            // line above, and matching gives up as a whole, not line by line: here at once, as its limit is a
+            // millisecond.
+            LanguageConfiguration rules = LanguageConfiguration.Read(
+                new Uri("avares://Darp.CodeEditor.Tests/Languages/backtracking.language-configuration.json")
             );
-            await language.Loaded;
+            IndentationRules indentation = rules.IndentationRules.ShouldNotBeNull();
+            Regex increase = indentation.IncreaseIndentPattern;
+            increase.MatchTimeout.ShouldBe(LanguageConfiguration.PatternTimeout);
+            var language = new CodeLanguage("backtracking")
+            {
+                Loaded = Task.FromResult(
+                    new LoadedLanguage(
+                        null,
+                        rules with
+                        {
+                            IndentationRules = indentation with
+                            {
+                                IncreaseIndentPattern = new Regex(
+                                    increase.ToString(),
+                                    increase.Options,
+                                    TimeSpan.FromMilliseconds(1)
+                                ),
+                            },
+                        }
+                    )
+                ),
+            };
             string above = string.Concat(Enumerable.Repeat(new string('a', 29) + "!\n", 100));
             using EditorWindow window = MarkedText.Show(above + "    en|", language);
 

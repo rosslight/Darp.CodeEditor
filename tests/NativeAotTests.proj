@@ -1,0 +1,12 @@
+<!--
+  The tests and the fixtures they start, published in parallel into one folder for the Native AOT run:
+  dotnet publish tests/NativeAotTests.proj -c Release -r <rid> -o <folder>
+-->
+<Project Sdk="Microsoft.Build.Traversal">
+  <ItemGroup>
+    <ProjectReference Include="Darp.CodeEditor.Tests/Darp.CodeEditor.Tests.csproj" />
+    <ProjectReference Include="Darp.CodeEditor.Tests.BeforeSetup/Darp.CodeEditor.Tests.BeforeSetup.csproj" />
+    <ProjectReference Include="Darp.CodeEditor.Tests.FakeServer/Darp.CodeEditor.Tests.FakeServer.csproj" />
+    <ProjectReference Include="Darp.CodeEditor.Tests.SimpleTheme/Darp.CodeEditor.Tests.SimpleTheme.csproj" />
+  </ItemGroup>
+</Project>

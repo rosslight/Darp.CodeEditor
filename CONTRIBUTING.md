@@ -3,21 +3,18 @@
 ## Tests
 
 `dotnet test` runs the tests. They also run as a NativeAOT app, which shows failures that only NativeAOT has. Publish
-the tests and the fixture processes they start into one folder, for any runtime identifier, then run the executable:
+the tests and the fixture processes they start into one folder, for any runtime identifier, then run the executable.
+`NativeAotTests.proj` publishes them in one call, side by side:
 
 ```sh
-dotnet publish tests/Darp.CodeEditor.Tests.BeforeSetup -c Release -r linux-x64 -o artifacts/aot-tests
-dotnet publish tests/Darp.CodeEditor.Tests.FakeServer -c Release -r linux-x64 -o artifacts/aot-tests
-dotnet publish tests/Darp.CodeEditor.Tests.SimpleTheme -c Release -r linux-x64 -o artifacts/aot-tests
-dotnet publish tests/Darp.CodeEditor.Tests -c Release -r linux-x64 -o artifacts/aot-tests
+dotnet publish tests/NativeAotTests.proj -c Release -r linux-x64 -o artifacts/aot-tests
 artifacts/aot-tests/Darp.CodeEditor.Tests
 ```
 
 The tests of C# scripts publish into a folder of their own, with their fixture, and run against the published server:
 
 ```sh
-dotnet publish tests/Darp.CodeEditor.CSharpScript.Tests.BeforeSetup -c Release -r linux-x64 -o artifacts/aot-script-tests
-dotnet publish tests/Darp.CodeEditor.CSharpScript.Tests -c Release -r linux-x64 -o artifacts/aot-script-tests
+dotnet publish tests/NativeAotScriptTests.proj -c Release -r linux-x64 -o artifacts/aot-script-tests
 artifacts/aot-script-tests/Darp.CodeEditor.CSharpScript.Tests
 ```
 

@@ -96,14 +96,18 @@ internal static class HoverView
                 run.FontFamily = code.FontFamily;
                 run.Background = code.Colors.CodeSpanBackground;
             }
+            // The span's own color: a run reads black, not the popup's foreground, while it is in no text block.
+            IBrush? foreground = null;
             if (span.Link is { } uri)
             {
-                run.Foreground = code.Colors.Link;
+                foreground = code.Colors.Link;
                 run.TextDecorations = TextDecorations.Underline;
                 links.Add((length, length + span.Text.Length, uri));
             }
             if (span.Style.HasFlag(SpanStyle.Dimmed))
-                run.Foreground = Dimmed(run.Foreground ?? code.Colors.HoverForeground);
+                foreground = Dimmed(foreground ?? code.Colors.HoverForeground);
+            if (foreground is not null)
+                run.Foreground = foreground;
             inlines.Add(run);
             length += span.Text.Length;
         }

@@ -148,15 +148,18 @@ internal sealed class ScriptCompletions
         // Without the directives that scripts can't use, another can match what was typed, as "region" matches "#r":
         // only a key commits it then, so that "#r " stays as typed.
         var commit = new CommitRules(list, typed, onlyByKey: list.ItemsList.Any(IsUnsupportedDirective));
-        CompletionSymbols? symbols = await _script
-            .Document.GetSemanticModelAsync(cancellationToken)
-            .ConfigureAwait(false)
-            is { } model
-            ? CompletionSymbols.At(model, list.Span.Start, cancellationToken)
-            : null;
+        SemanticModel? model = await _script.Document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        CompletionSymbols? symbols = model is null
+            ? null
+            : CompletionSymbols.At(model, list.Span.Start, cancellationToken);
+        SyntaxNode? root = model is null
+            ? null
+            : await model.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
+        bool inDocumentation = root is not null && IsInDocumentation(root, offset);
+        // Where a method's call fits is the same for all items: they go over the same word.
+        bool callsFit = root is not null && CallCompletion.Fits(root, list.Span, inDocumentation);
         var items = new List<LspCompletionItem>(list.ItemsList.Count);
         var imports = new List<int>();
-        bool? inDocumentation = null;
         // Nearly every item goes over the same word: its ranges, written as often, are built once.
         (TextSpan Insert, TextSpan Replace, LspCompletionEdit? Edit) last = default;
         for (int index = 0; index < list.ItemsList.Count; index++)
@@ -168,9 +171,7 @@ internal sealed class ScriptCompletions
             // Edits elsewhere in the text, such as an override's, are out of scope: the client takes no such edit. Those
             // of a documentation comment's tags are complex only as they go over the "<" before the word or put the
             // caret inside the tag, and go in whole. An import's using comes with resolve.
-            if (
-                item.IsComplexTextEdit && !(inDocumentation ??= await IsInDocumentationAsync(offset, cancellationToken))
-            )
+            if (item.IsComplexTextEdit && !inDocumentation)
             {
                 if (ScriptImports.MayBe(item))
                     imports.Add(index);
@@ -216,8 +217,13 @@ internal sealed class ScriptCompletions
             }
             char group = Group(item, symbols);
             // Variables and members show their type; named arguments don't.
-            string? type = group is VariableGroup or MemberGroup or ObjectGroup ? symbols?.TypeOf(item) : null;
-            LspCompletionItem lsp = ToLsp(item, index, insert, span, newText, filterText, isSnippet, group, type);
+            string? type = group is not (NamedArgumentGroup or OtherGroup) ? symbols?.TypeOf(item) : null;
+            // A method whose overloads the server can't find goes in as one that takes arguments.
+            Call? call =
+                callsFit && insert == span && !isSnippet && CallCompletion.IsMethod(item)
+                    ? symbols?.CallOf(item) ?? new Call(TakesArguments: true, NamesTypeArguments: false)
+                    : null;
+            LspCompletionItem lsp = ToLsp(item, index, insert, span, newText, filterText, isSnippet, group, type, call);
             items.Add(
                 colonCommits
                     ? lsp
@@ -239,33 +245,40 @@ internal sealed class ScriptCompletions
                 { } compilation
             )
             {
-                (IReadOnlyList<(int Index, ITypeSymbol? Returns)> best, bool more) = ScriptImports.Best(
-                    list.ItemsList,
-                    imports,
-                    typed,
-                    item => FilterText(item, list.Span),
-                    items.Count,
-                    compilation,
-                    await ReceiverAsync(list.Span, cancellationToken).ConfigureAwait(false),
-                    cancellationToken
-                );
-                foreach ((int index, ITypeSymbol? returns) in best)
+                (IReadOnlyList<(int Index, IReadOnlyList<IMethodSymbol> Overloads)> best, bool more) =
+                    ScriptImports.Best(
+                        list.ItemsList,
+                        imports,
+                        typed,
+                        item => FilterText(item, list.Span),
+                        items.Count,
+                        compilation,
+                        await ReceiverAsync(list.Span, cancellationToken).ConfigureAwait(false),
+                        cancellationToken
+                    );
+                TextSpan insert = UpToCaret(list.Span);
+                foreach ((int index, IReadOnlyList<IMethodSymbol> overloads) in best)
                 {
                     CompletionItem item = list.ItemsList[index];
                     // Roslyn's lists share these items, and each list moves them to its span: a copy keeps this one's,
                     // which resolve needs.
                     sent[index] = item.AddProperty(nameof(ScriptCompletions), "");
+                    Call? call =
+                        callsFit && insert == list.Span
+                            ? CallCompletion.Of(overloads, item.DisplayTextSuffix == "<>")
+                            : null;
                     items.Add(
                         ToLsp(
                             item,
                             index,
-                            UpToCaret(list.Span),
+                            insert,
                             list.Span,
                             item.DisplayText,
                             FilterText(item, list.Span),
                             isSnippet: false,
                             ImportGroup,
-                            returns is null ? null : CompletionSymbols.Display(returns)
+                            overloads.Count > 0 ? CompletionSymbols.Display(overloads[0].ReturnType) : null,
+                            call
                         )
                     );
                 }
@@ -278,6 +291,10 @@ internal sealed class ScriptCompletions
         // caret, and the rest stays after the item.
         TextSpan UpToCaret(TextSpan span) => TextSpan.FromBounds(span.Start, Math.Min(span.End, offset));
 
+        // A method's item that goes in as a call (CallCompletion), whose text is the method's name, puts in its
+        // parentheses: with the caret between them and the command that opens its parameter hints when it takes
+        // arguments, and else after them. Only "(" commits it, where anything does. One that names its type arguments
+        // puts in angle brackets before, with the caret between them first, and only "<" commits it.
         LspCompletionItem ToLsp(
             CompletionItem item,
             int index,
@@ -287,11 +304,30 @@ internal sealed class ScriptCompletions
             string filterText,
             bool isSnippet,
             char group,
-            string? type
+            string? type,
+            Call? call
         )
         {
             if (last.Edit is null || last.Insert != insert || last.Replace != replace)
                 last = (insert, replace, Edit(insert, replace));
+            string[]? commitCharacters = commit.Of(item);
+            if (call is { } shape)
+            {
+                string name = Snippets.Escape(newText);
+                (newText, isSnippet) = shape switch
+                {
+                    { NamesTypeArguments: true, TakesArguments: true } => (name + "<$1>($0)", true),
+                    { NamesTypeArguments: true } => (name + "<$1>()$0", true),
+                    { TakesArguments: true } => (name + "($0)", true),
+                    _ => (newText + "()", false),
+                };
+                if (commitCharacters is not [])
+                {
+                    commitCharacters = shape.NamesTypeArguments
+                        ? CallCompletion.TypeArgumentCommitCharacters
+                        : CallCompletion.CommitCharacters;
+                }
+            }
             LspCompletionEdit edit = last.Edit with { NewText = newText };
             string label = Label(item);
             return new LspCompletionItem(
@@ -303,9 +339,10 @@ internal sealed class ScriptCompletions
                 filterText == label ? null : filterText,
                 item.Rules.MatchPriority == MatchPriority.Preselect ? true : null,
                 Tags: item.Tags.Contains(DeprecatedTag) ? s_deprecated : null,
-                CommitCharacters: commit.Of(item),
+                CommitCharacters: commitCharacters,
                 InsertTextFormat: isSnippet ? Snippets.Format : null,
-                LabelDetails: type is null ? null : new LspCompletionItemLabelDetails(Description: type)
+                LabelDetails: type is null ? null : new LspCompletionItemLabelDetails(Description: type),
+                Command: call is { TakesArguments: true } ? CallCompletion.ParameterHints : null
             );
         }
     }
@@ -360,15 +397,11 @@ internal sealed class ScriptCompletions
             ? new LspCompletionEdit("", Insert: Range(insert), Replace: Range(replace))
             : new LspCompletionEdit("", Range: Range(insert));
 
-    /// <summary>Whether <paramref name="offset"/> is in a documentation comment.</summary>
-    private async Task<bool> IsInDocumentationAsync(int offset, CancellationToken cancellationToken)
-    {
-        SyntaxNode? root = await _script.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
-        return root
-            ?.FindToken(Math.Max(0, offset - 1), findInsideTrivia: true)
+    /// <summary>Whether <paramref name="offset"/> is in a documentation comment of <paramref name="root"/>.</summary>
+    private static bool IsInDocumentation(SyntaxNode root, int offset) =>
+        root.FindToken(Math.Max(0, offset - 1), findInsideTrivia: true)
             .Parent?.FirstAncestorOrSelf<DocumentationCommentTriviaSyntax>()
             is not null;
-    }
 
     /// <summary>
     /// The type of the receiver whose member the word at <paramref name="word"/> is
@@ -496,7 +529,8 @@ internal sealed class ScriptCompletions
     /// <summary>
     /// Where <paramref name="item"/> goes among items that match what was typed as well, and among all of them before
     /// anything is typed, as Rider orders them: the script's variables, locals and parameters first, then named
-    /// arguments, then members, as the globals', then those that every object has, then the rest, as types and
+    /// arguments, then fields, properties, events, constants and enum members, then methods (those of the receiver's
+    /// type, then inherited ones, then those that every object has), then extension methods, then the rest, as types and
     /// keywords. Roslyn's sort text orders each group. Types from namespaces that the script does not import come last
     /// (<see cref="ImportGroup"/>).
     /// </summary>
@@ -515,10 +549,19 @@ internal sealed class ScriptCompletions
                     return VariableGroup;
                 case WellKnownTags.Field:
                     return symbols?.IsScriptVariable(item) == true ? VariableGroup : MemberGroup;
-                case WellKnownTags.Method:
-                    return symbols?.IsObjectMethod(item) == true ? ObjectGroup : MemberGroup;
+                case WellKnownTags.Method or WellKnownTags.ExtensionMethod:
+                {
+                    MethodOwner? owner = symbols?.OwnerOf(item);
+                    owner ??= tag == WellKnownTags.ExtensionMethod ? MethodOwner.Extension : MethodOwner.Own;
+                    return owner switch
+                    {
+                        MethodOwner.Own => OwnMethodGroup,
+                        MethodOwner.Inherited => InheritedMethodGroup,
+                        MethodOwner.Object => ObjectGroup,
+                        _ => ExtensionGroup,
+                    };
+                }
                 case WellKnownTags.Property
-                or WellKnownTags.ExtensionMethod
                 or WellKnownTags.Event
                 or WellKnownTags.Constant
                 or WellKnownTags.EnumMember:
@@ -533,11 +576,14 @@ internal sealed class ScriptCompletions
 
     private const char NamedArgumentGroup = '1';
     private const char MemberGroup = '2';
-    private const char ObjectGroup = '3';
-    private const char OtherGroup = '4';
+    private const char OwnMethodGroup = '3';
+    private const char InheritedMethodGroup = '4';
+    private const char ObjectGroup = '5';
+    private const char ExtensionGroup = '6';
+    private const char OtherGroup = '7';
 
     /// <summary>The group of a type from a namespace that the script does not import (<see cref="Group"/>).</summary>
-    private const char ImportGroup = '5';
+    private const char ImportGroup = '8';
 
     /// <summary>The protocol's <c>CompletionItemKind</c> of Roslyn's first tag that names a kind.</summary>
     private static int Kind(CompletionItem item)

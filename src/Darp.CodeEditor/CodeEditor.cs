@@ -20,6 +20,7 @@ using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.LanguageClient;
 using Darp.CodeEditor.Loading;
 using Darp.CodeEditor.Popups;
+using Darp.CodeEditor.Scrolling;
 using Darp.CodeEditor.Search;
 using TextMateSharp.Internal.Types;
 using EditorSelection = AvaloniaEdit.Editing.Selection;
@@ -54,7 +55,10 @@ namespace Darp.CodeEditor;
 /// <see cref="ColorTheme"/>: syntax and language-server colors, background, selection, caret, line numbers, search and
 /// bracket matches, and the squiggles under diagnostics. Completion, hover and signature help are the editor's own
 /// popups, in the color theme's colors by VS Code's keys, which an app's styles don't reach; their prose takes the app's
-/// font, and code the editor's. The search bar and the text's scroll bars are the app's controls.
+/// font, and code the editor's. The text's scroll bars are the editor's own too, as VS Code's: 14 pixels wide, with
+/// marks under the vertical one's slider for errors, warnings, information, search matches, the occurrences of the
+/// symbol at the caret and the caret, and a press on its track brings the text there to the middle of the view. The
+/// search bar is made of the app's controls.
 /// </para>
 /// <para>
 /// Built in, with no settings: the current line is highlighted, whitespace shows inside the selection, and the view
@@ -224,6 +228,9 @@ public class CodeEditor : TemplatedControl
     /// <summary>The colors of the popups: <see cref="_theme"/>'s once it is loaded.</summary>
     private PopupColors _popupColors = PopupColors.Default;
 
+    /// <summary>The colors of <see cref="_theme"/>'s scroll bars and their marks.</summary>
+    private ScrollBarColors? _scrollBarColors;
+
     /// <summary>
     /// The grammars the editor loaded, by their source, all with the theme of the last one. An editor that switches
     /// between documents of several languages, as a tab control's does, colors a document of a language it showed
@@ -359,7 +366,10 @@ public class CodeEditor : TemplatedControl
     /// <summary>What the editor does for the shown document, for its key commands; null while it shows none.</summary>
     internal EditorView? View => _view;
 
-    /// <summary>Where the editor's work off the UI thread runs, such as ranking completion's items; tests hold it.</summary>
+    /// <summary>
+    /// Where the editor's work off the UI thread runs, such as ranking completion's items, searching and loading
+    /// grammars; tests hold it.
+    /// </summary>
     internal TaskScheduler BackgroundScheduler { get; init; } = TaskScheduler.Default;
 
     /// <summary>The occurrences of the symbol at the caret, for tests.</summary>
@@ -676,7 +686,7 @@ public class CodeEditor : TemplatedControl
             CreatedSearchBar,
             _semanticTokens.TryGetValue(document, out KeptSemanticTokens? kept) ? kept : null
         );
-        _view.SetColors(_theme, _colors, _iconColors, _popupColors);
+        _view.SetColors(_theme, _colors, _iconColors, _popupColors, _scrollBarColors);
         _searchBar?.Attach(this, part.TextArea, document);
         // The scroll position waits for the first layout: until then the view has no size and the document no height.
         _waitingForLayout = true;
@@ -742,12 +752,15 @@ public class CodeEditor : TemplatedControl
         if (_searchBar is null && _root is { } root && _shown is { } shown && _part is { } part)
         {
             var bar = new SearchBar { Colors = _colors };
+            bar.MatchesChanged += OnSearchMatchesChanged;
             root.Children.Add(bar);
             bar.Attach(this, part.TextArea, shown);
             _searchBar = bar;
         }
         return _shown is null ? null : _searchBar;
     }
+
+    private void OnSearchMatchesChanged() => _view?.OnSearchMatchesChanged();
 
     /// <summary>
     /// Removes the search panel that AvaloniaEdit's editor installs with each template, its input handler and its
@@ -973,11 +986,19 @@ public class CodeEditor : TemplatedControl
             theme,
             source,
             cancellation,
-            Task.Run(() =>
-            {
-                TextMateGrammar grammar = TextMateGrammar.Load(theme, source, clock);
-                return (grammar, BackgroundTextMateHighlighter.Prepare(grammar, text, firstLine, cancellation.Token));
-            })
+            Task.Factory.StartNew(
+                () =>
+                {
+                    TextMateGrammar grammar = TextMateGrammar.Load(theme, source, clock);
+                    return (
+                        grammar,
+                        BackgroundTextMateHighlighter.Prepare(grammar, text, firstLine, cancellation.Token)
+                    );
+                },
+                CancellationToken.None,
+                TaskCreationOptions.DenyChildAttach,
+                BackgroundScheduler
+            )
         );
         _loading = loading;
         WhenCompleted(loading.Result, () => OnLoaded(loading));
@@ -1022,7 +1043,9 @@ public class CodeEditor : TemplatedControl
             _colors = colors;
             _iconColors = SymbolIconColors.From(theme);
             _popupColors = PopupColors.From(theme, colors);
-            _view?.SetColors(theme, colors, _iconColors, _popupColors);
+            ScrollBarColors scrollBars = ScrollBarColors.From(theme, colors);
+            _scrollBarColors = scrollBars;
+            _view?.SetColors(theme, colors, _iconColors, _popupColors, scrollBars);
             _searchBar?.Colors = colors;
             TextArea textArea = part.TextArea;
             part.Background = colors.Background;
@@ -1032,6 +1055,8 @@ public class CodeEditor : TemplatedControl
             textArea.Caret.CaretBrush = colors.Caret;
             textArea.TextView.CurrentLineBackground = colors.CurrentLineBackground;
             textArea.TextView.CurrentLineBorder = colors.CurrentLineBorder;
+            // For the sliders of the scroll bars in the part's template.
+            scrollBars.Slider.ApplyTo(part.Resources);
         }
         if (_view?.Highlighter is { } highlighter && (highlighter.Grammar != grammar || firstScreen is not null))
             highlighter.SetGrammar(grammar, firstScreen);

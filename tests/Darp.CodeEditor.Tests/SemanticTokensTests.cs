@@ -31,6 +31,12 @@ public sealed class SemanticTokensTests(UiFixture ui)
     /// <summary>Light+'s text without a color of its own.</summary>
     private static readonly Color s_text = Color.Parse("#000000");
 
+    /// <summary>The pause after the view shows lines without current tokens, before it asks for them.</summary>
+    private static readonly TimeSpan s_afterScroll = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>The pause after the last edit, before the tokens are asked for again.</summary>
+    private static readonly TimeSpan s_afterEdit = TimeSpan.FromMilliseconds(300);
+
     private readonly UiFixture _ui = ui;
 
     /// <summary>The semantic tokens a server offers: for ranges and the whole text, or the whole text only.</summary>
@@ -41,13 +47,14 @@ public sealed class SemanticTokensTests(UiFixture ui)
     public Task Tokens_color_text_by_the_themes_semantic_colors_and_its_colors_of_VS_Codes_scopes(string offer) =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer("--semantic-tokens", offer);
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             string path = Path.Combine(AppContext.BaseDirectory, $"tokens-{offer}.txt");
             // Long words, so that each shows enough pixels of its color: the server names a token's type and modifiers.
             const string text = "stringLiteral_static class_deprecated variable_readonly variable_static plain_words";
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, text, path);
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using var window = await ShowServedAsync(document, time);
 
             (string Word, Color Color)[] words =
             [
@@ -78,10 +85,11 @@ public sealed class SemanticTokensTests(UiFixture ui)
     public Task Tokens_follow_typing_without_coloring_changed_text_and_are_asked_for_again() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options with { TimeProvider = new ManualTime() });
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "class one\nclass two");
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using var window = await ShowServedAsync(document, time);
             await Wait.UntilAsync(() =>
             {
                 window.Render();
@@ -106,11 +114,17 @@ public sealed class SemanticTokensTests(UiFixture ui)
             window.ColorAt(12).ShouldBe(s_text);
             window.ColorAt(13).ShouldBe(s_class);
             window.ColorAt(17).ShouldBe(s_class);
+            // The tokens are asked for again once the user pauses, and not before.
+            Hovers.Pass(window, time, s_afterEdit - TimeSpan.FromMilliseconds(1));
+            await CompletionTests.BarrierAsync(server, fake);
+            fake.LinesStartingWith("semanticTokens/").Count.ShouldBe(requests);
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
             await fake.WaitForAsync("semanticTokens/", requests + 1);
 
             // An edit outdates the request under way.
             window.Type("y");
             await fake.WaitForAsync("cancel ");
+            Hovers.Pass(window, time, s_afterEdit);
             await fake.WaitForAsync("semanticTokens/", requests + 2);
         });
 
@@ -118,12 +132,13 @@ public sealed class SemanticTokensTests(UiFixture ui)
     public Task A_document_shown_again_has_its_tokens_colors_before_the_server_answers_unless_its_text_changed() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument first = server.CreateDocument(CodeLanguage.PlainText, "class one");
             using CodeDocument second = server.CreateDocument(CodeLanguage.PlainText, "class two");
-            var editor = new CodeEditor { Document = first };
-            using var window = new EditorWindow(editor);
+            using var window = await ShowServedAsync(first, time);
+            CodeEditor editor = window.Editor;
             await Wait.UntilAsync(() =>
             {
                 window.Render();
@@ -152,11 +167,12 @@ public sealed class SemanticTokensTests(UiFixture ui)
     public Task Scrolling_to_lines_without_tokens_asks_for_them() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             string text = string.Concat(Enumerable.Range(0, 300).Select(i => $"class{i} class_static\n"));
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, text);
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            using var window = await ShowServedAsync(document, time);
             await Wait.UntilAsync(() =>
             {
                 window.Render();
@@ -165,7 +181,13 @@ public sealed class SemanticTokensTests(UiFixture ui)
             int last = text.LastIndexOf("class_static", StringComparison.Ordinal);
             window.ColorAt(last).ShouldBeNull();
 
+            // The view shows the lines once laid out, and asks for their tokens after a pause, and not before.
             window.Editor.ScrollTo(new TextRange(last, 0));
+            window.Layout();
+            Hovers.Pass(window, time, s_afterScroll - TimeSpan.FromMilliseconds(1));
+            await CompletionTests.BarrierAsync(server, fake);
+            fake.LinesStartingWith("semanticTokens/range").ShouldNotContain(line => line.EndsWith("-300"));
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(1));
 
             await Wait.UntilAsync(() =>
             {
@@ -289,18 +311,22 @@ public sealed class SemanticTokensTests(UiFixture ui)
     public Task Only_editors_that_show_a_document_ask_for_its_tokens_and_hover() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             string hiddenPath = Path.Combine(AppContext.BaseDirectory, "hidden.txt");
             string shownPath = Path.Combine(AppContext.BaseDirectory, "shown.txt");
             using CodeDocument hidden = server.CreateDocument(CodeLanguage.PlainText, "class hidden", hiddenPath);
             using CodeDocument withoutWindow = server.CreateDocument(CodeLanguage.PlainText, "class alone");
             using CodeDocument shown = server.CreateDocument(CodeLanguage.PlainText, "class shown", shownPath);
+            Task served = ServedAsync(shown);
             await Wait.UntilAsync(() => hidden.Diagnostics.Count == 1 && withoutWindow.Diagnostics.Count == 1);
             // An editor out of the visual tree shows nothing.
             var detached = new CodeEditor { Document = withoutWindow };
+            await served;
 
             using var window = new EditorWindow(new CodeEditor { Document = shown });
+            Hovers.Pass(window, time, s_afterScroll);
 
             await fake.WaitForAsync("semanticTokens/");
             // The server reads in order: a request about another document, sent before, would be in the log by now.
@@ -309,4 +335,27 @@ public sealed class SemanticTokensTests(UiFixture ui)
             fake.LinesStartingWith("hover ").ShouldBeEmpty();
             GC.KeepAlive(detached);
         });
+
+    /// <summary>
+    /// Shows <paramref name="document"/> once its server serves it, and lets the pause pass after which the view asks
+    /// for the tokens of its lines.
+    /// </summary>
+    private static async Task<EditorWindow> ShowServedAsync(CodeDocument document, ManualTime time)
+    {
+        await ServedAsync(document);
+        var window = new EditorWindow(new CodeEditor { Document = document });
+        Hovers.Pass(window, time, s_afterScroll);
+        return window;
+    }
+
+    /// <summary>
+    /// Completes once the editors have heard that the server serves <paramref name="document"/>, which it opens after
+    /// its start: from then on, the views ask it for tokens. To be called before it does.
+    /// </summary>
+    private static Task ServedAsync(CodeDocument document)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        document.LanguageFeaturesChanged += (_, _) => told.TrySetResult();
+        return Wait.ForAsync(told.Task);
+    }
 }

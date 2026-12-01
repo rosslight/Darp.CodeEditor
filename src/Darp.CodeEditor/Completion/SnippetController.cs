@@ -11,13 +11,16 @@ namespace Darp.CodeEditor.Completion;
 
 /// <summary>
 /// The snippet session of one editor's view of a document: once a snippet goes in, its first stop is selected, and Tab
-/// and Shift+Tab select the next and the previous stop.
+/// and Shift+Tab select the next and the previous stop. Typing the closing character that follows the selected stop,
+/// of a pair around it, selects the next stop too (<see cref="OnTextInput"/>).
 /// </summary>
 /// <remarks>
-/// The stops follow the edits, and the selected stop grows as the user types at its edges. The session ends at the final
-/// stop, on <see cref="End"/>, as for Escape, when the selection leaves the stops, when the step that inserted the snippet
-/// is undone, when a change removes all of its text, and when the editor stops showing the document. A snippet that goes
-/// in during a session replaces it. The stops show in the theme's snippet tab stop colors.
+/// The stops follow the edits, and the selected stop grows as the user types at its edges. Once selected, an empty stop
+/// between a pair, as the arguments' in <c>Name(|)</c>, steps over and deletes as a pair that typing closed
+/// (<see cref="AutoClosingPairs.TakeAroundCaret"/>). The session ends at the final stop, on <see cref="End"/>, as for
+/// Escape, when the selection leaves the stops, when the step that inserted the snippet is undone, when a change
+/// removes all of its text, and when the editor stops showing the document. A snippet that goes in during a session
+/// replaces it. The stops show in the theme's snippet tab stop colors.
 /// </remarks>
 internal sealed class SnippetController : IBackgroundRenderer, IDisposable
 {
@@ -27,17 +30,19 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
     private readonly TextArea _textArea;
     private readonly TextDocument _buffer;
     private readonly CodeDocument _document;
+    private readonly AutoClosingPairs _pairs;
     private TextAreaColors? _colors;
     private Session? _session;
 
     /// <summary>Whether the controller selects a stop: it does not follow its own selection.</summary>
     private bool _selecting;
 
-    public SnippetController(TextArea textArea, CodeDocument document)
+    public SnippetController(TextArea textArea, CodeDocument document, AutoClosingPairs pairs)
     {
         _textArea = textArea;
         _buffer = textArea.Document;
         _document = document;
+        _pairs = pairs;
         _buffer.Changing += OnBufferChanging;
         _buffer.TextChanged += OnBufferTextChanged;
         _textArea.Caret.PositionChanged += OnSelectionChanged;
@@ -119,6 +124,31 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Typed text, before typing takes it: the closing character of the pair around the selected stop, typed at the
+    /// stop's end right before that character, goes on to the next stop, as Tab does, as <c>&gt;</c> in
+    /// <c>Name&lt;T|&gt;()</c> goes on to the arguments; not after a backslash that escapes it, nor while the stop's
+    /// text leaves one of the pair's openings unclosed, as <c>List&lt;int</c> does
+    /// (<see cref="AutoClosingPairs.Closes"/>).
+    /// </summary>
+    public void OnTextInput(TextInputEventArgs e)
+    {
+        if (_session is not { } session || e.Text is not [char typed] || !_textArea.Selection.IsEmpty)
+            return;
+        Stop selected = session.Stops[session.Current];
+        int caret = _textArea.Caret.Offset;
+        if (
+            caret == selected.EndOffset
+            && caret < _buffer.TextLength
+            && _buffer.GetCharAt(caret) == typed
+            && _pairs.Closes(selected.StartOffset, caret, typed)
+        )
+        {
+            Move(session, 1);
+            e.Handled = true;
+        }
+    }
+
     /// <summary>Ends the session; the text and the selection stay as they are.</summary>
     /// <returns>Whether a session ran.</returns>
     public bool End()
@@ -190,6 +220,8 @@ internal sealed class SnippetController : IBackgroundRenderer, IDisposable
             _textArea.Selection = Selection.Create(_textArea, start, end);
         _textArea.Caret.Offset = end;
         _selecting = false;
+        if (start == end)
+            _pairs.TakeAroundCaret();
         _textArea.Caret.BringCaretToView();
         if (session.Current == session.Stops.Count - 1)
             End();
