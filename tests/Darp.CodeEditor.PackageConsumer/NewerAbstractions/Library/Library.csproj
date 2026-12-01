@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Needs a newer version of the runner's interfaces than the runner loads. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner.Abstractions" Version="$(DarpCodeEditorVersion).1" />
+  </ItemGroup>
+</Project>

@@ -24,6 +24,8 @@ dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript.Runner.Abstractions" -c Rele
 # Packing the runner builds its helper, which is no reference of the package and so needs a restore of its own.
 dotnet restore "$repo/src/Darp.CodeEditor.CSharpScript.Runner.Process"
 dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript.Runner" -c Release -o "$work/feed" "-p:Version=$version"
+# Newer interfaces than the runner carries, which a script API that must fail needs.
+dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript.Runner.Abstractions" -c Release -o "$work/feed" "-p:Version=$version.1"
 cd "$work"
 export DarpCodeEditorVersion=$version
 DarpStreamJsonRpcVersion=$(sed -n 's/.*Include="StreamJsonRpc" Version="\([^"]*\)".*/\1/p' "$repo/Directory.Packages.props")
@@ -237,6 +239,7 @@ echo "=== What must fail"
 expect_failure Incompatible/App NU1107
 expect_failure SharedFramework/App Microsoft.AspNetCore.App
 expect_failure NewerBridge/App "NU1605.*Nerdbank.Streams"
+expect_failure NewerAbstractions/App "NU1605.*Darp.CodeEditor.CSharpScript.Runner.Abstractions"
 
 # The helpers' runtime, ReadyToRun compiler and app host come from the app's restore when its project sets
 # PublishReadyToRun: a build or publish without restore then needs no package from the internet, only those of this
