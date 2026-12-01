@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Language servers that ship with a Darp.CodeEditor app as JavaScript bundles, on a QuickJS host with nothing to install: what the JSON package runs on, and how an app ships its own.</Description>
+    <Description>Language servers that ship with a Darp.CodeEditor app as JavaScript bundles, on a QuickJS host with nothing to install: what the JSON and YAML packages share, and how an app ships its own.</Description>
     <!-- The npm packages that the language packages' builds bundle into their servers. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Server/node_modules/**</DefaultItemExcludes>
   </PropertyGroup>
@@ -14,6 +14,7 @@
   <ItemGroup>
     <!-- The language packages register their schemas through it. -->
     <InternalsVisibleTo Include="Darp.CodeEditor.Json" />
+    <InternalsVisibleTo Include="Darp.CodeEditor.Yaml" />
     <InternalsVisibleTo Include="Darp.CodeEditor.BundledServers.Tests" />
     <InternalsVisibleTo Include="Darp.CodeEditor.Benchmarks" />
   </ItemGroup>

@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 namespace Darp.CodeEditor.BundledServers.Tests;
 
 /// <summary>
-/// A check that is still running when its document changes, or closes and opens again, as the JSON server publishes
-/// its own: here one of a server whose checks wait for the client. The old text's problems would cover the new
+/// A check that is still running when its document changes, or closes and opens again, as the JSON and YAML servers
+/// publish theirs: here one of a server whose checks wait for the client. The old text's problems would cover the new
 /// text.
 /// </summary>
 public sealed class LateCheckTests

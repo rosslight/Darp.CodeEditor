@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>YAML with JSON schemas in Darp.CodeEditor: yaml-language-server as a language server that ships with the app, with nothing to install.</Description>
+    <ServerBundleName>yaml-server</ServerBundleName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Darp.CodeEditor.BundledServers\Darp.CodeEditor.BundledServers.csproj" />
+  </ItemGroup>
+  <Import Project="..\ServerBundle.targets" />
+</Project>

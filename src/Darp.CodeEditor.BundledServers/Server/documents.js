@@ -1,4 +1,4 @@
-// How the JSON server keeps its documents' parses and publishes their diagnostics.
+// How the JSON and YAML servers keep their documents' parses and publish their diagnostics.
 
 /** How long a server waits after a document's last change before it checks it, as VS Code's servers do. */
 const validationDelay = 300;

@@ -65,7 +65,7 @@ jobs:
           dotnet test --no-build --no-progress --results-directory ./coverage-results \
             --coverlet --coverlet-output-format cobertura \
             --coverlet-include "[Darp.CodeEditor]*" --coverlet-include "[Darp.CodeEditor.Lsp]*" \
-            --coverlet-include "[Darp.CodeEditor.BundledServers]*" --coverlet-include "[Darp.CodeEditor.Json]*" \
+            --coverlet-include "[Darp.CodeEditor.BundledServers]*" --coverlet-include "[Darp.CodeEditor.Json]*" --coverlet-include "[Darp.CodeEditor.Yaml]*" \
             --coverlet-exclude "[*.Tests*]*"
 
       # Pull requests from forks get a read-only token, and the action fails without write access. On main it writes

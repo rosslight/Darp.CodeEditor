@@ -6,8 +6,8 @@ namespace Darp.CodeEditor.BundledServers;
 
 /// <summary>
 /// Starts language servers that are JavaScript bundles, each in a process of the QuickJS host from Darp.QuickJs.Native,
-/// so that the app's users need nothing installed. The JSON server of Darp.CodeEditor.Json is such a bundle, and an app
-/// ships its own with a <c>BundledServer</c> item in its project.
+/// so that the app's users need nothing installed. The JSON and YAML servers of Darp.CodeEditor are such bundles, and an
+/// app ships its own with a <c>BundledServer</c> item in its project.
 /// </summary>
 public static partial class BundledServer
 {

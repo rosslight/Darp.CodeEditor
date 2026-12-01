@@ -1,0 +1,6 @@
+<Project>
+  <!-- The YAML server's bundle and its notices, in helpers/yaml-server/ of an app. -->
+  <ItemGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+    <BundledServer Include="$(MSBuildThisFileDirectory)../helpers/yaml-server/*" Name="yaml-server" />
+  </ItemGroup>
+</Project>

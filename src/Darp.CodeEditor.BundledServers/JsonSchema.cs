@@ -4,7 +4,7 @@ using Avalonia.Platform;
 namespace Darp.CodeEditor.BundledServers;
 
 /// <summary>
-/// A JSON schema for the JSON language server, and the files it applies to. The server finds it by its URI,
+/// A JSON schema for the JSON and YAML language servers, and the files it applies to. The server finds it by its URI,
 /// also when a document or another schema names it.
 /// </summary>
 /// <param name="Uri">
@@ -15,7 +15,7 @@ public sealed record JsonSchema(Uri Uri)
 {
     /// <summary>
     /// The names or glob patterns of the files whose documents the schema checks, such as <c>config.json</c> or
-    /// <c>*.app.json</c>. A pattern without a <c>/</c> matches in any folder. Empty: the schema only serves documents
+    /// <c>*.app.yaml</c>. A pattern without a <c>/</c> matches in any folder. Empty: the schema only serves documents
     /// and schemas that name it, as the target of a <c>$ref</c>.
     /// </summary>
     public IReadOnlyList<string> FileMatch { get; init; } = [];

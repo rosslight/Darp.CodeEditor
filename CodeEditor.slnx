@@ -9,6 +9,7 @@
     <Project Path="src/Darp.CodeEditor.CSharpScript.Runner.Process/Darp.CodeEditor.CSharpScript.Runner.Process.csproj" />
     <Project Path="src/Darp.CodeEditor.BundledServers/Darp.CodeEditor.BundledServers.csproj" />
     <Project Path="src/Darp.CodeEditor.Json/Darp.CodeEditor.Json.csproj" />
+    <Project Path="src/Darp.CodeEditor.Yaml/Darp.CodeEditor.Yaml.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Darp.CodeEditor.Tests/Darp.CodeEditor.Tests.csproj" />

@@ -1,11 +1,12 @@
-// Proves the bundled language servers from a customer's point of view, the JSON server and one of the app's own, which
-// its BundledServer item ships: each starts from where the build put it and checks a document, before Avalonia is set
-// up. Exits with 0 when every check passes.
+// Proves the bundled language servers from a customer's point of view, the JSON and YAML servers and one of the app's
+// own, which its BundledServer item ships: each starts from where the build put it and checks a document, before
+// Avalonia is set up. Exits with 0 when every check passes.
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Darp.CodeEditor;
 using Darp.CodeEditor.BundledServers;
 using Darp.CodeEditor.Json;
+using Darp.CodeEditor.Yaml;
 
 var errors = new List<string>();
 string helpers = Path.Combine(AppContext.BaseDirectory, "helpers");
@@ -21,7 +22,7 @@ string rid =
 string host = Path.Combine(helpers, "quickjs", rid, executable);
 Check(File.Exists(host), $"The host is not at {host}.");
 Check(File.Exists(Path.Combine(helpers, "quickjs", "LICENSE.md")), "The host has no license next to it.");
-foreach (string server in new[] { "json-server" })
+foreach (string server in new[] { "json-server", "yaml-server" })
 {
     Check(File.Exists(Path.Combine(helpers, server, "server.js")), $"helpers/{server}/server.js is missing.");
     Check(File.Exists(Path.Combine(helpers, server, "THIRD-PARTY-NOTICES.txt")), $"{server} has no notices.");
@@ -50,6 +51,28 @@ try
         await UntilAsync(
             () => document.Diagnostics.Any(d => d.Message.Contains("Expected \"integer\"")),
             "The JSON server did not check the document against the app's schema."
+        );
+    }
+    await using (
+        LanguageServer yaml = YamlLanguageServer.Create(
+            [
+                new JsonSchema(new Uri("avares://LanguageServers/Schemas/settings.schema.json"))
+                {
+                    FileMatch = ["settings.yaml"],
+                },
+            ],
+            Console.Error.WriteLine
+        )
+    )
+    {
+        using CodeDocument document = yaml.CreateDocument(
+            CodeLanguage.Yaml,
+            "fontSize: large\n",
+            Path.Combine(folder, "settings.yaml")
+        );
+        await UntilAsync(
+            () => document.Diagnostics.Any(d => d.Message.Contains("Expected \"integer\"")),
+            "The YAML server did not check the document against the app's schema."
         );
     }
     await using (
