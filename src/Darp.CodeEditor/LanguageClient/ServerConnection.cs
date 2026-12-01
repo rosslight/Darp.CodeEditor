@@ -275,10 +275,11 @@ internal sealed class ServerConnection
     /// while the document stays open in it.
     /// </summary>
     /// <remarks>
-    /// The request goes out for the text that the server has, read in one step with sending it, so that no change comes
-    /// between; the list's edits are offsets of that text. A request that waited for the server's start was asked for
-    /// an older text, the same up to its position while its answer counts: a change before the position makes the
-    /// editor ask again, and drop this answer.
+    /// The request goes out for the text that the server has when it reads it, and its answer is read against that
+    /// text: the text of the last <c>didOpen</c> or <c>didChange</c> written before it, read when the request is
+    /// written. The write loop writes messages in order, and such a message that waits to be written takes what is
+    /// typed until then, also after the request was queued. The editor asked for an older text, the same up to the
+    /// position while the answer counts: a change before the position makes it ask again, and drop this answer.
     /// </remarks>
     /// <param name="document">The document.</param>
     /// <param name="word">
@@ -299,40 +300,60 @@ internal sealed class ServerConnection
             if (
                 _running is not { Features.Completion: { } provider } running
                 || !_documents.TryGetValue(document, out OpenDocument? open)
-                || open.Latest is not { } known
             )
             {
                 return Task.FromResult<CompletionList?>(null);
             }
             JsonRpcConnection rpc = running.Rpc;
             string uri = open.Uri;
-            var parameters = new CompletionParams(
-                new TextDocumentIdentifier(uri),
-                Positions.ToLsp(known.GetPosition(word.End)),
-                new CompletionContext(trigger.Kind, trigger.Character?.ToString())
-            );
-            Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? resolve = provider.Resolves
-                ? (item, token) =>
-                    // Only while the document is open in this process as it was when the item came, as every request.
-                    Target(document) is { } now
-                    && now.Rpc == rpc
-                    && now.Uri == uri
-                        ? RequestForEditorAsync(
-                            rpc,
-                            "completionItem/resolve",
-                            writer => item.Source.WriteTo(writer),
-                            result => CompletionList.Resolved(item, result, known),
-                            token
-                        )
-                        : Task.FromResult<CompletionItem?>(null)
-                : null;
+            var context = new CompletionContext(trigger.Kind, trigger.Character?.ToString());
+            // Read as the request is written, under the lock: the text of the didOpen or didChange written before it.
+            TextSnapshot? asked = null;
             return RequestForEditorAsync(
                 rpc,
                 "textDocument/completion",
-                writer => JsonSerializer.Serialize(writer, parameters, LspJsonContext.Default.CompletionParams),
-                result => CompletionList.Read(result, known, word, provider.CommitCharacters, resolve),
+                writer =>
+                {
+                    TextSnapshot? sent;
+                    lock (_lock)
+                        asked = sent = open.Sent;
+                    // Closed meanwhile: the server has no such document, and its answer counts for nothing.
+                    TextPosition position = (sent ?? document.Owner.CurrentSnapshot).GetPosition(word.End);
+                    JsonSerializer.Serialize(
+                        writer,
+                        new CompletionParams(new TextDocumentIdentifier(uri), Positions.ToLsp(position), context),
+                        LspJsonContext.Default.CompletionParams
+                    );
+                },
+                result =>
+                {
+                    TextSnapshot? text;
+                    lock (_lock)
+                        text = asked;
+                    return text is null
+                        ? null
+                        : CompletionList.Read(result, text, word, provider.CommitCharacters, ResolveIn(text));
+                },
                 cancellationToken
             );
+
+            Func<CompletionItem, CancellationToken, Task<CompletionItem?>>? ResolveIn(TextSnapshot text) =>
+                provider.Resolves
+                    ? (item, token) =>
+                        // Only while the document is open in this process as it was when the item came, as every
+                        // request.
+                        Target(document) is { } now
+                        && now.Rpc == rpc
+                        && now.Uri == uri
+                            ? RequestForEditorAsync(
+                                rpc,
+                                "completionItem/resolve",
+                                writer => item.Source.WriteTo(writer),
+                                result => CompletionList.Resolved(item, result, text),
+                                token
+                            )
+                            : Task.FromResult<CompletionItem?>(null)
+                    : null;
         }
     }
 
@@ -1056,8 +1077,11 @@ internal sealed class ServerConnection
         /// <summary>The URI that the server knows the document by.</summary>
         public string Uri { get; }
 
-        /// <summary>Guarded: what the server has once the queued message is written; null once closed.</summary>
-        public TextSnapshot? Latest => _latest;
+        /// <summary>
+        /// Guarded: the text of the last <c>didOpen</c> or <c>didChange</c> written, or being written: what the server
+        /// has when it reads a message written after it. Null before the first, and once closed.
+        /// </summary>
+        public TextSnapshot? Sent => _writing ?? (_sent.Count > 0 ? _sent[^1] : null);
 
         /// <summary>What names the document in the server's URIs, whatever form they take.</summary>
         public string Identity { get; }

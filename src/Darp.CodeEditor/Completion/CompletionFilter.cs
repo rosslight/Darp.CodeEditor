@@ -88,8 +88,9 @@ internal sealed class CompletionFilter
 
     /// <summary>
     /// Whether the rows that show are left behind: the caret left the word that their answer was asked for, as for a
-    /// trigger character, while a newer request is under way, whose answer takes their place. No key, click or commit
-    /// character commits from them, and an accept does not wait for a later answer either.
+    /// trigger character, and a newer request or answer exists, whose list takes their place, also while their own
+    /// filter for the current text still runs. No key, click or commit character commits from them, and an accept does
+    /// not wait for a later answer either.
     /// </summary>
     public bool IsLeftBehind => _shown is { } shown && IsLeftBehindAt(CurrentKey(shown.Answer));
 
@@ -342,9 +343,9 @@ internal sealed class CompletionFilter
 
     /// <summary>
     /// Whether the rows for <paramref name="key"/> are left behind: the caret left the word that their answer was asked
-    /// for, as for a trigger character, while a newer request is under way, whose answer takes their place.
+    /// for, as for a trigger character, and a newer request or answer exists, whose list takes their place.
     /// </summary>
-    private bool IsLeftBehindAt(FilterKey key) => _owner.Asking && !IsInAskedWord(key);
+    private bool IsLeftBehindAt(FilterKey key) => !IsInAskedWord(key) && _owner.IsSuperseded(key.Answer);
 
     /// <summary>Whether the caret of <paramref name="key"/> is in the word that its answer was asked for.</summary>
     private bool IsInAskedWord(FilterKey key) =>

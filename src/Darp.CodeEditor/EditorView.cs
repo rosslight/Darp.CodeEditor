@@ -241,13 +241,16 @@ internal sealed class EditorView : IDisposable
         _signatureHelp.Close();
     }
 
-    /// <summary>A command that moves the caret or the selection ends completion: its list was for the word at the caret.</summary>
+    /// <summary>
+    /// A command that moves the caret or the selection ends completion: its list was for the word at the caret. So do
+    /// undo and redo, also where the caret stays: the text that completion was asked for is no longer there.
+    /// </summary>
     private bool Run(string id, Func<string, bool> run)
     {
         TextSelection before = _editor.Selection;
         if (!run(id))
             return false;
-        if (_editor.Selection != before)
+        if (_editor.Selection != before || id is CodeEditorCommands.Undo or CodeEditorCommands.Redo)
             _completion.Close();
         return true;
     }

@@ -2788,6 +2788,169 @@ public sealed class CompletionTests(UiFixture ui)
         });
 
     [Fact]
+    public Task Tab_on_an_item_asked_for_behind_a_change_still_to_be_written_replaces_the_word_that_the_server_has() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            // As a server answers at "Con|sole": the item inserts over "Con" and replaces "Console".
+            JsonNode items = Parse(
+                """
+                { "items": [ { "label": "Console", "textEdit": { "newText": "Console",
+                  "insert": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 3 } },
+                  "replace": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 7 } }
+                } } ] }
+                """
+            );
+            using CodeDocument answer = await SetCompletionAsync(server, fake, items);
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Conole.WriteLine(");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            // The server reads the body of the next message only once the signal file exists: behind a message larger
+            // than a pipe holds, the client's messages wait to be written.
+            string signal = Path.Combine(Path.GetTempPath(), $"peek-{Guid.NewGuid():N}");
+            using CodeDocument command = server.CreateDocument(FakeServer.Commands, $"peek {signal}");
+            await fake.WaitForAsync("peeking");
+            try
+            {
+                using CodeDocument large = server.CreateDocument(CodeLanguage.PlainText, new string('x', 4_000_000));
+                await fake.WaitForAsync("peeked into a message");
+                // A change waits to be written, completion is asked for behind it, and what is typed then joins that
+                // change: the server has it when it reads the request.
+                document.Replace(new TextRange(17, 0), ")");
+                window.Editor.Selection = new TextSelection(3);
+                window.Press(Key.Space, KeyModifiers.Control);
+                window.Type("s");
+            }
+            finally
+            {
+                await File.WriteAllTextAsync(signal, "", TestContext.Current.CancellationToken);
+            }
+            await WaitForLabelsAsync(window, ["Console"]);
+
+            window.Press(Key.Tab);
+
+            document.Text.ShouldBe("Console.WriteLine()");
+            File.Delete(signal);
+        });
+
+    [Fact]
+    public Task Enter_after_the_answer_for_a_trigger_character_came_commits_no_row_of_the_word_before() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                Items("System.Console", "System.Collections")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "System");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            await OpenAsync(window, 6);
+            using CodeDocument members = await SetCompletionAsync(server, fake, Items("Math"));
+            ranking.Hold();
+            TypeAlone(window, ".");
+            // The answer for the dot has come, and the filters of both lists wait.
+            await Wait.UntilAsync(() => ranking.Held >= 2);
+
+            PressAlone(window, Key.Enter);
+
+            document.Text.ShouldBe("System." + document.LineBreak);
+        });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Asked_by_key_an_empty_incomplete_answer_for_a_word_left_behind_gives_way_to_the_next_answer(
+        bool items
+    ) =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            var time = new ManualTime();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "one");
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+            window.Editor.Selection = new TextSelection(3);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await fake.WaitForAsync("completion ");
+            Hovers.Pass(window, time, TimeSpan.FromMilliseconds(50));
+            window.Type(" t");
+
+            // The first answer has nothing, incomplete: typing on in the new word asks again, and that answer waits.
+            using CodeDocument nothing = await SetCompletionAsync(
+                server,
+                fake,
+                new JsonObject { ["isIncomplete"] = true, ["items"] = new JsonArray() }
+            );
+            using CodeDocument released = await CommandAsync(
+                server,
+                fake,
+                "release-completion\nhold-completion",
+                "holding completion",
+                2
+            );
+            await fake.WaitForAsync("completion ", 2);
+            await ranking.RanAsync();
+            await EditorWindow.RunPostedJobsAsync();
+            List(window).ShouldNotBeNull().Message.ShouldBe("Loading…");
+
+            using CodeDocument next = await SetCompletionAsync(server, fake, items ? Items("two", "three") : Items());
+            using CodeDocument release = await CommandAsync(
+                server,
+                fake,
+                "release-completion",
+                "released completion",
+                2
+            );
+
+            if (items)
+                await WaitForLabelsAsync(window, ["three", "two"]);
+            else
+                await Wait.UntilAsync(() => List(window)?.Message == "No suggestions.");
+        });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Undo_ends_completion_also_when_the_caret_stays(bool empty) =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                empty ? Items() : Items("one", "onerous")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "one");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            // Typed, and what typing opened closed: undo takes the "x" away and leaves the caret where it is.
+            window.Editor.Selection = new TextSelection(3);
+            window.Type("x");
+            window.Press(Key.Escape);
+            window.Press(Key.Left);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return List(window) is { } list && (empty ? list.Message is not null : list.Items.Count > 0);
+            });
+
+            window.Press(Key.Z, EditorWindow.Command);
+
+            document.Text.ShouldBe("one");
+            window.Editor.Selection.ShouldBe(new TextSelection(3));
+            window.Layout();
+            List(window).ShouldBeNull();
+        });
+
+    [Fact]
     public Task Asked_by_key_a_list_that_typing_filters_empty_stays_frozen_while_the_caret_is_in_a_word() =>
         _ui.Run(async () =>
         {

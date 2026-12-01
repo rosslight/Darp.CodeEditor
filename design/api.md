@@ -520,12 +520,14 @@ How the client talks to a server, where the protocol leaves a choice:
     where typing opens completion. Asked for by key, once completion has waited 50 ms on the document's clock for an
     answer, from the first request that no answer followed, it says "Loading…" whenever the list shows nothing, until an
     answer comes, as in VS Code; a newer request goes on with that wait, and "Loading…" moves to its word. Rows of a
-    word that the caret left while a newer request is under way, as after a trigger character, go, also when some still
-    match; no key, click or commit character commits from them, and an accept key does its normal action at once. "No
-    suggestions." stays, also while moving back in the word asks again. Completion opened by typing shows neither
-    message. Ctrl+Space also applies while the server starts, restarts, or runs without having opened the document yet:
-    its request is a slow one, which waits until the server has opened the document (as editors ask, above) and is then
-    sent for the text that the server has, at the position where it was asked, which a change before it would have made
+    word that the caret left once a newer request or answer exists, as after a trigger character, go, also when some
+    still match; no key, click or commit character commits from them, and an accept key does its normal action at once.
+    "No suggestions." stays, also while moving back in the word asks again, and an empty answer for a word left behind
+    keeps "Loading…" while the newer request waits, until its answer replaces it. Completion opened by typing shows
+    neither message. Ctrl+Space also applies while the server starts, restarts, or runs without having opened the
+    document yet: its request is a slow one, which waits until the server has opened the document (as editors ask,
+    above) and is then sent for the text that the server has when it reads the request, that of the `didOpen` or
+    `didChange` written before it, at the position where it was asked, which a change before it would have made
     completion ask for again; the answer's edits are offsets of that text, and what was typed since filters it. A server
     that opens the document without completion, and a start that ends first, answer it with nothing, so it says "No
     suggestions.". A server that starts or stops serving the document ends a list that shows; a request under way ends
@@ -1333,8 +1335,8 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
 - icons in Light+ and Dark+ in VS Code's light and dark colors, and in a theme's own `symbolIcon.methodForeground`, in
   the rendered pixels; the list in a dark `ThemeVariantScope` of a light window as a dark popup, in its pixels,
   inside a small window, and above its line when there is no room below;
-- completion ends on Escape, on leaving the word, on focus loss, when its line scrolls out of view, and when the
-  server stops serving the document;
+  - completion ends on Escape, on leaving the word, on undo and redo also where the caret stays, on focus loss, when its
+  line scrolls out of view, and when the server stops serving the document;
 - asked for by key, "Loading…" shows once the request has waited 50 ms, with a clock that the test advances, not a
   millisecond before, and stays while the user types and while moving back asks again, until the answer's list shows;
   typing that opens completion shows no such message. An empty answer says "No suggestions." while the user types on in
@@ -1342,17 +1344,19 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
   character typed while a list asked for by key shows asks again, and the new list shows. Ctrl+Space while the start's
   settings hold back the document says "Loading…" at 50 ms, waits, and asks once the server opened it, for the position
   of the key, in the text that the server opened, whose answer the word typed meanwhile filters, and Tab on its item
-  replaces the word as the server has it; the request waits in the client, and the server hears of it only after the
-  document opened. It says "No suggestions." when the server opens the document without completion, when the process
-  does not answer `initialize` within its 60 s, when the process ends after the request went out, and when the server is
-  disposed, after which the key no longer applies, as without a server; and that message stays when the server is
-  disposed later. "Loading…" shows 50 ms after the key also when the server opened the document before; when rows that a
-  trigger character left with nothing go only after 50 ms; and while a restart's next process starts. Rows of a word
-  that fast typing left behind, and rows of the word before a trigger character that still match, go while its request
-  waits, and Enter then commits none of them but breaks the line at once, nor does Enter or Tab commit from the answer
-  that comes next, nor a click on a frozen row of the word left behind; "No suggestions." stays while a word typed after
-  it asks again and while moving back in the word asks again, and no row of an answer held when the server stopped shows
-  again; "Loading…" moves to the word after the trigger character; and Shift+Right ends the list and "No suggestions.";
+  replaces the word as the server has it, also when what was typed after the request joins a change still waiting to be
+  written before it; the request waits in the client, and the server hears of it only after the document opened. It says
+  "No suggestions." when the server opens the document without completion, when the process does not answer `initialize`
+  within its 60 s, when the process ends after the request went out, and when the server is disposed, after which the
+  key no longer applies, as without a server; and that message stays when the server is disposed later. "Loading…" shows
+  50 ms after the key also when the server opened the document before; when rows that a trigger character left with
+  nothing go only after 50 ms; and while a restart's next process starts. Rows of a word that fast typing left behind,
+  and rows of the word before a trigger character that still match, go while its request waits, and Enter then commits
+  none of them but breaks the line at once, nor does Enter or Tab commit from the answer that comes next, nor Enter once
+  that answer came while the rows' own filter still runs, nor a click on a frozen row of the word left behind; "No
+  suggestions." stays while a word typed after it asks again and while moving back in the word asks again, and no row of
+  an answer held when the server stopped shows again; "Loading…" moves to the word after the trigger character; and
+  Shift+Right ends the list and "No suggestions.";
 - signature help opens on "(" with the active parameter in bold and its Markdown, moves the parameter at once on ",",
   asks again only after 120 ms without an edit, with a clock that the test advances, also after an edit that leaves
   the caret where it was, shows the other signatures on
