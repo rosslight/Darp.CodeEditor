@@ -42,11 +42,15 @@ if (compilation.Succeeded)
 | `Darp.CodeEditor` | `CodeEditor`, `CodeEditorCommands`, `CodeDocument`, `CodeLanguage`, `LanguageServer`, `LanguageServerOptions`, `LanguageServerSettingsRequest`, `LanguageServerState`, `CodeEditorColorTheme`, `CodeEditorViewState`, `CodeEditorStyles`, `TextSnapshot`, `TextRange`, `TextPosition`, `TextSelection`, `Indentation`, `Diagnostic`, `DiagnosticSeverity` |
 | `Darp.CodeEditor.CSharpScript` | `CSharpScriptServer`, `CSharpScriptServerOptions`, `CSharpScriptEnvironment<TGlobals>`, `CSharpScriptDocument<TGlobals>`, `CSharpScriptCompilation<TGlobals>`, `CSharpScriptAssembly<TGlobals>`, `CSharpCodeLanguage` (adds `CodeLanguage.CSharp`) |
 | `Darp.CodeEditor.CSharpScript.Runner` | `CSharpScriptSession` (starts sessions, and scripts in them), `CSharpScriptSession<TSessionSide, TSessionObject>`, `CSharpScriptSessionOptions`, `CSharpScriptRun`, `CSharpScriptException`, `CSharpScriptSessionExit`, `CSharpScriptSessionExitReason`, and the contracts that runner-side script APIs implement: `IScriptSessionObject<TSelf, TAppSide>`, `IScriptGlobalsFactory<TGlobals, TInput>`, `IScriptGlobalsFactory<TGlobals>` |
+| `Darp.CodeEditor.BundledServers` | `BundledServer` (the options that start a JavaScript server that ships with the app), `JsonSchema`, the schemas of the JSON and YAML servers |
+| `Darp.CodeEditor.Json` | `JsonLanguageServer` |
+| `Darp.CodeEditor.Yaml` | `YamlLanguageServer` |
 
-35 public types in all. Three more things are public without being types of ours:
+39 public types in all. Three more things are public without being types of ours:
 
 - **The project file.**
   - `CSharpScriptReference="true"` on a package or project reference: scripts may use its assemblies. Publishing puts them in `helpers/script-api/` next to the app, NativeAOT apps included, with their XML docs, which hover and completion show. A marked package without assemblies of its own, such as `Microsoft.Data.Sqlite`, stands for the packages it depends on directly.
+  - `<BundledServer Include="out/server.js" Name="my-server" />`: a JavaScript language server's files, which build and publish put in `helpers/my-server/` next to the app, also next to a single-file app. `BundledServer.Options("my-server")` starts it.
   - `PublishReadyToRun=true` and a runtime identifier: publishing needs them to compile the C# helpers with ReadyToRun and to ship their .NET runtime (prototype #48), also in a NativeAOT app. Without them it fails at once and says so.
   - `PublishCSharpScriptFrameworkDocs=false`: publishing leaves out .NET's XML docs, 31 MB, which it otherwise puts next to the helpers' runtime. Scripts then show docs for the marked references only.
 - **StreamJsonRpc and PolyType** (#89), for the script API:

@@ -73,7 +73,7 @@ The editor is meant for scripts and small files.
 | Area | Included |
 |---|---|
 | Highlighting | TextMate grammars and VS Code color themes |
-| Language servers | Completion, signature help, hover, diagnostics, semantic colors and occurrences |
+| Language servers | Completion, signature help, hover, diagnostics, semantic colors and occurrences. Servers for JSON and YAML ship with your app |
 | Editing | Auto-indent, bracket matching, auto-closing pairs, comment toggling, rectangle selection and line commands |
 | Search | Plain-text find and replace, with Match Case and Match Whole Word |
 | Documents | Undo history per document, and several editors on one document |

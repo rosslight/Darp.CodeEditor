@@ -77,6 +77,8 @@ processes, opt-in size, or a wire format two processes share. Layering alone is 
 | `Darp.CodeEditor.CSharpScript.Server` | executable, in `Darp.CodeEditor.CSharpScript` | Roslyn: the C# language server, and the compiler for the runner |
 | `Darp.CodeEditor.CSharpScript.Runner` | package | Running compiled scripts in sessions: a runner process each, with a typed bridge to the app, and the contracts that runner-side script APIs implement |
 | `Darp.CodeEditor.CSharpScript.Runner.Process` | executable, in `Darp.CodeEditor.CSharpScript.Runner` | The process scripts run in. It holds no compiler |
+| `Darp.CodeEditor.BundledServers` | package, under the two below | Starts language servers that ship as JavaScript bundles, on the QuickJS host of `Darp.QuickJs.Native`, a package of its own repository, and ships an app's own bundles with the `BundledServer` item; the JSON schemas that JSON and YAML share. It builds the bundles' npm packages |
+| `Darp.CodeEditor.Json`, `.Yaml` | packages | One server bundle each, opt-in: VS Code's JSON language service, yaml-language-server |
 | `Darp.CodeEditor.Luau` | package, after v1 | luau-lsp's native builds, opt-in |
 
 Folders, not projects: highlighting, themes, popups, search and the LSP client inside `Darp.CodeEditor`.
@@ -87,7 +89,8 @@ The executables' names are placeholders. `Runner` is the package's name, so the 
 
 ```
 App (JIT or NativeAOT)
-├─ Darp.CodeEditor ─────────────── LSP ───────────► any language server: yaml-language-server, luau-lsp, …
+├─ Darp.CodeEditor ─────────────── LSP ───────────► any language server: Pyright, luau-lsp, …
+├─ Darp.CodeEditor.BundledServers ── LSP ─────────► one QuickJS process per server, running its bundle: JSON, YAML, the app's
 ├─ Darp.CodeEditor.CSharpScript ── LSP, compile ──► C# script server (Roslyn), one per app
 └─ Darp.CodeEditor.CSharpScript.Runner ── RPC ────► one runner process per session (no Roslyn): runs compiled scripts
 

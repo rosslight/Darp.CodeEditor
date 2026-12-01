@@ -5,14 +5,9 @@ namespace Sample.Samples;
 
 /// <summary>
 /// The YAML server checks <c>Pipeline.yaml</c> against a JSON schema, which the document names in its first line, relative
-/// to its own path. The schema is a file next to the app, because servers read schemas by their URIs: the server reads
-/// it again when the user saves it.
+/// to its own path. The schema is a file next to the app, which the server reads by its URI: it reads it again when the
+/// user saves it. The app could also register the schema for the file name, with <c>JsonSchema.FileMatch</c>.
 /// </summary>
-/// <remarks>
-/// The YAML server's <c>yaml.schemas</c> setting could map the schema to the document instead, by a glob of its file
-/// name; but this version of the server matches no file in a folder whose name starts with a dot, such as
-/// <c>~/.cache</c>, while the first line works wherever the app is.
-/// </remarks>
 public sealed class SchemasSample : SampleBase
 {
     /// <summary>The file of the schema, next to the app.</summary>

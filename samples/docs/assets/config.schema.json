@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string", "description": "The service's name." },
+    "port": { "type": "integer", "description": "The port the service listens on." }
+  }
+}

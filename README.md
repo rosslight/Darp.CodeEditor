@@ -7,8 +7,9 @@
 A code editor control for Avalonia desktop apps, with syntax highlighting, search, and completion, hover and
 diagnostics from any language server.
 
-Selected language servers ship as NuGet packages. C# scripting comes first: your app defines what scripts can see,
-and the packages bring the language server and a runner that executes scripts in a separate process.
+Selected language servers ship as NuGet packages, with nothing for your users to install. C# scripting comes first: your
+app defines what scripts can see, and the packages bring the language server and a runner that executes scripts in a
+separate process. JSON and YAML servers ship too, and a JavaScript server of your own ships the same way.
 
 ![Completing and hovering Python code in the sample app, then completing a C# script with signature help and running it with its output](https://raw.githubusercontent.com/rosslight/Darp.CodeEditor/main/docs/images/editor-demo.gif)
 
@@ -72,6 +73,9 @@ More information: [Getting started](https://rosslight.github.io/Darp.CodeEditor/
 | [`Darp.CodeEditor`](https://www.nuget.org/packages/Darp.CodeEditor) | The editor, JSON, XML and YAML, and a client for any language server | Available |
 | `Darp.CodeEditor.CSharpScript` | C# scripts with an environment your app defines: language server and compilation | Available |
 | `Darp.CodeEditor.CSharpScript.Runner` | Runs scripts in a separate process, with a typed bridge to your app | Available |
+| `Darp.CodeEditor.Json` | JSON checked against your JSON schemas, by a server that ships with your app | Available |
+| `Darp.CodeEditor.Yaml` | YAML checked against your JSON schemas, by a server that ships with your app | Available |
+| `Darp.CodeEditor.BundledServers` | Runs JavaScript language servers that ship with your app, the JSON and YAML servers and yours | Available |
 
 ## Features
 
@@ -90,18 +94,25 @@ More information: [What the editor covers](https://rosslight.github.io/Darp.Code
 
 ## Connect a language server
 
-Any server that speaks the Language Server Protocol over stdio works. For JSON, install one with
-`npm install -g vscode-langservers-extracted`, then let the server create the document:
+The servers for JSON and YAML ship with your app, so your users install nothing. Let the server create the document:
+
+```csharp
+LanguageServer server = JsonLanguageServer.Create([
+    new JsonSchema(new Uri("avares://MyApp/Schemas/settings.schema.json")) { FileMatch = ["settings.json"] },
+]);
+
+CodeDocument document = server.CreateDocument(CodeLanguage.Json, text, filePath);
+Editor.Document = document;
+```
+
+Any other server that speaks the Language Server Protocol over stdio works too, such as Pyright from npm:
 
 ```csharp
 var server = new LanguageServer(new LanguageServerOptions
 {
-    FileName = "vscode-json-language-server",
+    FileName = "pyright-langserver",
     Arguments = ["--stdio"],
 });
-
-CodeDocument document = server.CreateDocument(CodeLanguage.Json, text, filePath);
-Editor.Document = document;
 ```
 
 The process starts with the first document and restarts after a crash. Dispose each document when the user closes it,
