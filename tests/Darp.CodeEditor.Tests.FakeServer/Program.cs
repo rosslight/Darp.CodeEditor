@@ -36,6 +36,7 @@
 //   --ignore-shutdown       never answer shutdown
 //   --semantic-tokens <range|full|none>  offer semantic tokens for ranges and the whole text, the whole text only, or
 //                           none; ranges and the whole text by default
+//   --no-completion         offer no completion
 //   --completion-items <n>  answer completion with n generated items, as a large server does
 //   --completion-label-length <n>  make the generated items' labels n characters long, ending in "abab…"
 //   host                    start a child in "sleep" as the library starts servers, print its process id, and wait
@@ -76,6 +77,7 @@ internal sealed class FakeServer
     private readonly bool _vscodeUris;
     private readonly int? _exitAtStart;
     private readonly string _semanticTokens = "range";
+    private readonly bool _noCompletion;
     private readonly int _completionItems;
     private readonly int _completionLabelLength;
 
@@ -179,6 +181,9 @@ internal sealed class FakeServer
                 case "--semantic-tokens":
                     _semanticTokens = arguments[++i];
                     break;
+                case "--no-completion":
+                    _noCompletion = true;
+                    break;
                 case "--completion-items":
                     _completionItems = int.Parse(arguments[++i]);
                     break;
@@ -231,12 +236,14 @@ internal sealed class FakeServer
                                     ?? new JsonObject { ["openClose"] = true, ["change"] = _fullSync ? 1 : 2 },
                                 ["hoverProvider"] = true,
                                 ["semanticTokensProvider"] = SemanticTokensProvider(),
-                                ["completionProvider"] = new JsonObject
-                                {
-                                    ["triggerCharacters"] = new JsonArray("."),
-                                    ["allCommitCharacters"] = new JsonArray(";"),
-                                    ["resolveProvider"] = true,
-                                },
+                                ["completionProvider"] = _noCompletion
+                                    ? null
+                                    : new JsonObject
+                                    {
+                                        ["triggerCharacters"] = new JsonArray("."),
+                                        ["allCommitCharacters"] = new JsonArray(";"),
+                                        ["resolveProvider"] = true,
+                                    },
                                 ["signatureHelpProvider"] = new JsonObject
                                 {
                                     ["triggerCharacters"] = new JsonArray("("),

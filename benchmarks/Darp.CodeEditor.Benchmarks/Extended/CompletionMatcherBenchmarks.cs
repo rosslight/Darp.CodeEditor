@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no typo tolerance: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using BenchmarkDotNet.Attributes;
 using Darp.CodeEditor.Lsp;
 
@@ -9,10 +7,8 @@ namespace Darp.CodeEditor.Benchmarks;
 /// Ranking a list off the UI thread in the worst case of matching that tolerates typos: as many items as are matched
 /// so, 2,000, of 128 characters each, and a typed word of 63 characters that every label holds in order, so that the
 /// tables would fill far more cells than a ranking's budget, and the ranking finds that out and scores the cheaper way.
-/// Not in the CI category: the list shows the previous result meanwhile, and <see cref="CompletionLongLabelBenchmarks"/>
-/// measures the same up to a frame.
+/// <see cref="CompletionLongLabelBenchmarks"/> measures the same up to a frame.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(3)]
 [IterationCount(10)]
 public class CompletionMatcherBenchmarks
@@ -88,4 +84,3 @@ public class CompletionMatcherBenchmarks
     [Benchmark]
     public int RankFilterTextsThatDifferFromTheirLongLabels() => _matcher.Rank(_otherLabels).Count;
 }
-#endif

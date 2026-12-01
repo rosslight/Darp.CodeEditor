@@ -32,6 +32,8 @@ internal sealed class CompletionView
     /// <summary>The frames' border, on each side.</summary>
     private const double Border = 1;
 
+    private const string LoadingMessage = "Loading…";
+
     private readonly CodeEditor _editor;
     private readonly TextView _textView;
     private readonly CompletionListBox _list = new();
@@ -47,9 +49,6 @@ internal sealed class CompletionView
 
     /// <summary>Where the word that the list completes starts; null while the list is closed.</summary>
     private int? _wordStart;
-
-    /// <summary>Whether "No suggestions." shows, for an empty answer to a request by key.</summary>
-    private bool _showsNoSuggestions;
 
     public CompletionView(CodeEditor editor, TextView textView)
     {
@@ -92,6 +91,12 @@ internal sealed class CompletionView
     /// <summary>How code looks in the popups: the editor's font, on the text area's colors.</summary>
     public CodeLook Look => new(_editor.FontFamily, _editor.FontSize, Colors);
 
+    /// <summary>Whether the list shows, with items or a message.</summary>
+    public bool IsOpen => _listPopup.IsOpen;
+
+    /// <summary>Whether the list says "Loading…".</summary>
+    public bool ShowsLoading => IsOpen && _list.Message == LoadingMessage;
+
     /// <summary>
     /// Shows <paramref name="items"/>, with <paramref name="selected"/> selected and in view, at the word that starts at
     /// <paramref name="wordStart"/>.
@@ -106,35 +111,17 @@ internal sealed class CompletionView
         Open(wordStart);
     }
 
-    /// <summary>
-    /// Says "No suggestions." in the list, half as wide as it, without details, at the word that starts at
-    /// <paramref name="wordStart"/>.
-    /// </summary>
-    public void ShowNoSuggestions(int wordStart)
-    {
-        Paint();
-        // A message keeps its size, as in VS Code.
-        _listPopup.IsResizable = false;
-        _list.Width = DefaultWidth / 2 - 2 * Border;
-        _list.ShowMessage("No suggestions.", Look, Colors, _textView.DefaultLineHeight);
-        ShowDetails(null);
-        Open(wordStart);
-        _showsNoSuggestions = true;
-    }
+    /// <summary>Says "No suggestions." in the list, at the word that starts at <paramref name="wordStart"/>.</summary>
+    public void ShowNoSuggestions(int wordStart) => ShowMessage("No suggestions.", wordStart);
 
-    /// <summary>Hides "No suggestions.", if it shows.</summary>
-    /// <returns>Whether it showed.</returns>
-    public bool HideNoSuggestions()
-    {
-        if (!_showsNoSuggestions)
-            return false;
-        Hide();
-        return true;
-    }
+    /// <summary>
+    /// Says "Loading…" in the list, at the word that starts at <paramref name="wordStart"/>, while the server has not
+    /// answered yet.
+    /// </summary>
+    public void ShowLoading(int wordStart) => ShowMessage(LoadingMessage, wordStart);
 
     public void Hide()
     {
-        _showsNoSuggestions = false;
         _wordStart = null;
         _detailsPopup.Hide();
         _listPopup.Hide();
@@ -157,6 +144,21 @@ internal sealed class CompletionView
         _detailsPopup.Frame.MaxHeight = _detailsHeight ?? _list.RowHeight * Math.Max(_rows, DefaultRows) + 2 * Border;
         if (_listPopup.IsOpen)
             _detailsPopup.ShowBeside(_listPopup, _detailsWidth);
+    }
+
+    /// <summary>
+    /// Shows <paramref name="message"/> in the list, half as wide as it, without details, at the word that starts at
+    /// <paramref name="wordStart"/>.
+    /// </summary>
+    private void ShowMessage(string message, int wordStart)
+    {
+        Paint();
+        // A message keeps its size, as in VS Code.
+        _listPopup.IsResizable = false;
+        _list.Width = DefaultWidth / 2 - 2 * Border;
+        _list.ShowMessage(message, Look, Colors, _textView.DefaultLineHeight);
+        ShowDetails(null);
+        Open(wordStart);
     }
 
     /// <summary>Opens the list at the word that starts at <paramref name="wordStart"/>, or moves it there.</summary>

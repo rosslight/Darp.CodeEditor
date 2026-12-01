@@ -83,11 +83,10 @@ internal sealed class ServerDocument
     ) => _server.SemanticTokensAsync(this, start, end, lineCount, cancellationToken);
 
     public Task<CompletionList?> CompletionAsync(
-        TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken
-    ) => _server.CompletionAsync(this, snapshot, word, trigger, cancellationToken);
+    ) => _server.CompletionAsync(this, word, trigger, cancellationToken);
 
     public Task<SignatureHelpInfo?> SignatureHelpAsync(
         TextSnapshot snapshot,
@@ -103,6 +102,9 @@ internal sealed class ServerDocument
     ) => _server.DocumentHighlightsAsync(this, snapshot, offset, cancellationToken);
 
     public ServerFeatures? Features => _server.FeaturesOf(this);
+
+    /// <inheritdoc cref="LanguageServer.WillServe" />
+    public bool WillServe => _server.WillServe;
 
     public TimeProvider TimeProvider => _server.TimeProvider;
 

@@ -1,8 +1,19 @@
 name: Benchmark
 
-# Runs for every pull request, whatever its target branch, so that each layer of a stack is compared with its parent.
+# Compares the core benchmarks (benchmarks/README.md) of a pull request with its target branch, whatever that branch is,
+# so that each layer of a stack is compared with its parent. Only changes that can move their results start it.
 on:
   pull_request:
+    paths:
+      - "src/**"
+      - "benchmarks/**"
+      - "Directory.Build.props"
+      - "Directory.Build.targets"
+      - "Directory.Packages.props"
+      - "global.json"
+      - "nuget.config"
+      - ".github/workflows/benchmark.yml"
+      - "!**.md"
 
 permissions:
   contents: read
@@ -16,31 +27,17 @@ jobs:
   compare:
     name: Compare against target branch
     runs-on: ubuntu-24.04
-    env:
-      DARP_CODEEDITOR_BASELINE_VERSION: 0.0.0-baseline
     steps:
       - uses: actions/checkout@v6
-      - name: Checkout target branch
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: tmp/benchmark-baseline
+      # compare.sh packs the target branch from this commit, outside the checkout.
+      - name: Fetch target branch
+        run: git fetch --no-tags --depth=1 origin ${{ github.event.pull_request.base.sha }}
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
 
-      # Into the benchmark-baseline source of nuget.config. The target branch is packed outside this checkout, so that
-      # it builds with its own nuget.config and build files, not with this pull request's, which NuGet and MSBuild find
-      # in parent folders. Outside, BenchmarkDotNet also doesn't find the target branch's copy of the benchmark project.
-      - name: Pack target branch as baseline
-        run: |
-          mv tmp/benchmark-baseline "$RUNNER_TEMP/benchmark-baseline"
-          dotnet pack "$RUNNER_TEMP/benchmark-baseline/src/Darp.CodeEditor/Darp.CodeEditor.csproj" -c Release \
-            -o artifacts/benchmark-baseline -p:Version="$DARP_CODEEDITOR_BASELINE_VERSION"
-
-      # Only the benchmarks of the CI category, which track the budgets and the hot paths; the others run locally. Both
-      # versions are measured in one run on the same machine, so that differences between runners cancel out.
-      - name: Run benchmarks
-        run: dotnet run -c Release --project benchmarks/Darp.CodeEditor.Benchmarks -- --anyCategories CI --join
+      # Both versions are measured in one run on the same machine, so that differences between runners cancel out.
+      - name: Run the core benchmarks
+        run: benchmarks/compare.sh core ${{ github.event.pull_request.base.sha }}
 
       - name: Report
         env:
@@ -51,7 +48,6 @@ jobs:
           BASELINE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           marker='<!-- darp-codeeditor-benchmark-report -->'
-          results=BenchmarkDotNet.Artifacts/results
           # The base branch as the pull request names it now: on a pull request stacked on another one's branch, which
           # the baseline comes from, github.base_ref has read main.
           target=$(gh pr view "$PULL_REQUEST" --repo "$REPOSITORY" --json baseRefName --jq .baseRefName) \
@@ -60,15 +56,11 @@ jobs:
             echo "$marker"
             echo "## Benchmark: this pull request against \`$target\` at \`${BASELINE_SHA:0:7}\`"
             echo
-            cat $results/*-report-comparison.md
+            cat BenchmarkDotNet.Artifacts/comparison.md
             echo
-            if grep -q "Benchmarks with issues" $results/*-report-github.md; then
-              echo "> The target branch could not be measured with this pull request's benchmarks, most likely because it lacks members they use."
-              echo
-            fi
             echo "<details><summary>Full BenchmarkDotNet report</summary>"
             echo
-            cat $results/*-report-github.md
+            cat BenchmarkDotNet.Artifacts/results/*-report-github.md
             echo
             echo "</details>"
           } > benchmark-report.md

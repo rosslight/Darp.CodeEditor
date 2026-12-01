@@ -272,7 +272,7 @@ public sealed class ServerRequestsTests(UiFixture ui)
         });
 
     [Fact]
-    public Task Completion_resolve_and_signature_help_ask_a_server_only_once_the_document_is_open_in_it() =>
+    public Task Completion_waits_and_resolve_and_signature_help_ask_a_server_only_once_the_document_is_open_in_it() =>
         _ui.Run(async () =>
         {
             var fake = new FakeServer("--completion-items", "3");
@@ -297,17 +297,19 @@ public sealed class ServerRequestsTests(UiFixture ui)
                 await fake.WaitForAsync("initialized");
 
                 // Running, but the document is not open in the process until the start's settings went out: editors
-                // see no features and get nothing, and the server hears nothing of it.
+                // see no features, signature help gets nothing, completion waits, and the server hears nothing of it.
                 document.Features.ShouldBeNull();
-                (await Completion(document)).ShouldBeNull();
+                Task<CompletionList?> waiting = Completion(document);
                 (await SignatureHelp(document)).ShouldBeNull();
+                waiting.IsCompleted.ShouldBeFalse();
                 fake.Lines.ShouldNotContain(line =>
                     line.StartsWith("completion ") || line.StartsWith("signatureHelp ")
                 );
 
                 release.Set();
 
-                // Right after it opens there, they work.
+                // Right after it opens there, they work, and the completion that waited is asked.
+                (await Wait.ForAsync(waiting)).ShouldNotBeNull();
                 await Wait.UntilAsync(() => changes == 1);
                 document.Features.ShouldNotBeNull();
                 CompletionList list = (await Completion(document)).ShouldNotBeNull();
@@ -330,7 +332,6 @@ public sealed class ServerRequestsTests(UiFixture ui)
 
             static Task<CompletionList?> Completion(CodeDocument document) =>
                 document.CompletionAsync(
-                    document.CurrentSnapshot,
                     TextRange.FromBounds(5, 5),
                     new CompletionTrigger(CompletionTriggerKind.Invoked),
                     CancellationToken.None

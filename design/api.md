@@ -178,7 +178,7 @@ On macOS, Cmd takes Ctrl's place, except in Ctrl+Space. Where a key has two comm
 runs.
 
 - **A key whose command does not apply goes on** to the next binding and to the app: Ctrl+Z with nothing to undo,
-  Ctrl+Space without a server that completes, and every key of an editor
+  Ctrl+Space without a server that completes or starts, and every key of an editor
   without a document. Commands on the text need
   the text to have the keyboard, so the search bar's text boxes keep their own clipboard keys; the find commands work
   from the search bar too.
@@ -411,9 +411,12 @@ How the client talks to a server, where the protocol leaves a choice:
   shape shows nothing. An answer counts only for the text that was current when the editor asked: the document's
   changes reach the server before the request, and an answer that comes after an edit is dropped, except
   completion's, which the typing since filters. Editors ask only once the document is open in the server's process,
-  after the start's settings went out: until then they get nothing, and when it opens there, not when the server
-  runs, they learn that the server serves it, so a hover, completion and signature help end, and semantic tokens are
-  asked for again.
+  after the start's settings went out: until then they get nothing, except completion, whose request waits in the client
+  while a process starts, runs without having opened the documents yet, or restarts, until it has opened them, and gets
+  nothing once that process ends, hangs, does not start or the server is disposed first, as VS Code's client queues
+  requests until its server is ready. When the document opens there, not when the server runs, editors learn that the
+  server serves it, so a hover, signature help and a completion list that shows end, and semantic tokens are asked for
+  again.
 - **Hover** is asked when the pointer has rested on a character for a fixed 300 ms on the document's clock, at that
   character's position, or at a line's end within a space's width after it, where an empty diagnostic's squiggle is;
   moving to another character starts the wait again, and no hover starts while a button is down. The diagnostics show
@@ -512,20 +515,44 @@ How the client talks to a server, where the protocol leaves a choice:
     the server preselects among those that match best. Up to 2,000 items tolerate a typo of two neighbouring
     characters, and typing on ranks only what shows, so a longer list tolerates one once typing has shortened it. When
     nothing matches a list asked for by key or still being asked for again, it freezes: it keeps its rows, without bold
-    characters, while the caret is in a word. Asked for by key with nothing at all, it says "No suggestions." until the
-    next key or caret move. Matching runs off the UI thread,
-    whatever the list's length and the typed text's: each change cancels the filter under way, and the list shows the
-    newest result, the previous one meanwhile. The UI thread reads no text for it, and matching reads the first 128
-    characters of an item's typed text, as VS Code's does: an edit that starts further before the caret, also when
-    the caret is in a line's collapsed tail, where only code puts it, matches by those, and costs no more.
+    characters, while the caret is in the word that it was asked for, also when typing went on into another word
+    before the filter of what came between had run. Asked for by key with nothing at all, it says "No suggestions."
+    until completion ends or a newer answer has items; a word that typing starts after where it was asked asks again,
+    where typing opens completion. Asked for by key, once completion has waited 50 ms on the document's clock for an
+    answer, from the first request that no answer followed, it says "Loading…" whenever the list shows nothing, until an
+    answer comes, as in VS Code; a newer request goes on with that wait, and "Loading…" moves to its word. Rows of a
+    word that the caret left, not the empty word where it was asked, once a newer request or answer exists, as after a
+    trigger character, go, also when some still match; no key, click or commit character commits from them, and an
+    accept key does its normal action at once. "No suggestions." stays, also while moving back in the word asks again,
+    and an empty answer for a word left behind keeps "Loading…" while the newer request waits, until its answer replaces
+    it. Completion opened by typing shows neither message. Ctrl+Space also applies while the server starts, restarts, or
+    runs without having opened the document yet: its request is a slow one, which waits until the server has opened the
+    document (as editors ask, above) and is then sent for the text that the server has when it reads the request, that
+    of the `didOpen` or `didChange` written before it, at the position where it was asked, which a change before it
+    would have made completion ask for again; the answer's edits are offsets of that text, and what was typed since
+    filters it. A server that opens the document without completion, and a start that ends first, answer it with
+    nothing, so it says "No suggestions.". A server that starts or stops serving the document, or opens it anew, ends a
+    list that shows if its rows came from the server as it was before, the same process under the same URI; a request
+    under way ends with its answer, nothing from a server that ended, and "No suggestions." stays, while an answer held
+    from the server before gives way to an empty one that is incomplete: none of its rows shows again, and the next
+    character typed in the word asks again. An answer from the server as it is now stays, also when the notice that the
+    server opened the document comes after it. An answer that comes once its server no longer serves the document as it
+    did, as after a Save As opened it anew under another URI, counts as nothing, and so do the additional edits that a
+    committed item's resolve brings then. Without a server, or once it failed or was disposed, the key does not apply.
+    Matching runs off the UI thread, whatever the list's length and the typed text's: each change cancels the filter
+    under way, and the list shows the newest result, the previous one meanwhile. The UI thread reads no text for it, and
+    matching reads the first 128 characters of an item's typed text, as VS Code's does: an edit that starts further
+    before the caret, also when the caret is in a line's collapsed tail, where only code puts it, matches by those, and
+    costs no more.
   - **Asking again:** a list marked `isIncomplete` is asked for again on each character that the user types on in a
     word, for incomplete completions, and shows meanwhile. Moving back before where completion was asked asks again
     while a word is left, as invoked, as VS Code does, and so does an edit before it, as by another editor of the
-    document: the list's positions no longer fit the text. A newer request cancels the one under way with
-    `$/cancelRequest`, and so does ending completion; the answer of a request that is no longer the latest is
-    dropped. An answer that comes after typing is filtered with what was typed since. A trigger character asks again
-    also while a list shows, as in VS Code, and the new answer's list replaces it; meanwhile the list shows what still
-    matches, and nothing left to show ends completion only once the new answer has nothing either.
+    document: the list's positions no longer fit the text. These requests are asked for by key when completion was. A
+    newer request cancels the one under way with `$/cancelRequest`, and so does ending completion; the answer of a
+    request that is no longer the latest is dropped. An answer that comes after typing is filtered with what was typed
+    since. A trigger character asks again also while a list shows, as in VS Code, also one asked for by key, and the
+    new answer's list replaces it; meanwhile the list shows what still matches, and nothing left to show ends
+    completion only once the new answer has nothing either, or, asked for by key, says "No suggestions." then.
   - **Committing:** Enter inserts, Tab and Shift+Enter replace, and a click or one of the item's commit characters, or
     the server's `allCommitCharacters` for an item that names none, insert; a commit character then goes in, and asks
     again if it is a trigger character, as in VS Code, unless the item put it in right before where the caret lands, as
@@ -1323,8 +1350,30 @@ NativeAOT, in headless windows rendered with Skia, against the fake server:
 - icons in Light+ and Dark+ in VS Code's light and dark colors, and in a theme's own `symbolIcon.methodForeground`, in
   the rendered pixels; the list in a dark `ThemeVariantScope` of a light window as a dark popup, in its pixels,
   inside a small window, and above its line when there is no room below;
-- completion ends on Escape, on leaving the word, on focus loss, when its line scrolls out of view, and when the
-  server stops serving the document;
+  - completion ends on Escape, on leaving the word, on any undo or redo of the document, by key or by the app's
+  `CodeDocument.Undo`, also where the caret stays, on focus loss, when its line scrolls out of view, and when the server
+  stops serving the document;
+- asked for by key, "Loading…" shows once the request has waited 50 ms, with a clock that the test advances, not a
+  millisecond before, and stays while the user types and while moving back asks again, until the answer's list shows;
+  typing that opens completion shows no such message. An empty answer says "No suggestions." while the user types on in
+  the word and moves on in the line, until Escape, and a word typed after it asks again and its list shows. A trigger
+  character typed while a list asked for by key shows asks again, and the new list shows. Ctrl+Space while the start's
+  settings hold back the document says "Loading…" at 50 ms, waits, and asks once the server opened it, for the position
+  of the key, in the text that the server opened, whose answer the word typed meanwhile filters, and Tab on its item
+  replaces the word as the server has it, also when what was typed after the request joins a change still waiting to be
+  written before it; the request waits in the client, and the server hears of it only after the document opened. It says
+  "No suggestions." when the server opens the document without completion, when the process does not answer `initialize`
+  within its 60 s, when the process ends after the request went out, and when the server is disposed, after which the
+  key no longer applies, as without a server; and that message stays when the server is disposed later. "Loading…" shows
+  50 ms after the key also when the server opened the document before; when rows that a trigger character left with
+  nothing go only after 50 ms; and while a restart's next process starts. Rows of a word that fast typing left behind,
+  and rows of the word before a trigger character that still match, go while its request waits, and Enter then commits
+  none of them but breaks the line at once, nor does Enter or Tab commit from the answer that comes next, nor Enter once
+  that answer came while the rows' own filter still runs, while Enter on a member list asked for again at its own
+  position commits its row, and asking again in the next word hides the rows at once and says "Loading…" at 50 ms, nor a
+  click on a frozen row of the word left behind; "No suggestions." stays while a word typed after it asks again and
+  while moving back in the word asks again, and no row of an answer held when the server stopped shows again; "Loading…"
+  moves to the word after the trigger character; and Shift+Right ends the list and "No suggestions.";
 - signature help opens on "(" with the active parameter in bold and its Markdown, moves the parameter at once on ",",
   asks again only after 120 ms without an edit, with a clock that the test advances, also after an edit that leaves
   the caret where it was, shows the other signatures on

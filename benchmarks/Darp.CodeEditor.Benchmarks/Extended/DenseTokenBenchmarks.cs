@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch has no semantic tokens: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -17,7 +15,6 @@ namespace Darp.CodeEditor.Benchmarks;
 /// text of its own; taken and drawn in the frame after it. Each call takes the other colors, so that every line in
 /// view draws again.
 /// </summary>
-[NotInBaseline]
 [WarmupCount(2)]
 [IterationCount(10)]
 public class DenseTokenBenchmarks
@@ -95,4 +92,3 @@ public class DenseTokenBenchmarks
         return SemanticHighlighter.Prepare(new SemanticTokenLines(s_legend, 0, [.. Enumerable.Repeat(line, Lines)]), 0);
     }
 }
-#endif

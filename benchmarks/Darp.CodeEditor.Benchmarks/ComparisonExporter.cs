@@ -31,7 +31,7 @@ internal sealed class ComparisonExporter : ExporterBase
 
         logger.WriteLine(Summarize(comparisons));
         logger.WriteLine(
-            "Time: 95% confidence intervals of the process means, with at least three launches and a 10% margin. Cold-start allocations are not compared."
+            "Time: 95% confidence intervals of the process means, with at least three launches and a 10% margin. Allocated: per operation, for the benchmarks that measure it."
         );
         logger.WriteLine();
         logger.WriteLine("| Benchmark | Baseline | Current | Change | Time | Allocated |");
@@ -92,9 +92,11 @@ internal sealed class ComparisonExporter : ExporterBase
                 statistics.Mean,
                 launches.Length < 3 ? double.NegativeInfinity : interval.Lower,
                 launches.Length < 3 ? double.PositiveInfinity : interval.Upper,
-                benchmarkCase.Job.Run.RunStrategy == RunStrategy.ColdStart
-                    ? null
-                    : report.GcStats.GetBytesAllocatedPerOperation(benchmarkCase)
+                // Only the benchmarks that measure it: without the diagnoser, the statistics read 0 B.
+                benchmarkCase.Config.HasMemoryDiagnoser()
+                && benchmarkCase.Job.Run.RunStrategy != RunStrategy.ColdStart
+                    ? report.GcStats.GetBytesAllocatedPerOperation(benchmarkCase)
+                    : null
             );
         }
     }
@@ -132,28 +134,27 @@ internal sealed class ComparisonExporter : ExporterBase
 
         private string FormatAllocation()
         {
-            if (Current is null)
+            if (Current?.AllocatedBytes is null)
                 return "–";
-            if (Current.AllocatedBytes is null)
-                return "not compared";
             if (Baseline?.AllocatedBytes is null || Baseline.AllocatedBytes == Current.AllocatedBytes)
                 return $"{Current.AllocatedBytes} B";
             string marker = AllocatesMore ? "🔴" : "🟢";
             return $"{marker} {Baseline.AllocatedBytes} B → {Current.AllocatedBytes} B";
         }
 
-        private static string FormatTime(Measurement? measurement)
+        private static string FormatTime(Measurement? measurement) =>
+            measurement is null ? "–" : ComparisonExporter.FormatTime(measurement.Nanoseconds);
+    }
+
+    public static string FormatTime(double nanoseconds)
+    {
+        (double value, string unit) = nanoseconds switch
         {
-            if (measurement is null)
-                return "–";
-            (double value, string unit) = measurement.Nanoseconds switch
-            {
-                < 1_000 => (measurement.Nanoseconds, "ns"),
-                < 1_000_000 => (measurement.Nanoseconds / 1_000, "μs"),
-                < 1_000_000_000 => (measurement.Nanoseconds / 1_000_000, "ms"),
-                _ => (measurement.Nanoseconds / 1_000_000_000, "s"),
-            };
-            return value.ToString("0.0", CultureInfo.InvariantCulture) + " " + unit;
-        }
+            < 1_000 => (nanoseconds, "ns"),
+            < 1_000_000 => (nanoseconds / 1_000, "μs"),
+            < 1_000_000_000 => (nanoseconds / 1_000_000, "ms"),
+            _ => (nanoseconds / 1_000_000_000, "s"),
+        };
+        return value.ToString("0.0", CultureInfo.InvariantCulture) + " " + unit;
     }
 }

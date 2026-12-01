@@ -330,16 +330,34 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
         Connection()?.SemanticTokensAsync(document, start, end, lineCount, cancellationToken)
         ?? Task.FromResult<SemanticTokenLines?>(null);
 
-    /// <summary>The completion of an editor that shows <paramref name="document"/>, from the running server; null without one.</summary>
-    internal Task<CompletionList?> CompletionAsync(
+    /// <summary>
+    /// The completion of an editor that shows <paramref name="document"/>, from the running server; null without one.
+    /// While the server starts, the request waits until the process has opened the documents, and then asks at the
+    /// position where it was asked, in the text that the server has; null when the process ends, hangs or does not
+    /// start first, or the server is disposed.
+    /// </summary>
+    internal async Task<CompletionList?> CompletionAsync(
         ServerDocument document,
-        TextSnapshot snapshot,
         TextRange word,
         CompletionTrigger trigger,
         CancellationToken cancellationToken
-    ) =>
-        Connection()?.CompletionAsync(document, snapshot, word, trigger, cancellationToken)
-        ?? Task.FromResult<CompletionList?>(null);
+    )
+    {
+        if (Connection() is not { } connection)
+            return null;
+        try
+        {
+            // While the process starts, or the next one after a restart, the request waits until it has opened the
+            // documents; a start that ends first answers nothing.
+            if (!await connection.DocumentsOpened.WaitAsync(cancellationToken).ConfigureAwait(false))
+                return null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        return await connection.CompletionAsync(document, word, trigger, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// The signature help of an editor that shows <paramref name="document"/>, from the running server; null without one.
@@ -372,6 +390,13 @@ public sealed class LanguageServer : INotifyPropertyChanged, IAsyncDisposable, I
     /// is not open in it yet.
     /// </summary>
     internal ServerFeatures? FeaturesOf(ServerDocument document) => Connection()?.FeaturesOf(document);
+
+    /// <summary>
+    /// Whether a process serves the documents or will: one starts, runs or restarts; not once the server failed or
+    /// stopped.
+    /// </summary>
+    internal bool WillServe =>
+        State is LanguageServerState.Starting or LanguageServerState.Running or LanguageServerState.Restarting;
 
     /// <summary>The id of the running process; null without one. Tests of a real server use it to end it.</summary>
     internal int? ProcessId => Connection()?.ProcessId;

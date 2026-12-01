@@ -71,11 +71,14 @@ internal sealed class CompletionCommit : IDisposable
     public void Commit(CompletionItem item, CompletionAnswer answer, bool replace, ItemResolve? late)
     {
         CompletionRequest request = answer.Request;
+        // The text that the server answered for, which the item's edits are offsets of: the request's, or a later one
+        // that had the same text up to where completion was asked, when the request waited for the server's start.
+        TextSnapshot asked = answer.List.Snapshot;
         int caret = _textArea.Caret.Offset;
         // Text typed at the caret goes in the range, and once the rest of the word is deleted, also by another editor or
         // code, the text after it stays out.
         TextRange since = TextRange.FromBounds(request.Offset, replace ? item.ReplaceRange.End : item.Edit.Range.End);
-        int end = _document.MapToCurrent(request.Snapshot, since).End;
+        int end = _document.MapToCurrent(asked, since).End;
         var range = TextRange.FromBounds(
             item.Edit.Range.Start,
             Math.Min(_buffer.GetLineByOffset(caret).EndOffset, Math.Max(caret, end))
@@ -88,7 +91,7 @@ internal sealed class CompletionCommit : IDisposable
             late?.Cancellation.Cancel();
             return;
         }
-        List<CompletionEdit> edits = Mapped(request.Snapshot, item.AdditionalEdits ?? []) is { } additional
+        List<CompletionEdit> edits = Mapped(asked, item.AdditionalEdits ?? []) is { } additional
             ? WithoutOverlaps([main], additional)
             : [main];
         if (!edits.TrueForAll(CanChange))
@@ -117,7 +120,7 @@ internal sealed class CompletionCommit : IDisposable
         string? waiting =
             late is not null && item.Command == CodeEditorCommands.TriggerParameterHints ? item.Command : null;
         if (late is not null)
-            ApplyLateEdits(late, request.Snapshot, waiting);
+            ApplyLateEdits(late, answer.List, waiting);
         if (item.Command is { } command && command != waiting)
             PostCommand(command);
     }
@@ -145,9 +148,10 @@ internal sealed class CompletionCommit : IDisposable
     /// a method's name. While the text is still the commit's, the edits join the last undo step, the commit's or its
     /// commit character's, and then the <paramref name="command"/> that waited for them runs, if any. Once the user typed
     /// on, they go in a step of their own, and the command does not run: what it would do is no longer about what the
-    /// item put in.
+    /// item put in. Edits that a server brings once it no longer serves the document as it did when
+    /// <paramref name="list"/> came stay out.
     /// </summary>
-    private async void ApplyLateEdits(ItemResolve late, TextSnapshot snapshot, string? command)
+    private async void ApplyLateEdits(ItemResolve late, CompletionList list, string? command)
     {
         try
         {
@@ -156,7 +160,12 @@ internal sealed class CompletionCommit : IDisposable
             if (late.Cancellation.IsCancellationRequested)
                 return;
             bool untouched = _document.CurrentSnapshot == committed;
-            if (item?.AdditionalEdits is { Count: > 0 } additional && Mapped(snapshot, additional) is { } mapped)
+            // Edits from a server that no longer serves the document as it did, as after a Save As, stay out.
+            if (
+                list.IsCurrent
+                && item?.AdditionalEdits is { Count: > 0 } additional
+                && Mapped(list.Snapshot, additional) is { } mapped
+            )
             {
                 List<CompletionEdit> edits = WithoutOverlaps([], mapped);
                 object step = untouched ? _buffer.UndoStack.LastGroupDescriptor ?? new object() : new object();

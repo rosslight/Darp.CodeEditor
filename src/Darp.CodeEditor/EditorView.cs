@@ -134,12 +134,10 @@ internal sealed class EditorView : IDisposable
 
     /// <summary>
     /// Runs a command for its default key. A key that a binding handles skips <see cref="OnKeyDown"/>, so what a key does
-    /// to the popups happens here: it ends "No suggestions.", and in the text it closes the hover, unless the command is
-    /// one that shows it.
+    /// to the popups happens here: in the text it closes the hover, unless the command is one that shows it.
     /// </summary>
     public void RunKey(string id, KeyGesture gesture)
     {
-        _completion.HideNoSuggestions();
         if (_area.IsFocused && !ShowsHover(id))
             _hover.CloseOnKey();
         Run(id, command => _commands.TryRun(command, gesture));

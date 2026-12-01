@@ -81,6 +81,18 @@ jobs:
       - name: Build warning-free Release
         run: dotnet build -c Release /warnaserror
 
+  benchmark-smoke:
+    name: Run every benchmark once
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+      # Proves that each benchmark still runs, with one call in a process of its own, and measures nothing. The
+      # benchmark workflow measures the core set; the extended set is measured locally (benchmarks/README.md).
+      - name: Run every benchmark once
+        run: dotnet run -c Release --project benchmarks/Darp.CodeEditor.Benchmarks -- --smoke
+
   aot-test:
     strategy:
       # Each platform runs to its end, so that a failure on one shows every other platform's failures too.

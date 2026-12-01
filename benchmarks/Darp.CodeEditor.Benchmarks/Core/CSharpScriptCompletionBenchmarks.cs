@@ -1,22 +1,19 @@
-// Left out of the baseline's build while the target branch has no C# scripts: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using BenchmarkDotNet.Attributes;
+using Darp.CodeEditor.Benchmarks.ScriptApi;
 using Darp.CodeEditor.Completion;
 using Darp.CodeEditor.CSharpScript;
 using Perfolizer.Mathematics.OutlierDetection;
-using ScriptTests.Api;
 
 namespace Darp.CodeEditor.Benchmarks;
 
 /// <summary>
 /// From the editor receiving the input to a headless frame with selectable completion items from the real C# script
-/// server. Uses the same script, digit edit and warmup as <see cref="CSharpScriptBenchmarks"/>.
+/// server. Uses the same script, digit edit and warmup as the client-only CSharpScriptBenchmarks.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(40)]
 [IterationCount(30)]
@@ -26,7 +23,7 @@ namespace Darp.CodeEditor.Benchmarks;
 public class CSharpScriptCompletionBenchmarks
 {
     private CSharpScriptServer? _server;
-    private CSharpScriptDocument<ScriptTestGlobals>? _document;
+    private CSharpScriptDocument<ScriptGlobals>? _document;
     private CodeEditor? _editor;
     private Window? _window;
     private int _caret;
@@ -59,8 +56,8 @@ public class CSharpScriptCompletionBenchmarks
         if (member)
             text = text.Remove(_caret, 1);
         _server = new CSharpScriptServer();
-        _document = _server.CreateDocument(new CSharpScriptEnvironment<ScriptTestGlobals>(), text);
-        CompletionBenchmarks.RunJobsUntil(() => Document.Features is not null, "The script did not open.");
+        _document = _server.CreateDocument(new CSharpScriptEnvironment<ScriptGlobals>(), text);
+        HeadlessEditor.RunJobsUntil(() => Document.Features is not null, "The script did not open.");
         _editor = new CodeEditor { Document = _document };
         _window = HeadlessEditor.Show(_editor);
         _editor.Selection = new TextSelection(_caret);
@@ -77,7 +74,8 @@ public class CSharpScriptCompletionBenchmarks
     }
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Core]
+    [Budget(LatencyBudget.Completion)]
     public void TypePeriodUntilAFrameShowsTheMemberList()
     {
         FocusedInput.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "." });
@@ -85,7 +83,8 @@ public class CSharpScriptCompletionBenchmarks
     }
 
     [Benchmark]
-    [BenchmarkCategory("CI")]
+    [Core]
+    [Budget(LatencyBudget.Completion)]
     public void CtrlSpaceUntilAFrameShowsTheList()
     {
         var pressed = new KeyEventArgs
@@ -122,7 +121,7 @@ public class CSharpScriptCompletionBenchmarks
         }
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         using var frame = window.GetLastRenderedFrame();
-        CompletionListBox? list = CompletionBenchmarks.List(window);
+        CompletionListBox? list = HeadlessEditor.CompletionList(window);
         if (
             frame is null
             || list?.RowOf(list.SelectedIndex) is not { IsEffectivelyVisible: true, Item: not null } row
@@ -133,7 +132,7 @@ public class CSharpScriptCompletionBenchmarks
 
         void OnLayout(object? sender, EventArgs e)
         {
-            if (CompletionBenchmarks.List(window)?.Items is { Count: > 0 })
+            if (HeadlessEditor.CompletionList(window)?.Items is { Count: > 0 })
                 wait.Continue = false;
         }
     }
@@ -167,4 +166,3 @@ public class CSharpScriptCompletionBenchmarks
         _server?.Dispose();
     }
 }
-#endif

@@ -1,5 +1,3 @@
-// Left out of the baseline's build while the target branch moves no lines: see NotInBaselineAttribute.
-#if !BENCHMARK_BASELINE
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -10,9 +8,8 @@ namespace Darp.CodeEditor.Benchmarks;
 /// <summary>
 /// Alt+Down on the UI thread, with the layout and the frame that follow, in the middle of 5,000 lines of JSON: the line
 /// moves past the next one. Each call starts from the same text, set up outside the measurement, and is checked after
-/// it. Not in the CI category: moving lines is no hot path, and no budget names it.
+/// it.
 /// </summary>
-[NotInBaseline]
 [InvocationCount(1)]
 [WarmupCount(2)]
 [IterationCount(15)]
@@ -73,4 +70,3 @@ public class LineCommandBenchmarks
 
     private CodeEditor Editor => _editor ?? throw new InvalidOperationException("Not set up.");
 }
-#endif
