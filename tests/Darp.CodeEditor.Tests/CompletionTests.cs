@@ -2950,6 +2950,64 @@ public sealed class CompletionTests(UiFixture ui)
             List(window).ShouldBeNull();
         });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task An_undo_of_the_document_by_the_app_ends_completion_also_when_the_caret_stays(bool empty) =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(
+                server,
+                fake,
+                empty ? Items() : Items("one", "onerous")
+            );
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "one");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            await StartServingAsync(server, document);
+            window.Editor.Selection = new TextSelection(3);
+            window.Type("x");
+            window.Press(Key.Escape);
+            window.Press(Key.Left);
+            window.Press(Key.Space, KeyModifiers.Control);
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return List(window) is { } list && (empty ? list.Message is not null : list.Items.Count > 0);
+            });
+
+            // As from the app's menu, not the editor's key.
+            document.Undo();
+
+            document.Text.ShouldBe("one");
+            window.Editor.Selection.ShouldBe(new TextSelection(3));
+            window.Layout();
+            List(window).ShouldBeNull();
+        });
+
+    [Fact]
+    public Task Enter_while_a_list_is_asked_for_again_at_its_own_position_commits_its_row() =>
+        _ui.Run(async () =>
+        {
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options);
+            using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Length"));
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "items");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            window.Editor.Selection = new TextSelection(5);
+            window.Type(".");
+            await WaitForLabelsAsync(window, ["Length"]);
+            using CodeDocument hold = await CommandAsync(server, fake, "hold-completion", "holding completion");
+
+            // Asked for again where the list was asked for, before anything is typed: the row still fits.
+            window.Editor.RunCommand(CodeEditorCommands.TriggerSuggest).ShouldBeTrue();
+            await fake.WaitForAsync("completion ", 2);
+            window.Press(Key.Enter);
+
+            document.Text.ShouldBe("items.Length");
+        });
+
     [Fact]
     public Task Asked_by_key_a_list_that_typing_filters_empty_stays_frozen_while_the_caret_is_in_a_word() =>
         _ui.Run(async () =>

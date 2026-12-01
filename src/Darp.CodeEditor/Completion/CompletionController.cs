@@ -47,13 +47,13 @@ namespace Darp.CodeEditor.Completion;
 /// </para>
 /// <para>
 /// <see cref="Close"/> ends completion, for every reason it ends: Escape, the caret leaving the line or moving back
-/// past the word, a selection, a command other than completion's that moves the caret, undo and redo, and any other
-/// caret move that is not the keyboard's (<see cref="CaretMoves"/>), as by a click, an undo, code or another editor's
-/// edit before the caret, the editor becoming read-only, the list scrolling out of view, the text losing the keyboard
-/// focus, also to the search bar, which ends an accept that waits for the filter, a server that starts or stops serving
-/// the document while the list shows, new colors, the list running out of matches, and the editor no longer showing the
-/// document. Ending it hides its message too, and cancels the request still under way with <c>$/cancelRequest</c>, and
-/// so does a newer request; a late answer is dropped.
+/// past the word, a selection, a command other than completion's that moves the caret, an undo or a redo of the
+/// document, and any other caret move that is not the keyboard's (<see cref="CaretMoves"/>), as by a click, an undo,
+/// code or another editor's edit before the caret, the editor becoming read-only, the list scrolling out of view, the
+/// text losing the keyboard focus, also to the search bar, which ends an accept that waits for the filter, a server
+/// that starts or stops serving the document while the list shows, new colors, the list running out of matches, and the
+/// editor no longer showing the document. Ending it hides its message too, and cancels the request still under way with
+/// <c>$/cancelRequest</c>, and so does a newer request; a late answer is dropped.
 /// </para>
 /// </remarks>
 internal sealed class CompletionController : IEditorFeature
@@ -508,11 +508,20 @@ internal sealed class CompletionController : IEditorFeature
             Close();
     }
 
-    /// <summary>A part of a change before where completion was asked makes the request stale.</summary>
+    /// <summary>
+    /// A part of a change before where completion was asked makes the request stale. An undo or a redo ends
+    /// completion, however it was asked for, by key, command or the app, and also where it leaves the caret: the
+    /// document's undo stack accepts no changes while it applies one.
+    /// </summary>
     private void OnBufferChanging(object? sender, DocumentChangeEventArgs e)
     {
         if (_session is not { } session)
             return;
+        if (!_buffer.UndoStack.AcceptChanges)
+        {
+            Close();
+            return;
+        }
         foreach (CompletionRequest? request in (CompletionRequest?[])[session.Answer?.Request, session.Pending])
         {
             if (request is { IsStale: false } && e.Offset < request.Offset)

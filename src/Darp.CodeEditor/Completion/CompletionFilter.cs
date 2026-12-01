@@ -347,9 +347,11 @@ internal sealed class CompletionFilter
     /// </summary>
     private bool IsLeftBehindAt(FilterKey key) => !IsInAskedWord(key) && _owner.IsSuperseded(key.Answer);
 
-    /// <summary>Whether the caret of <paramref name="key"/> is in the word that its answer was asked for.</summary>
-    private bool IsInAskedWord(FilterKey key) =>
-        _wordBefore(key.Caret) is { Length: > 0 } word && word.Start == key.Answer.Request.Word.Start;
+    /// <summary>
+    /// Whether the caret of <paramref name="key"/> is in the word that its answer was asked for: the word before it
+    /// starts where that one did, also while it is empty, at the position where it was asked.
+    /// </summary>
+    private bool IsInAskedWord(FilterKey key) => _wordBefore(key.Caret).Start == key.Answer.Request.Word.Start;
 
     /// <summary>What filtering <paramref name="answer"/> now would filter for.</summary>
     private FilterKey CurrentKey(CompletionAnswer answer) =>
