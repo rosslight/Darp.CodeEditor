@@ -38,6 +38,20 @@ public class EditingBenchmarks
         HeadlessEditor.RenderUntilColored(_window, editor, HeadlessEditor.JsonKey);
         editor.ScrollTo(new TextRange(_lineEnd, 0));
         editor.Focus();
+        // A pair closes only once the lines above are tokenized and the tokenizer runs within its time limit, which
+        // on a slow machine, in a cold process, the first keystrokes can miss.
+        HeadlessEditor.RunJobsUntil(ClosesAPair, "No pair closes at the line's end.");
+    }
+
+    private bool ClosesAPair()
+    {
+        Select(new TextSelection(_lineEnd));
+        Window.KeyTextInput("[");
+        HeadlessEditor.Render(Window);
+        bool closed = Text(_lineEnd, 2) == "[]";
+        Document.Undo();
+        Expect(Document.Text == _text, "Undo did not restore the text.");
+        return closed;
     }
 
     [IterationSetup(Targets = [nameof(TypeAnOpeningBracket), nameof(TypeADigit)])]

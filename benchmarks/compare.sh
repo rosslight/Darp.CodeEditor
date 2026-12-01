@@ -30,17 +30,22 @@ load() { cut -d' ' -f1 /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg | cut -
 cores=$(getconf _NPROCESSORS_ONLN)
 start_load=$(load)
 echo "Load average: $start_load on $cores cores."
-if awk -v load="$start_load" -v cores="$cores" 'BEGIN { exit !(load > cores / 2) }'; then
+if awk -v average="$start_load" -v cores="$cores" 'BEGIN { exit !(average > cores / 2) }'; then
     echo "warning: the machine is busy. Other work skews the timings: trust only large differences, or run again later." >&2
 fi
 
-if [[ ! -f $feed/Darp.CodeEditor.$version.nupkg ]]; then
+# Both packages, so that a pack that failed halfway is done again.
+if [[ ! -f $feed/Darp.CodeEditor.$version.nupkg || ! -f $feed/Darp.CodeEditor.CSharpScript.$version.nupkg ]]; then
     rm -rf "$feed"
     source=$(mktemp -d)
     trap 'rm -rf "$source"' EXIT
     git archive "$sha" | tar -x -C "$source"
-    dotnet pack "$source/src/Darp.CodeEditor" -c Release -o "$feed" "-p:Version=$version"
-    dotnet pack "$source/src/Darp.CodeEditor.CSharpScript" -c Release -o "$feed" "-p:Version=$version"
+    # From the target's folder, so that its global.json picks the SDK.
+    (
+        cd "$source"
+        dotnet pack src/Darp.CodeEditor -c Release -o "$feed" "-p:Version=$version"
+        dotnet pack src/Darp.CodeEditor.CSharpScript -c Release -o "$feed" "-p:Version=$version"
+    )
     # The baseline packages of other targets take about 40 MB each.
     packages=$(dotnet nuget locals global-packages --list | sed 's/^global-packages: //')
     find "$packages/darp.codeeditor" "$packages/darp.codeeditor.csharpscript" -mindepth 1 -maxdepth 1 \

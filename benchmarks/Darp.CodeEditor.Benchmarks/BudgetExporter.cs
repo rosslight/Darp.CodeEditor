@@ -92,7 +92,7 @@ internal sealed class BudgetExporter : ExporterBase
                     TimeSpan.FromMilliseconds(100),
                     false
                 ),
-                LatencyBudget.UiThread => new("UI thread", "16 ms", TimeSpan.FromMilliseconds(16), true),
+                LatencyBudget.UiThread => new("UI thread", "16 ms", TimeSpan.FromMilliseconds(16), false),
                 LatencyBudget.CSharpReady => new("C# ready", "1.5 s", TimeSpan.FromSeconds(1.5), false),
                 LatencyBudget.Completion => new("Completion", "50 ms (p95)", TimeSpan.FromMilliseconds(50), true),
                 _ => throw new ArgumentOutOfRangeException(nameof(budget)),
