@@ -20,9 +20,14 @@ cp -R "$repo/tests/Darp.CodeEditor.PackageConsumer/." "$work/"
 cp "$repo/global.json" "$work/"
 dotnet pack "$repo/src/Darp.CodeEditor" -c Release -o "$work/feed" "-p:Version=$version"
 dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript" -c Release -o "$work/feed" "-p:Version=$version"
+dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript.Runner.Abstractions" -c Release -o "$work/feed" "-p:Version=$version"
 # Packing the runner builds its helper, which is no reference of the package and so needs a restore of its own.
 dotnet restore "$repo/src/Darp.CodeEditor.CSharpScript.Runner.Process"
 dotnet pack "$repo/src/Darp.CodeEditor.CSharpScript.Runner" -c Release -o "$work/feed" "-p:Version=$version"
+# The runner loads its own interfaces, so a script API must not need newer ones: the packed runner pins them.
+unzip -p "$work/feed/Darp.CodeEditor.CSharpScript.Runner.$version.nupkg" tools/csharp-runner/bridge-pins.txt |
+    tr -d '\r' | grep -qx "Darp.CodeEditor.CSharpScript.Runner.Abstractions $version" ||
+    { echo "The packed runner doesn't pin its interfaces." >&2; exit 1; }
 cd "$work"
 export DarpCodeEditorVersion=$version
 DarpStreamJsonRpcVersion=$(sed -n 's/.*Include="StreamJsonRpc" Version="\([^"]*\)".*/\1/p' "$repo/Directory.Packages.props")
@@ -82,6 +87,9 @@ expect_layout() {
     fi
     if [[ $api == api ]]; then
         [[ -f $out/helpers/script-api/CSharpScriptApiRoot.dll ]] || fail "$out has no script API of its own."
+        # The runner side references the runner's interfaces alone, without the editor and Avalonia.
+        [[ -z $(find "$out/helpers/script-api" \( -name 'Avalonia*.dll' -o -name Darp.CodeEditor.dll \)) ]] ||
+            fail "$out has the editor or Avalonia in its script API."
     else
         [[ ! -e $out/helpers/script-api ]] || fail "$out has a script API of its own."
     fi

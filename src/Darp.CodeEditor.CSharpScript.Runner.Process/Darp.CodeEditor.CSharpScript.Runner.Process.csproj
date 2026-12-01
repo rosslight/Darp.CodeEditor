@@ -14,6 +14,11 @@
       Include="..\Darp.CodeEditor.CSharpScript.Runner\Darp.CodeEditor.CSharpScript.Runner.csproj"
       ExcludeAssets="all"
     />
+    <!--
+      The interfaces that session objects implement load from here, before the script API's copy, so that the runner and
+      the session object see the same types.
+    -->
+    <ProjectReference Include="..\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
     <PackageReference Include="StreamJsonRpc" />
   </ItemGroup>
   <!-- NuGet excludes Avalonia's assets from the reference above, but not its source generator. -->
@@ -22,7 +27,10 @@
       <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.NuGetPackageId)' == 'Avalonia'" />
     </ItemGroup>
   </Target>
-  <!-- The bridge's packages load once, from here: the publish of the marked references must resolve these versions. -->
+  <!--
+    The bridge's packages load once, from here: the publish of the marked references must resolve these versions. So do
+    the interfaces, which a packed runner carries at the version of its own package.
+  -->
   <Target Name="WriteBridgePins" DependsOnTargets="ResolveReferences">
     <PropertyGroup>
       <_BridgePins>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'bridge-pins.txt'))</_BridgePins>
@@ -33,6 +41,10 @@
         Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != ''"
       />
       <_BridgePackage Include="@(_BridgeAsset->'%(NuGetPackageId) %(NuGetPackageVersion)'->Distinct())" />
+      <_BridgePackage
+        Include="Darp.CodeEditor.CSharpScript.Runner.Abstractions $(Version)"
+        Condition="'$(_IsPacking)' == 'true'"
+      />
       <_HelperOwnFile Include="$(_BridgePins)" />
       <FileWrites Include="$(_BridgePins)" />
     </ItemGroup>

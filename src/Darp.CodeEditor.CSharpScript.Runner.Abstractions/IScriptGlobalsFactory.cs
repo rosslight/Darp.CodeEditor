@@ -7,7 +7,7 @@ namespace Darp.CodeEditor.CSharpScript.Runner;
 /// <remarks>
 /// <para>
 /// The session calls <see cref="CreateGlobals"/> in the runner when a run starts, as part of the run: a factory that
-/// hangs can be stopped like the script, and one that throws ends the run's <see cref="CSharpScriptRun.Completion"/>.
+/// hangs can be stopped like the script, and one that throws ends the run's <c>CSharpScriptRun.Completion</c>.
 /// It passes the globals what they use, such as the session object itself or only a part of it. The globals are an
 /// ordinary class of the script API; an internal constructor keeps the app and scripts from creating them.
 /// </para>

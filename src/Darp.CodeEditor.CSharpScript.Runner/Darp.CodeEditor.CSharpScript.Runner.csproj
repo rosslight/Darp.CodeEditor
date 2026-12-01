@@ -11,6 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Darp.CodeEditor.CSharpScript\Darp.CodeEditor.CSharpScript.csproj" />
+    <!-- Public: the interfaces that runner-side script APIs implement, which the session types name. -->
+    <ProjectReference Include="..\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
     <!-- Internal, and shipped by the packages above: the process layer and the compiled script's image. -->
     <ProjectReference Include="..\Darp.CodeEditor.Lsp\Darp.CodeEditor.Lsp.csproj" PrivateAssets="all" />
     <ProjectReference

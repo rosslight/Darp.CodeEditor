@@ -41,7 +41,8 @@ if (compilation.Succeeded)
 |---|---|
 | `Darp.CodeEditor` | `CodeEditor`, `CodeEditorCommands`, `CodeDocument`, `CodeLanguage`, `LanguageServer`, `LanguageServerOptions`, `LanguageServerSettingsRequest`, `LanguageServerState`, `CodeEditorColorTheme`, `CodeEditorViewState`, `CodeEditorStyles`, `TextSnapshot`, `TextRange`, `TextPosition`, `TextSelection`, `Indentation`, `Diagnostic`, `DiagnosticSeverity` |
 | `Darp.CodeEditor.CSharpScript` | `CSharpScriptServer`, `CSharpScriptServerOptions`, `CSharpScriptEnvironment<TGlobals>`, `CSharpScriptDocument<TGlobals>`, `CSharpScriptCompilation<TGlobals>`, `CSharpScriptAssembly<TGlobals>`, `CSharpCodeLanguage` (adds `CodeLanguage.CSharp`) |
-| `Darp.CodeEditor.CSharpScript.Runner` | `CSharpScriptSession` (starts sessions, and scripts in them), `CSharpScriptSession<TSessionSide, TSessionObject>`, `CSharpScriptSessionOptions`, `CSharpScriptRun`, `CSharpScriptException`, `CSharpScriptSessionExit`, `CSharpScriptSessionExitReason`, and the contracts that runner-side script APIs implement: `IScriptSessionObject<TSelf, TAppSide>`, `IScriptGlobalsFactory<TGlobals, TInput>`, `IScriptGlobalsFactory<TGlobals>` |
+| `Darp.CodeEditor.CSharpScript.Runner` | `CSharpScriptSession` (starts sessions, and scripts in them), `CSharpScriptSession<TSessionSide, TSessionObject>`, `CSharpScriptSessionOptions`, `CSharpScriptRun`, `CSharpScriptException`, `CSharpScriptSessionExit`, `CSharpScriptSessionExitReason` |
+| `Darp.CodeEditor.CSharpScript.Runner.Abstractions` | The contracts that runner-side script APIs implement: `IScriptSessionObject<TSelf, TAppSide>`, `IScriptGlobalsFactory<TGlobals, TInput>`, `IScriptGlobalsFactory<TGlobals>`. The runner package depends on it |
 
 35 public types in all. Three more things are public without being types of ours:
 
@@ -816,11 +817,12 @@ await session.KillAsync();                                                  // f
 data. Everything else runs in the runner as ordinary .NET objects, with no attributes and no copying: the session
 object, the globals, and the drivers and helpers they use. Keep the bridge in a project of its own, analysed for
 NativeAOT like the app, and the runner side in another, which is not: its drivers may use reflection or native
-interop. The runner side references the runner package for `IScriptSessionObject` and `IScriptGlobalsFactory`; that
-brings the editor and Avalonia into its build, but nothing of them loads in the runner. The C# package knows nothing
-of sessions: the editor and the compiler need only the globals type. The app names runner-side types (the session
-type, the globals types) without compiling any of their code: in a test, naming them added about 700 bytes of
-metadata to a NativeAOT app.
+interop. The runner side references `Darp.CodeEditor.CSharpScript.Runner.Abstractions` for `IScriptSessionObject` and
+`IScriptGlobalsFactory`, a package without dependencies, so the editor and Avalonia stay out of its build, of what
+scripts compile against and of a NativeAOT app's `helpers/script-api/`. The C# package knows nothing of sessions: the
+editor and the compiler need only the globals type. The app names runner-side types (the session type, the globals
+types) without compiling any of their code: in a test, naming them added about 700 bytes of metadata to a NativeAOT
+app.
 
 **Deploying the runner side.** Scripts use the references marked `CSharpScriptReference` as the app ships them (section
 6). A framework-dependent or self-contained app shares its own DLLs and dependency manifest (`.deps.json`) with them. A
@@ -830,10 +832,10 @@ libraries and per-platform code, and one manifest. A marked package that another
 listed as that framework's assembly, and the app finds it in that framework's folder on the runtime that runs it, where
 the runner looks for what the manifest leaves out; a NativeAOT app's script API has its own copy instead. In
 every publish with the helpers a project generated in `obj/` restores them together at the versions the app resolved, outside the
-repository's package settings, with the packages of the bridge, also the transitive ones, pinned to the versions the
-runner carries: an incompatible pair, or a marked reference that needs a newer version of a package of the bridge, fails
-the publish with NuGet's error. What they depend on resolves for them alone, so a NativeAOT app's script API may ship
-another version of a package than the app. The compiler reads the marked assemblies with what
+repository's package settings, with the packages of the bridge, also the transitive ones, and the runner's interfaces
+pinned to the versions the runner carries: an incompatible pair, or a marked reference that needs a newer version of
+one of them, fails the publish with NuGet's error. What they depend on resolves for them alone, so a NativeAOT app's
+script API may ship another version of a package than the app. The compiler reads the marked assemblies with what
 they depend on, found next to them or in the app's shared frameworks, under a private alias. The runner loads them
 through the manifest, with .NET's `AssemblyDependencyResolver`, and loads the bridge and the library's contracts only
 once, so their types are the same on both sides. Two limits come with it:
@@ -852,15 +854,15 @@ once, so their types are the same on both sides. Two limits come with it:
    `partial` interfaces with `[JsonRpcContract]` and `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`,
    their data as `[GenerateShape]` records, and `[assembly: ExportRpcContractProxies]`. Without that last line, a JIT
    app works and a NativeAOT app fails on its first call; `StartAsync` therefore checks for it in every build.
-2. A runner-side project, not analysed for NativeAOT, referencing the bridge and the runner package: the session type
-   with `IScriptSessionObject`, a private constructor and a static `Create`, and one `IScriptGlobalsFactory` per kind
-   of script it runs; the globals types as ordinary classes with internal constructors. Implement `Create`, the
-   factories and the disposal explicitly: the globals' public members are what scripts see, so a public
-   `DisposeAsync` would be a script's to call. Callbacks that the session object keeps must not use a run's globals.
-   Keep the factories cheap: acquire devices in the session's setup or later in the run, so that a factory that
-   throws leaves nothing open. Report expected failures of the app side, such as a declined prompt, as result
-   records: a script sees an app-side exception only as `RemoteInvocationException` with its message. A script API
-   without reflection-heavy drivers may be a single project.
+2. A runner-side project, not analysed for NativeAOT, referencing the bridge and
+   `Darp.CodeEditor.CSharpScript.Runner.Abstractions`: the session type with `IScriptSessionObject`, a private
+   constructor and a static `Create`, and one `IScriptGlobalsFactory` per kind of script it runs; the globals types as
+   ordinary classes with internal constructors. Implement `Create`, the factories and the disposal explicitly: the
+   globals' public members are what scripts see, so a public `DisposeAsync` would be a script's to call. Callbacks that
+   the session object keeps must not use a run's globals. Keep the factories cheap: acquire devices in the session's
+   setup or later in the run, so that a factory that throws leaves nothing open. Report expected failures of the app
+   side, such as a declined prompt, as result records: a script sees an app-side exception only as
+   `RemoteInvocationException` with its message. A script API without reflection-heavy drivers may be a single project.
 3. In the app, both projects referenced with `CSharpScriptReference="true"`, an environment per kind of script,
    `new CSharpScriptEnvironment<TGlobals> { … }`, and a one-line wrapper around `StartAsync`, like the use cases'
    `Scripting.StartSessionAsync`: C# can't infer its three type arguments.
