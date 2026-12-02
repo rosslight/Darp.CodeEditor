@@ -3,7 +3,6 @@ using Avalonia.Media.Immutable;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
 using Darp.CodeEditor.Scrolling;
-using TextMateSharp.Internal.Themes;
 
 namespace Darp.CodeEditor.Popups;
 
@@ -91,13 +90,11 @@ internal sealed record PopupColors
     /// <summary>Reads the popups' colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
     public static PopupColors From(ColorThemeFile theme, TextAreaColors text)
     {
-        IReadOnlyDictionary<string, Color> colors = theme.Colors;
-        bool dark = TextAreaColors.IsDark(theme);
-        Color foreground = Own("foreground") ?? Hex(dark ? 0xFFCCCCCC : 0xFF616161);
-        Color widgetBackground = Own("editorWidget.background") ?? Hex(dark ? 0xFF252526 : 0xFFF3F3F3);
-        Color widgetForeground = Own("editorWidget.foreground") ?? foreground;
-        Color widgetBorder = Own("editorWidget.border") ?? Transparent(widgetForeground, 0.2);
-        Color shadow = Own("widget.shadow") ?? Transparent(Colors.Black, dark ? 0.36 : 0.16);
+        var colors = new ThemeColors(theme);
+        bool dark = colors.IsDark;
+        Color widgetBackground = colors.WidgetBackground;
+        Color widgetForeground = colors.WidgetForeground;
+        Color widgetBorder = colors.WidgetBorder;
         Color? selectedIcon =
             Own("editorSuggestWidget.selectedIconForeground")
             ?? Own("quickInputList.focusIconForeground")
@@ -106,7 +103,7 @@ internal sealed record PopupColors
         Color listFocusHighlight =
             Own("quickInputList.focusHighlightForeground")
             ?? Own("list.focusHighlightForeground")
-            ?? (dark || colors.ContainsKey("list.activeSelectionBackground") ? listHighlight : Hex(0xFFBBE7FF));
+            ?? (dark || Own("list.activeSelectionBackground") is not null ? listHighlight : Hex(0xFFBBE7FF));
         return new PopupColors
         {
             Shadow = new BoxShadows(
@@ -114,7 +111,7 @@ internal sealed record PopupColors
                 {
                     Blur = 8,
                     Spread = 2,
-                    Color = shadow,
+                    Color = colors.WidgetShadow,
                 }
             ),
             SuggestBackground = Brush(Own("editorSuggestWidget.background") ?? widgetBackground),
@@ -147,12 +144,12 @@ internal sealed record PopupColors
             ErrorIcon = Icon("problemsErrorIcon.foreground", "editorError.foreground", 0xFFF14C4C, 0xFFE51400),
             WarningIcon = Icon("problemsWarningIcon.foreground", "editorWarning.foreground", 0xFFCCA700, 0xFFBF8803),
             InfoIcon = Icon("problemsInfoIcon.foreground", "editorInfo.foreground", 0xFF3794FF, 0xFF1A85FF),
-            FocusBorder = Brush(Own("focusBorder") ?? Hex(dark ? 0xFF007FD4 : 0xFF0090F1)),
+            FocusBorder = Brush(colors.FocusBorder),
             Selection = text.Selection,
             Slider = SliderColors.From(theme),
         };
 
-        Color? Own(string key) => colors.TryGetValue(key, out Color color) ? color : null;
+        Color? Own(string key) => colors.Own(key);
 
         // A problem's icon: its own color, else the editor's for its severity, else VS Code's default.
         IBrush Icon(string own, string editor, uint onDark, uint onLight) =>
@@ -160,22 +157,9 @@ internal sealed record PopupColors
     }
 
     /// <summary>The colors of a light theme that sets nothing but its background.</summary>
-    private static PopupColors Light()
-    {
-        var theme = new ColorThemeFile(
-            new ThemeRaw(),
-            [],
-            new Dictionary<string, Color> { ["editor.background"] = Colors.White },
-            new Dictionary<string, SemanticTokenStyle>()
-        );
-        return From(theme, TextAreaColors.From(theme));
-    }
+    private static PopupColors Light() => From(ThemeColors.Light, TextAreaColors.From(ThemeColors.Light));
 
-    private static Color Hex(uint argb) => Color.FromUInt32(argb);
+    private static Color Hex(uint argb) => ThemeColors.Hex(argb);
 
-    /// <summary><paramref name="color"/> with its alpha times <paramref name="factor"/>, as VS Code's <c>transparent</c>.</summary>
-    private static Color Transparent(Color color, double factor) =>
-        Color.FromArgb((byte)Math.Round(color.A * factor), color.R, color.G, color.B);
-
-    private static ImmutableSolidColorBrush Brush(Color color) => new(color);
+    private static ImmutableSolidColorBrush Brush(Color color) => ThemeColors.Brush(color);
 }

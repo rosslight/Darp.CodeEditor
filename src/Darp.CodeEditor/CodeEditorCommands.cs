@@ -57,11 +57,15 @@ public static class CodeEditorCommands
 
     /// <summary>
     /// Opens the search bar and puts the keyboard in its query, which starts with the selection within one line or else
-    /// the word at the caret.
+    /// the word at the caret. An open bar keeps its replace row.
     /// </summary>
     public const string Find = "actions.find";
 
-    /// <summary>Opens the search bar with its replace row; a read-only editor opens it without.</summary>
+    /// <summary>
+    /// Opens the search bar with its replace row, and puts the keyboard in the replacement where the query comes from
+    /// the selection within one line or the keyboard is in the query already, else in the query, as in VS Code; a
+    /// read-only editor opens the bar without the row.
+    /// </summary>
     public const string Replace = "editor.action.startFindReplaceAction";
 
     /// <summary>Selects the next match, opening the bar if it is closed.</summary>

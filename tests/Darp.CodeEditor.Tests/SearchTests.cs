@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -47,7 +48,7 @@ public sealed class SearchTests(UiFixture ui)
     public Task Tab_goes_between_the_query_and_the_replacement_as_in_VS_Code() =>
         _ui.Run(() =>
         {
-            using EditorWindow window = MarkedText.Show("one «two»", CodeLanguage.PlainText);
+            using EditorWindow window = MarkedText.Show("one |two", CodeLanguage.PlainText);
 
             window.Editor.OpenSearch(replace: true);
             SearchBar bar = BarOf(window);
@@ -58,10 +59,86 @@ public sealed class SearchTests(UiFixture ui)
             bar.FindBox.IsFocused.ShouldBeTrue();
 
             // Without the replace row, Tab goes on to the toggles.
+            window.Press(Key.Escape);
             window.Editor.OpenSearch();
             window.Press(Key.Tab);
             bar.FindBox.IsFocused.ShouldBeFalse();
             bar.ReplaceBox.IsFocused.ShouldBeFalse();
+        });
+
+    /// <summary>As Monaco's Replace: the query is done there, so the keyboard goes on to the replacement.</summary>
+    [Fact]
+    public Task Replace_puts_the_keyboard_in_the_replacement_where_the_query_comes_from_the_selection_or_has_it() =>
+        _ui.Run(() =>
+        {
+            using EditorWindow window = MarkedText.Show("one «two» one", CodeLanguage.PlainText);
+
+            window.Editor.OpenSearch(replace: true);
+            SearchBar bar = BarOf(window);
+            bar.FindBox.Text.ShouldBe("two");
+            bar.ReplaceBox.IsFocused.ShouldBeTrue();
+
+            // The word at the caret is only a guess: the keyboard goes to the query.
+            window.Press(Key.Escape);
+            window.Editor.Selection = new TextSelection(1);
+            window.Editor.OpenSearch(replace: true);
+            bar.FindBox.Text.ShouldBe("one");
+            bar.FindBox.IsFocused.ShouldBeTrue();
+
+            // From the query, Replace goes on to the replacement.
+            window.Press(Key.Escape);
+            window.Editor.OpenSearch();
+            bar.FindBox.IsFocused.ShouldBeTrue();
+            window.Editor.OpenSearch(replace: true);
+            bar.ReplaceBox.IsFocused.ShouldBeTrue();
+
+            // From the query, Replace keeps the query, even one the user cleared, rather than the selected match.
+            window.Editor.Selection = new TextSelection(4, 7);
+            bar.FindBox.Focus();
+            bar.FindBox.Text = "";
+            window.Editor.OpenSearch(replace: true);
+            bar.FindBox.Text.ShouldBe("");
+            bar.ReplaceBox.IsFocused.ShouldBeTrue();
+        });
+
+    [Fact]
+    public Task Enter_and_the_next_and_previous_keys_count_the_match_they_select() =>
+        _ui.Run(async () =>
+        {
+            using EditorWindow window = MarkedText.Show("|one two one three one", CodeLanguage.PlainText);
+            window.Editor.OpenSearch();
+            SearchBar bar = BarOf(window);
+            window.Type("one");
+            await Wait.UntilAsync(() => bar.Count == "1 of 3");
+
+            window.Press(Key.Enter);
+            bar.Count.ShouldBe("2 of 3");
+            window.Press(Key.F3);
+            bar.Count.ShouldBe("3 of 3");
+            window.Press(Key.Enter, KeyModifiers.Shift);
+            bar.Count.ShouldBe("2 of 3");
+        });
+
+    [Fact]
+    public Task Find_keeps_the_replace_row_of_an_open_bar_and_takes_the_query_from_the_selection() =>
+        _ui.Run(() =>
+        {
+            using EditorWindow window = MarkedText.Show("one «two» one", CodeLanguage.PlainText);
+            window.Editor.OpenSearch(replace: true);
+            SearchBar bar = BarOf(window);
+            bar.ReplaceBox.IsEffectivelyVisible.ShouldBeTrue();
+
+            window.Editor.Selection = new TextSelection(0, 3);
+            window.Editor.OpenSearch();
+
+            bar.ReplaceBox.IsEffectivelyVisible.ShouldBeTrue();
+            bar.FindBox.Text.ShouldBe("one");
+            bar.FindBox.IsFocused.ShouldBeTrue();
+
+            // A closed bar opens without it.
+            window.Press(Key.Escape);
+            window.Editor.OpenSearch();
+            bar.ReplaceBox.IsEffectivelyVisible.ShouldBeFalse();
         });
 
     [Fact]
@@ -287,7 +364,8 @@ public sealed class SearchTests(UiFixture ui)
 
             window.Press(Key.Back);
 
-            bar.Count.ShouldBeNull();
+            // As in Monaco, an empty query finds nothing.
+            bar.Count.ShouldBe("No results");
             bar.Message.ShouldBeNull();
         });
 
@@ -325,10 +403,10 @@ public sealed class SearchTests(UiFixture ui)
     private static SearchBar BarOf(EditorWindow window) =>
         window.Editor.GetVisualDescendants().OfType<SearchBar>().Single();
 
-    /// <summary>Clicks a button of the bar, also a disabled one, as a command could.</summary>
-    private static void Click(SearchBar bar, string content) =>
+    /// <summary>Clicks a button of the bar by its name, also a disabled one, as a command could.</summary>
+    private static void Click(SearchBar bar, string name) =>
         bar.GetVisualDescendants()
             .OfType<Button>()
-            .Single(button => button.Content as string == content)
+            .Single(button => AutomationProperties.GetName(button) == name)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 }

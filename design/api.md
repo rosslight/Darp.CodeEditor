@@ -233,7 +233,15 @@ otherwise (#114).
   horizontal, also at rest, with the popups' slider in `scrollbarSlider.*` on a transparent track. An app's styles
   for scroll viewers, scroll bars, thumbs and repeat buttons don't reach them. The vertical one shows marks under its
   slider (below).
-- **The search bar** is the app's controls, in its theme.
+- **The search bar** is the editor's own, as Monaco's find widget (#159): its sizes and layout, codicons, and colors
+  from `ColorTheme` by the keys that Monaco's widget reads (`editorWidget.background`, `.foreground`,
+  `.resizeBorder` and `.border`, `widget.border`, `input.*`, `inputOption.*`, `focusBorder`,
+  `toolbar.hoverBackground`, `errorForeground`), with VS Code's defaults. An app's styles for text boxes, buttons,
+  toggle buttons and flyouts don't reach it. Its text takes the app's font; its tooltips and its boxes' context menu
+  are the app's. While it is open, the text can scroll up to room above its first line; opening, resizing or closing
+  the bar doesn't move the text, except that opening on a selection under the bar scrolls it clear. Where the bar
+  moves the selection, opens, or moves or changes its size, it scrolls the selected match clear of itself; a match
+  that the user scrolls under it stays there.
 - **Popups stay inside the window**, as in the prototype (#19).
 
 Apps add one line to `App.axaml`, after their theme. It brings AvaloniaEdit's styles along:

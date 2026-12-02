@@ -38,9 +38,10 @@ To use your own colors in every editor, override the `CodeEditorColorTheme` reso
 Completion, hover and signature help use the color theme, and your app's styles don't reach them. The hover,
 completion's details and signature help share one look: code in the theme's token colors on the popup's background, a
 line, then the docs, in the theme's hover colors (`editorHoverWidget.*`). The scroll bars are the editor's too, as
-VS Code's, with the theme's slider (`scrollbarSlider.*`) and marks (`editorOverviewRuler.*`). The search bar uses your
-app's theme. A missing or invalid theme file falls back to Light+ or Dark+, and the error goes
-to Avalonia's log.
+VS Code's, with the theme's slider (`scrollbarSlider.*`) and marks (`editorOverviewRuler.*`). So is the search bar, as
+VS Code's find widget, in the theme's widget and input colors (`editorWidget.*`, `widget.border`, `input.*`,
+`inputOption.*`, `focusBorder`, `toolbar.hoverBackground`, `errorForeground`) and your app's font. A missing or invalid
+theme file falls back to Light+ or Dark+, and the error goes to Avalonia's log.
 
 ## Keys
 

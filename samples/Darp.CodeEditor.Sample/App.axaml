@@ -18,8 +18,8 @@
     <Application.Styles>
         <styling:FluentAvaloniaTheme />
         <!--
-          The editor's styles, after the app's theme. Editors take Light+ or Dark+ by the theme variant, and their popups
-          and search bar take the app's look.
+          The editor's styles, after the app's theme. Editors take Light+ or Dark+ by the theme variant, and so do their
+          popups, scroll bars and search bar.
         -->
         <ce:CodeEditorStyles />
         <Style Selector="fa|FAContentDialog">

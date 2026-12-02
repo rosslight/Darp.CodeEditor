@@ -40,8 +40,8 @@ internal sealed record ScrollBarColors(
     /// <summary>Reads the colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
     public static ScrollBarColors From(ColorThemeFile theme, TextAreaColors text)
     {
-        IReadOnlyDictionary<string, Color> colors = theme.Colors;
-        bool dark = TextAreaColors.IsDark(theme);
+        var colors = new ThemeColors(theme);
+        bool dark = colors.IsDark;
         Color selectionHighlight = Own("editorOverviewRuler.selectionHighlightForeground") ?? Hex(0xCCA0A0A0);
         return new ScrollBarColors(
             SliderColors.From(theme),
@@ -64,12 +64,12 @@ internal sealed record ScrollBarColors(
             text.Caret
         );
 
-        Color? Own(string key) => colors.TryGetValue(key, out Color color) ? color : null;
+        Color? Own(string key) => colors.Own(key);
     }
 
-    private static Color Hex(uint argb) => Color.FromUInt32(argb);
+    private static Color Hex(uint argb) => ThemeColors.Hex(argb);
 
-    private static ImmutableSolidColorBrush Brush(Color color) => new(color);
+    private static ImmutableSolidColorBrush Brush(Color color) => ThemeColors.Brush(color);
 }
 
 /// <summary>
@@ -81,15 +81,14 @@ internal sealed record SliderColors(IBrush Normal, IBrush Hover, IBrush Active)
 {
     public static SliderColors From(ColorThemeFile theme)
     {
-        bool dark = TextAreaColors.IsDark(theme);
+        var colors = new ThemeColors(theme);
         return new SliderColors(
-            Brush("scrollbarSlider.background", dark ? 0x66797979u : 0x66646464u),
-            Brush("scrollbarSlider.hoverBackground", 0xB3646464),
-            Brush("scrollbarSlider.activeBackground", dark ? 0x66BFBFBF : 0x99000000)
+            Brush("scrollbarSlider.background", colors.Default(0x66797979, 0x66646464)),
+            Brush("scrollbarSlider.hoverBackground", ThemeColors.Hex(0xB3646464)),
+            Brush("scrollbarSlider.activeBackground", colors.Default(0x66BFBFBF, 0x99000000))
         );
 
-        ImmutableSolidColorBrush Brush(string key, uint fallback) =>
-            new(theme.Colors.TryGetValue(key, out Color color) ? color : Color.FromUInt32(fallback));
+        ImmutableSolidColorBrush Brush(string key, Color fallback) => ThemeColors.Brush(colors.Own(key) ?? fallback);
     }
 
     /// <summary>Gives the sliders of the bars under <paramref name="resources"/>' owner these colors.</summary>

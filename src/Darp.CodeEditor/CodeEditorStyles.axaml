@@ -5,6 +5,7 @@
     xmlns:ae="using:AvaloniaEdit"
     xmlns:popups="using:Darp.CodeEditor.Popups"
     xmlns:scrolling="using:Darp.CodeEditor.Scrolling"
+    xmlns:search="using:Darp.CodeEditor.Search"
     x:Class="Darp.CodeEditor.CodeEditorStyles"
 >
     <Styles.Resources>
@@ -23,9 +24,13 @@
                 <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace" />
                 <Setter Property="Template">
                     <ControlTemplate>
-                        <!-- The search bar goes in here, over the text at the top right, the first time it opens. -->
-                        <Panel Name="PART_Root">
-                            <ae:TextEditor
+                        <!--
+                          The search bar goes in here, over the text at the top right, the first time it opens, cut off
+                          at the editor's left edge in an editor too narrow for it. The text area leaves room above the
+                          first line while the bar is open.
+                        -->
+                        <Panel Name="PART_Root" ClipToBounds="True">
+                            <scrolling:TextPart
                                 Name="PART_TextEditor"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
@@ -34,7 +39,7 @@
                                 ShowLineNumbers="{TemplateBinding ShowLineNumbers}"
                             >
                                 <!-- AvaloniaEdit's template, with the editor's own scroll viewer and bars. -->
-                                <ae:TextEditor.Template>
+                                <scrolling:TextPart.Template>
                                     <ControlTemplate TargetType="ae:TextEditor">
                                         <Border
                                             Background="{TemplateBinding Background}"
@@ -52,8 +57,8 @@
                                             />
                                         </Border>
                                     </ControlTemplate>
-                                </ae:TextEditor.Template>
-                            </ae:TextEditor>
+                                </scrolling:TextPart.Template>
+                            </scrolling:TextPart>
                         </Panel>
                     </ControlTemplate>
                 </Setter>
@@ -216,6 +221,168 @@
                         <popups:PopupBox Background="Transparent" />
                     </ControlTemplate>
                 </Setter>
+            </ControlTheme>
+
+            <!--
+              The search bar's controls, in Monaco's sizes, with backgrounds under their borders, as in CSS. Their colors
+              are resources that SearchBarColors.ApplyTo sets on the bar.
+            -->
+            <ControlTheme x:Key="{x:Type search:SearchTextBox}" TargetType="search:SearchTextBox">
+                <Setter Property="Background" Value="{DynamicResource CodeEditorSearchInputBackground}" />
+                <Setter Property="Foreground" Value="{DynamicResource CodeEditorSearchInputForeground}" />
+                <Setter Property="CaretBrush" Value="{DynamicResource CodeEditorSearchInputForeground}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource CodeEditorSearchInputBorder}" />
+                <Setter Property="PlaceholderForeground" Value="{DynamicResource CodeEditorSearchPlaceholder}" />
+                <Setter Property="SelectionBrush" Value="{DynamicResource CodeEditorSearchSelection}" />
+                <Setter Property="SelectionForegroundBrush" Value="{DynamicResource CodeEditorSearchInputForeground}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="MinHeight" Value="25" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="IBeam" />
+                <Setter Property="Template">
+                    <ControlTemplate TargetType="search:SearchTextBox" x:CompileBindings="True">
+                        <popups:PopupBox
+                            Name="PART_Border"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BackgroundSizing="OuterBorderEdge"
+                            Padding="{TemplateBinding Padding}"
+                        >
+                            <search:SearchScrollViewer
+                                Name="PART_ScrollViewer"
+                                HorizontalScrollBarVisibility="Hidden"
+                                VerticalScrollBarVisibility="Disabled"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            >
+                                <search:SearchPanel>
+                                    <!-- As in Avalonia's themes: only while there is neither text nor text being composed. -->
+                                    <search:SearchText
+                                        Name="PART_Placeholder"
+                                        Foreground="{TemplateBinding PlaceholderForeground}"
+                                        Text="{TemplateBinding PlaceholderText}"
+                                    >
+                                        <search:SearchText.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding
+                                                    ElementName="PART_TextPresenter"
+                                                    Path="PreeditText"
+                                                    Converter="{x:Static StringConverters.IsNullOrEmpty}"
+                                                />
+                                                <Binding
+                                                    RelativeSource="{RelativeSource TemplatedParent}"
+                                                    Path="Text"
+                                                    Converter="{x:Static StringConverters.IsNullOrEmpty}"
+                                                />
+                                            </MultiBinding>
+                                        </search:SearchText.IsVisible>
+                                    </search:SearchText>
+                                    <TextPresenter
+                                        Name="PART_TextPresenter"
+                                        CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                                        CaretBrush="{TemplateBinding CaretBrush}"
+                                        CaretIndex="{TemplateBinding CaretIndex}"
+                                        SelectionBrush="{TemplateBinding SelectionBrush}"
+                                        SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                        SelectionStart="{TemplateBinding SelectionStart}"
+                                        SelectionEnd="{TemplateBinding SelectionEnd}"
+                                        Text="{TemplateBinding Text, Mode=TwoWay}"
+                                        TextAlignment="Left"
+                                        TextWrapping="NoWrap"
+                                    />
+                                </search:SearchPanel>
+                            </search:SearchScrollViewer>
+                        </popups:PopupBox>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:focus /template/ popups|PopupBox#PART_Border">
+                    <Setter Property="BorderBrush" Value="{DynamicResource CodeEditorSearchFocusBorder}" />
+                </Style>
+            </ControlTheme>
+
+            <ControlTheme x:Key="{x:Type search:SearchScrollViewer}" TargetType="search:SearchScrollViewer">
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <ScrollContentPresenter
+                            Name="PART_ContentPresenter"
+                            Background="Transparent"
+                            Content="{TemplateBinding Content}"
+                        />
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+
+            <ControlTheme x:Key="{x:Type search:SearchToggle}" TargetType="search:SearchToggle">
+                <Setter Property="Width" Value="20" />
+                <Setter Property="Height" Value="20" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="3" />
+                <Setter Property="Foreground" Value="{DynamicResource CodeEditorSearchForeground}" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <popups:PopupBox
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BackgroundSizing="OuterBorderEdge"
+                        >
+                            <search:SearchIcon Shapes="{TemplateBinding Icon}" />
+                        </popups:PopupBox>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Background" Value="{DynamicResource CodeEditorSearchOptionHoverBackground}" />
+                </Style>
+                <Style Selector="^:checked">
+                    <Setter Property="Background" Value="{DynamicResource CodeEditorSearchOptionActiveBackground}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource CodeEditorSearchOptionActiveBorder}" />
+                    <Setter Property="Foreground" Value="{DynamicResource CodeEditorSearchOptionActiveForeground}" />
+                </Style>
+                <Style Selector="^:focus-visible">
+                    <Setter Property="BorderBrush" Value="{DynamicResource CodeEditorSearchFocusBorder}" />
+                </Style>
+            </ControlTheme>
+
+            <ControlTheme x:Key="{x:Type search:SearchButton}" TargetType="search:SearchButton">
+                <Setter Property="Width" Value="22" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="5" />
+                <Setter Property="Foreground" Value="{DynamicResource CodeEditorSearchForeground}" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <popups:PopupBox
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            BackgroundSizing="OuterBorderEdge"
+                        >
+                            <search:SearchIcon Shapes="{TemplateBinding Icon}" />
+                        </popups:PopupBox>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Background" Value="{DynamicResource CodeEditorSearchButtonHoverBackground}" />
+                </Style>
+                <Style Selector="^:focus-visible">
+                    <Setter Property="BorderBrush" Value="{DynamicResource CodeEditorSearchFocusBorder}" />
+                </Style>
+                <!-- Monaco's disabled foreground is the foreground at half its opacity. -->
+                <Style Selector="^:disabled">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Opacity" Value="0.5" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Style>
             </ControlTheme>
         </ResourceDictionary>
     </Styles.Resources>
