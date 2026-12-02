@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.5.0...v0.6.0) (2026-12-02)
+
+
+### Features
+
+* configure the C# script compiler with arguments and script analyzers ([#97](https://github.com/rosslight/Darp.CodeEditor/issues/97)) ([28f2eaf](https://github.com/rosslight/Darp.CodeEditor/commit/28f2eaf171770f6f82d2b992e23d6fd2f6395fd6))
+* give the search bar the editor's own look, as Monaco's find widget ([#92](https://github.com/rosslight/Darp.CodeEditor/issues/92)) ([48fabbd](https://github.com/rosslight/Darp.CodeEditor/commit/48fabbd2b53034f18d731606ca6f7e93f664a015))
+
+
+### Bug Fixes
+
+* read theme colors by key from the theme, with Monaco's defaults ([#95](https://github.com/rosslight/Darp.CodeEditor/issues/95)) ([9ee2eb7](https://github.com/rosslight/Darp.CodeEditor/commit/9ee2eb7453bb19d0709c27ebf98261b1abbf7f4c))
+
 ## [0.5.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
