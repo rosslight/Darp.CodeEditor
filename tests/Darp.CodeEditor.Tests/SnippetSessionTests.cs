@@ -126,6 +126,8 @@ public sealed class SnippetSessionTests(UiFixture ui)
             await document.Language.Loaded;
             using var window = new EditorWindow(new CodeEditor { Document = document });
             using CodeDocument answer = await SetCompletionAsync(server, fake, Item("${1:name} = ${2:value};$0"));
+            // New colors end the list: Light+ applies once the editor has built the grammar.
+            await WaitForBackgroundAsync(window, Colors.White);
             await OpenAsync(window, 0);
             window.Press(Key.Enter);
             document.Text.ShouldBe("name = value;");
@@ -347,14 +349,13 @@ public sealed class SnippetSessionTests(UiFixture ui)
             var fake = new FakeServer();
             await using var server = new LanguageServer(fake.Options);
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
-            var editor = new CodeEditor
+            var theme = new CodeEditorColorTheme
             {
-                Document = document,
-                ColorTheme = new CodeEditorColorTheme
-                {
-                    Source = new Uri("avares://Darp.CodeEditor.Tests/Themes/marks.json"),
-                },
+                Source = new Uri("avares://Darp.CodeEditor.Tests/Themes/marks.json"),
             };
+            // Loaded, the theme shows from the editor's first layout, so it can't end the list later.
+            await theme.Loaded;
+            var editor = new CodeEditor { Document = document, ColorTheme = theme };
             using var window = new EditorWindow(editor);
             // The final stop between spaces: text drawn with colored edges, as on Windows, cannot reach its border's color.
             using CodeDocument answer = await SetCompletionAsync(server, fake, Item("${1:aaaa} ${2:bbbb}  $0  "));
