@@ -2,18 +2,19 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
+using static Darp.CodeEditor.Loading.ColorThemeFile;
 
 namespace Darp.CodeEditor.Search;
 
 /// <summary>
 /// The colors of the search bar, from a VS Code color theme by the keys that Monaco's find widget reads, with VS Code's
-/// defaults for dark and light themes (<see cref="ThemeColors"/>). The bar's controls read them as resources, which
-/// <see cref="ApplyTo"/> sets on the bar.
+/// defaults for dark and light themes. The bar's controls read them as resources, which <see cref="ApplyTo"/> sets on
+/// the bar.
 /// </summary>
 internal sealed record SearchBarColors
 {
     /// <summary>VS Code's light colors, while the editor's color theme loads.</summary>
-    public static SearchBarColors Default { get; } = From(ThemeColors.Light, TextAreaColors.From(ThemeColors.Light));
+    public static SearchBarColors Default { get; } = From(LightDefaults, TextAreaColors.From(LightDefaults));
 
     /// <summary><c>editorWidget.background</c>.</summary>
     public required IBrush Background { get; init; }
@@ -67,39 +68,28 @@ internal sealed record SearchBarColors
     public required IBrush Error { get; init; }
 
     /// <summary>Reads the bar's colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
-    public static SearchBarColors From(ColorThemeFile theme, TextAreaColors text)
-    {
-        var colors = new ThemeColors(theme);
-        Color foreground = colors.Foreground;
-        Color focusBorder = colors.FocusBorder;
-        return new SearchBarColors
+    public static SearchBarColors From(ColorThemeFile theme, TextAreaColors text) =>
+        new()
         {
-            Background = Brush(colors.WidgetBackground),
-            Foreground = Brush(colors.WidgetForeground),
-            Border = Own("widget.border") is { } border ? Brush(border) : null,
-            ResizeBorder = Brush(Own("editorWidget.resizeBorder") ?? colors.WidgetBorder),
-            InputBackground = Brush(Own("input.background") ?? colors.Default(0xFF3C3C3C, 0xFFFFFFFF)),
-            InputForeground = Brush(Own("input.foreground") ?? foreground),
-            InputBorder = Brush(Own("input.border") ?? Colors.Transparent),
-            Placeholder = Brush(Own("input.placeholderForeground") ?? ThemeColors.Transparent(foreground, 0.5)),
+            Background = Brush(theme.EditorWidgetBackground),
+            Foreground = Brush(theme.EditorWidgetForeground),
+            Border = Brush(theme.GetOrDefault("widget.border")),
+            ResizeBorder = Brush(theme.Get("editorWidget.resizeBorder", theme.EditorWidgetBorder)),
+            InputBackground = Brush(theme.Get("input.background", 0xFF3C3C3C, 0xFFFFFFFF)),
+            InputForeground = Brush(theme.Get("input.foreground", theme.Foreground)),
+            InputBorder = Brush(theme.Get("input.border", Colors.Transparent)),
+            Placeholder = Brush(theme.Get("input.placeholderForeground", Transparent(theme.Foreground, 0.5))),
             Selection = text.Selection,
-            FocusBorder = Brush(focusBorder),
+            FocusBorder = Brush(theme.FocusBorder),
             OptionActiveBackground = Brush(
-                Own("inputOption.activeBackground") ?? ThemeColors.Transparent(focusBorder, colors.IsDark ? 0.4 : 0.2)
+                theme.Get("inputOption.activeBackground", Transparent(theme.FocusBorder, theme.IsDark ? 0.4 : 0.2))
             ),
-            OptionActiveBorder = Brush(Own("inputOption.activeBorder") ?? ThemeColors.Hex(0xFF007ACC)),
-            OptionActiveForeground = Brush(
-                Own("inputOption.activeForeground") ?? (colors.IsDark ? Colors.White : Colors.Black)
-            ),
-            OptionHoverBackground = Brush(Own("inputOption.hoverBackground") ?? colors.Default(0x805A5D5E, 0x50B8B8B8)),
-            ButtonHoverBackground = Brush(Own("toolbar.hoverBackground") ?? colors.Default(0x505A5D5E, 0x50B8B8B8)),
-            Error = Brush(Own("errorForeground") ?? colors.Default(0xFFF48771, 0xFFA1260D)),
+            OptionActiveBorder = Brush(theme.Get("inputOption.activeBorder", 0xFF007ACC)),
+            OptionActiveForeground = Brush(theme.Get("inputOption.activeForeground", 0xFFFFFFFF, 0xFF000000)),
+            OptionHoverBackground = Brush(theme.Get("inputOption.hoverBackground", 0x805A5D5E, 0x50B8B8B8)),
+            ButtonHoverBackground = Brush(theme.Get("toolbar.hoverBackground", 0x505A5D5E, 0x50B8B8B8)),
+            Error = Brush(theme.Get("errorForeground", 0xFFF48771, 0xFFA1260D)),
         };
-
-        Color? Own(string key) => colors.Own(key);
-
-        static IBrush Brush(Color color) => ThemeColors.Brush(color);
-    }
 
     /// <summary>Gives the controls of the bar that owns <paramref name="resources"/> these colors.</summary>
     public void ApplyTo(IResourceDictionary resources)

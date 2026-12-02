@@ -1,6 +1,5 @@
 using Avalonia.Logging;
 using Avalonia.Media;
-using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
 
 namespace Darp.CodeEditor.Tests;
@@ -33,7 +32,7 @@ public sealed class CodeEditorColorThemeTests
 
         ColorThemeFile file = (await theme.Loaded).ShouldNotBeNull();
 
-        file.Colors["editor.background"].ShouldBe(Color.Parse(background));
+        file.GetOrDefault("editor.background").ShouldBe(Color.Parse(background));
         file.SemanticTokenColors["newOperator"].Foreground.ShouldBe(Color.Parse(newOperator));
         // Comments are colored by a rule of the included theme.
         var textMateTheme = TextMateSharp.Themes.Theme.CreateFromRawTheme(file.TokenRules, null);
@@ -68,7 +67,7 @@ public sealed class CodeEditorColorThemeTests
         var theme = new CodeEditorColorTheme { Source = new Uri(file) };
         ColorThemeFile loaded = (await theme.Loaded).ShouldNotBeNull();
 
-        TextAreaColors.IsDark(loaded).ShouldBe(dark);
+        loaded.IsDark.ShouldBe(dark);
         Directory.Delete(directory, recursive: true);
     }
 
@@ -95,8 +94,8 @@ public sealed class CodeEditorColorThemeTests
         var inherits = new CodeEditorColorTheme { Source = new Uri(Path.Combine(directory, "inherits.json")) };
         var overrides = new CodeEditorColorTheme { Source = new Uri(Path.Combine(directory, "overrides.json")) };
 
-        TextAreaColors.IsDark((await inherits.Loaded).ShouldNotBeNull()).ShouldBeFalse();
-        TextAreaColors.IsDark((await overrides.Loaded).ShouldNotBeNull()).ShouldBeTrue();
+        (await inherits.Loaded).ShouldNotBeNull().IsDark.ShouldBeFalse();
+        (await overrides.Loaded).ShouldNotBeNull().IsDark.ShouldBeTrue();
         Directory.Delete(directory, recursive: true);
     }
 

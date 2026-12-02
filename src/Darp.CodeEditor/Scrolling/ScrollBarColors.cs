@@ -1,8 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
+using static Darp.CodeEditor.Loading.ColorThemeFile;
 
 namespace Darp.CodeEditor.Scrolling;
 
@@ -38,38 +38,22 @@ internal sealed record ScrollBarColors(
     public const double CaretOpacity = 0.7;
 
     /// <summary>Reads the colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
-    public static ScrollBarColors From(ColorThemeFile theme, TextAreaColors text)
-    {
-        var colors = new ThemeColors(theme);
-        bool dark = colors.IsDark;
-        Color selectionHighlight = Own("editorOverviewRuler.selectionHighlightForeground") ?? Hex(0xCCA0A0A0);
-        return new ScrollBarColors(
+    public static ScrollBarColors From(ColorThemeFile theme, TextAreaColors text) =>
+        new(
             SliderColors.From(theme),
-            Brush(Own("editorOverviewRuler.border") ?? Hex(0x4D7F7F7F)),
-            Brush(Own("editorOverviewRuler.errorForeground") ?? Hex(0xB3FF1212)),
+            Brush(theme.Get("editorOverviewRuler.border", 0x4D7F7F7F)),
+            Brush(theme.Get("editorOverviewRuler.errorForeground", 0xB3FF1212)),
+            Brush(theme.Get("editorOverviewRuler.warningForeground", theme.EditorWarningForeground)),
+            Brush(theme.Get("editorOverviewRuler.infoForeground", theme.EditorInfoForeground)),
+            Brush(theme.Get("editorOverviewRuler.findMatchForeground", 0x7ED18616)),
+            Brush(theme.Get("editorOverviewRuler.wordHighlightForeground", 0xCCA0A0A0)),
+            Brush(theme.Get("editorOverviewRuler.wordHighlightStrongForeground", 0xCCC0A0C0)),
             Brush(
-                Own("editorOverviewRuler.warningForeground")
-                    ?? Own("editorWarning.foreground")
-                    ?? Hex(dark ? 0xFFCCA700 : 0xFFBF8803)
+                theme.GetOrDefault("editorOverviewRuler.wordHighlightTextForeground")
+                    ?? theme.Get("editorOverviewRuler.selectionHighlightForeground", 0xCCA0A0A0)
             ),
-            Brush(
-                Own("editorOverviewRuler.infoForeground")
-                    ?? Own("editorInfo.foreground")
-                    ?? Hex(dark ? 0xFF59A4F9 : 0xFF0063D3)
-            ),
-            Brush(Own("editorOverviewRuler.findMatchForeground") ?? Hex(0x7ED18616)),
-            Brush(Own("editorOverviewRuler.wordHighlightForeground") ?? Hex(0xCCA0A0A0)),
-            Brush(Own("editorOverviewRuler.wordHighlightStrongForeground") ?? Hex(0xCCC0A0C0)),
-            Brush(Own("editorOverviewRuler.wordHighlightTextForeground") ?? selectionHighlight),
             text.Caret
         );
-
-        Color? Own(string key) => colors.Own(key);
-    }
-
-    private static Color Hex(uint argb) => ThemeColors.Hex(argb);
-
-    private static ImmutableSolidColorBrush Brush(Color color) => ThemeColors.Brush(color);
 }
 
 /// <summary>
@@ -79,17 +63,12 @@ internal sealed record ScrollBarColors(
 /// </summary>
 internal sealed record SliderColors(IBrush Normal, IBrush Hover, IBrush Active)
 {
-    public static SliderColors From(ColorThemeFile theme)
-    {
-        var colors = new ThemeColors(theme);
-        return new SliderColors(
-            Brush("scrollbarSlider.background", colors.Default(0x66797979, 0x66646464)),
-            Brush("scrollbarSlider.hoverBackground", ThemeColors.Hex(0xB3646464)),
-            Brush("scrollbarSlider.activeBackground", colors.Default(0x66BFBFBF, 0x99000000))
+    public static SliderColors From(ColorThemeFile theme) =>
+        new(
+            Brush(theme.Get("scrollbarSlider.background", 0x66797979, 0x66646464)),
+            Brush(theme.Get("scrollbarSlider.hoverBackground", 0xB3646464)),
+            Brush(theme.Get("scrollbarSlider.activeBackground", 0x66BFBFBF, 0x99000000))
         );
-
-        ImmutableSolidColorBrush Brush(string key, Color fallback) => ThemeColors.Brush(colors.Own(key) ?? fallback);
-    }
 
     /// <summary>Gives the sliders of the bars under <paramref name="resources"/>' owner these colors.</summary>
     public void ApplyTo(IResourceDictionary resources)
