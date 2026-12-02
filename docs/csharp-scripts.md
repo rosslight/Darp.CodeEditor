@@ -90,6 +90,30 @@ A script sees:
 - **Namespaces:** the .NET SDK's implicit usings, such as `System`, `System.Linq` and `System.Threading.Tasks`, and
   those in `Imports`.
 - **Language:** the latest C#, with nullable reference types on. `LanguageVersion` and `Nullable` change that.
+- **Compiler arguments:** `CompilerArguments` passes csc's arguments as they are, such as `-nowarn:CS0168` or
+  `-optimize+`, after `LanguageVersion` and `Nullable`. They are for advanced uses, so use them with care. Relative
+  paths start at the app's folder, and an argument that adds a reference or a source file is an error.
+
+To check scripts with an analyzer, mark its reference with `CSharpScriptAnalyzer="true"`: it then checks the scripts
+of every environment, not the app, and the arguments configure it. BannedApiAnalyzers, for example, reports calls to
+the APIs that `BannedSymbols.txt` lists:
+
+```xml
+<PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" CSharpScriptAnalyzer="true" />
+<None Include="BannedSymbols.txt" CopyToOutputDirectory="PreserveNewest" />
+```
+
+```csharp
+--8<-- "csharp-scripts.cs:analyzers"
+```
+
+A marked project ships only its own DLL, to `helpers/script-analyzers/<project name>/`, so the app copies what its
+analyzer needs at run time next to it; a package ships its dependencies itself:
+
+```xml
+<None Include="path/Utility.dll" Link="helpers/script-analyzers/MyAnalyzer/Utility.dll"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+```
 
 `#r`, `#load` and `#line` are compile errors, so a script uses only what its environment gives it.
 
@@ -127,8 +151,8 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
   completion's details and signature help show the docs of .NET's members and of the marked references that have them, so set `GenerateDocumentationFile` to `true` in
   the script API's projects. Code in these popups wraps at any character, so long names fit.
 - **Occurrences** of the symbol at the caret are found by symbol, not by name, with writes apart from reads.
-- **Diagnostics** are the compiler's errors and warnings. In the hover, a compiler code, such as `CS0103`, links to
-  its page.
+- **Diagnostics** are the compiler's errors and warnings, and the analyzers'. In the hover, a code, such as `CS0103`,
+  links to its page.
 - **Semantic colors** mark static members and read-only fields with the `static` and `readonly` modifiers, which a
   color theme can color apart.
 
@@ -218,18 +242,20 @@ NuGet resolves for them alone. An app with C# scripts publishes in one of three 
 
 ```text
 MyApp/
-  MyApp              and its DLLs, the marked references among them
+  MyApp               and its DLLs, the marked references among them
   helpers/
     csharp-server/
     csharp-runner/
-    framework-docs/  the XML docs of .NET and its other shared frameworks
-    script-api/      for a NativeAOT app
-  dotnet/            for a self-contained or NativeAOT app
+    framework-docs/   the XML docs of .NET and its other shared frameworks
+    script-api/       for a NativeAOT app
+    script-analyzers/ the references marked CSharpScriptAnalyzer
+  dotnet/             for a self-contained or NativeAOT app
 ```
 
 A self-contained app is published framework-dependent on `dotnet/`, with an app host that looks only there.
 Set `SelfContained`, `PublishAot`, `PublishTrimmed` and `PublishSingleFile` in the project, `Directory.Build.props`, a
-publish profile or on the command line: the package reads them before `Directory.Build.targets`.
+publish profile or on the command line: the package reads them before `Directory.Build.targets`. An app with an
+analyzer project among its references sets `PublishAot` in its project or a publish profile.
 
 `PublishTrimmed=true` or `PublishSingleFile=true` without `PublishAot` publishes the app without the helpers, so its
 scripts don't run, and warns with `DARPCS001`. If you ship the helpers yourself, add `DARPCS001` to `NoWarn`.

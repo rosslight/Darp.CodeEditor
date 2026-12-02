@@ -53,6 +53,9 @@ internal sealed class ScriptServer
     /// <summary>The folders of the shared frameworks' XML docs and assemblies.</summary>
     private readonly string[] _frameworkFolders;
 
+    /// <summary>The analyzers that the app marked, which every environment gets, and those that environments name.</summary>
+    private readonly ScriptAnalyzers _analyzers = new();
+
     private int _lastCompletionList;
 
     /// <summary>Whether the client takes an <c>InsertReplaceEdit</c> as a completion item's edit.</summary>
@@ -265,7 +268,7 @@ internal sealed class ScriptServer
     {
         string key = JsonSerializer.Serialize(environment, ScriptProtocolJson.Default.ScriptEnvironmentData);
         if (!_contexts.TryGetValue(key, out ScriptContext? context))
-            _contexts[key] = context = new ScriptContext(environment, _framework, _frameworkFolders);
+            _contexts[key] = context = new ScriptContext(environment, _framework, _frameworkFolders, _analyzers);
         return context;
     }
 

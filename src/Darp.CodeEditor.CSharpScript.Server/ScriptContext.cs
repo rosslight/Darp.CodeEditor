@@ -6,6 +6,7 @@ using System.Text;
 using Darp.CodeEditor.CSharpScript.Protocol;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Document = Microsoft.CodeAnalysis.Document;
 
@@ -13,7 +14,8 @@ namespace Darp.CodeEditor.CSharpScript.Server;
 
 /// <summary>
 /// What one script environment compiles against, loaded once and shared by the documents in that environment: .NET,
-/// the globals, the assemblies scripts may name, and, under a private alias, what those depend on.
+/// the globals, the assemblies scripts may name, and, under a private alias, what those depend on; the compiler's
+/// settings, and the analyzers that check its scripts with the files they read.
 /// </summary>
 internal sealed class ScriptContext
 {
@@ -56,30 +58,78 @@ internal sealed class ScriptContext
     private readonly CSharpCompilationOptions _compilationOptions;
     private readonly ImmutableArray<MetadataReference> _references;
     private readonly Type? _globals;
-    private readonly string? _error;
+
+    /// <summary>Why the environment could not be fully loaded, each an error at the start of its documents.</summary>
+    private readonly ImmutableArray<string> _errors;
+
+    /// <summary>What the compiler said about the arguments, such as an option it doesn't know.</summary>
+    private readonly ImmutableArray<Diagnostic> _argumentDiagnostics;
+
+    private readonly ImmutableArray<DiagnosticAnalyzer> _analyzers;
+    private readonly ImmutableArray<(string Path, SourceText Text)> _additionalFiles = [];
+    private readonly ImmutableArray<(string Path, SourceText Text)> _analyzerConfigs = [];
 
     /// <summary>
     /// Loads <paramref name="environment"/> on <paramref name="framework"/>, with what the shared frameworks have in the
-    /// folders <paramref name="frameworkFolders"/>. What can't be loaded, as a file that changed since the app checked
-    /// it, becomes an error on each of its documents rather than the end of the server.
+    /// folders <paramref name="frameworkFolders"/>, and its analyzers from <paramref name="analyzers"/>. What can't be
+    /// loaded, as a file that changed since the app checked it, becomes an error on each of its documents rather than
+    /// the end of the server, and so does what is wrong with the compiler's arguments.
     /// </summary>
     public ScriptContext(
         ScriptEnvironmentData environment,
         ImmutableArray<MetadataReference> framework,
-        string[] frameworkFolders
+        string[] frameworkFolders,
+        ScriptAnalyzers analyzers
     )
     {
-        if (!LanguageVersionFacts.TryParse(environment.LanguageVersion, out LanguageVersion version))
-            _error = $"'{environment.LanguageVersion}' is not a C# language version.";
-        _parseOptions = new CSharpParseOptions(version, kind: SourceCodeKind.Script);
-        _compilationOptions = new CSharpCompilationOptions(
-            OutputKind.DynamicallyLinkedLibrary,
-            usings: [.. s_implicitImports, .. environment.Imports],
-            specificDiagnosticOptions: s_quietUnification,
-            nullableContextOptions: environment.Nullable
-                ? NullableContextOptions.Enable
-                : NullableContextOptions.Disable
+        var errors = new List<string>();
+        bool knownVersion = LanguageVersionFacts.TryParse(environment.LanguageVersion, out _);
+        if (!knownVersion)
+            errors.Add($"'{environment.LanguageVersion}' is not a C# language version.");
+        // The interactive parser rejects most options, and takes what follows a file as the script's own arguments.
+        // The ordinary one wants a source file, which it only names: the script's text is what compiles. The settings
+        // come first, so that the app's arguments win. Their debug settings stay as csc reads them, so that -embed and
+        // -sourcelink are valid where they are for csc, and go unused: the emitted PDB is the server's.
+        CSharpCommandLineArguments arguments = CSharpCommandLineParser.Default.Parse(
+            [
+                $"Script_{Guid.NewGuid():N}.csx",
+                .. knownVersion ? [$"-langversion:{environment.LanguageVersion}"] : Array.Empty<string>(),
+                environment.Nullable ? "-nullable:enable" : "-nullable:disable",
+                .. environment.CompilerArguments,
+            ],
+            environment.AppBaseDirectory,
+            sdkDirectory: null
         );
+        _argumentDiagnostics = arguments.Errors;
+        if (!arguments.MetadataReferences.IsEmpty)
+            errors.Add(
+                "CompilerArguments can't add references: mark the app's reference to the assembly with"
+                    + " CSharpScriptReference=\"true\"."
+            );
+        if (arguments.SourceFiles.Length != 1)
+            errors.Add("CompilerArguments can't add source files: a script compiles its own text alone.");
+        // A script stays a script, and keeps its server's output: an unsigned library for any platform, which the
+        // runner's process loads, without a main type or a module name of its own, and without files that its
+        // directives would reach, which scripts can't use.
+        _parseOptions = arguments
+            .ParseOptions.WithKind(SourceCodeKind.Script)
+            .WithDocumentationMode(DocumentationMode.Parse);
+        _compilationOptions = arguments
+            .CompilationOptions.WithOutputKind(OutputKind.DynamicallyLinkedLibrary)
+            .WithPlatform(Platform.AnyCpu)
+            .WithModuleName(null)
+            .WithMainTypeName(null)
+            .WithCryptoKeyFile(null)
+            .WithCryptoKeyContainer(null)
+            .WithCryptoPublicKey([])
+            .WithDelaySign(null)
+            .WithPublicSign(false)
+            .WithMetadataReferenceResolver(null)
+            .WithSourceReferenceResolver(null)
+            .WithUsings(s_implicitImports.Concat(environment.Imports))
+            .WithSpecificDiagnosticOptions(
+                arguments.CompilationOptions.SpecificDiagnosticOptions.SetItems(s_quietUnification)
+            );
         try
         {
             _references = [.. framework, .. LoadReferences(environment, frameworkFolders)];
@@ -89,9 +139,40 @@ internal sealed class ScriptContext
         catch (Exception e)
         {
             _references = _references.IsDefault ? framework : _references;
-            _error = $"The script environment could not be loaded: {e.Message}";
+            errors.Add($"The script environment could not be loaded: {e.Message}");
         }
+        try
+        {
+            _additionalFiles = ReadFiles(arguments.AdditionalFiles.Select(file => file.Path));
+            _analyzerConfigs = ReadFiles(arguments.AnalyzerConfigPaths);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            errors.Add($"A file of the compiler's arguments could not be read: {e.Message}");
+        }
+        (_analyzers, ImmutableArray<string> analyzerErrors) = analyzers.Load(
+            arguments.AnalyzerReferences.Select(reference =>
+                Path.GetFullPath(reference.FilePath, environment.AppBaseDirectory)
+            )
+        );
+        // As in csc, -skipanalyzers+ leaves only the suppressors running, so an environment can opt out of the
+        // analyzers that every environment gets.
+        if (arguments.SkipAnalyzers)
+            _analyzers = [.. _analyzers.OfType<DiagnosticSuppressor>()];
+        _errors = [.. errors, .. analyzerErrors];
     }
+
+    /// <summary>The texts of the files at <paramref name="paths"/>, each once.</summary>
+    private static ImmutableArray<(string Path, SourceText Text)> ReadFiles(IEnumerable<string> paths) =>
+        [
+            .. paths
+                .Distinct()
+                .Select(path =>
+                {
+                    using FileStream stream = File.OpenRead(path);
+                    return (path, SourceText.From(stream));
+                }),
+        ];
 
     /// <summary>.NET's assemblies, with their XML docs from one of the folders <paramref name="docs"/>, for every environment.</summary>
     public static ImmutableArray<MetadataReference> Framework(string[] docs)
@@ -100,7 +181,10 @@ internal sealed class ScriptContext
         return [.. s_frameworkPaths.Select(path => MetadataReference.CreateFromFile(path, documentation: provider))];
     }
 
-    /// <summary>A new script in this environment, in a solution of its own.</summary>
+    /// <summary>
+    /// A new script in this environment, in a solution of its own, with the additional files and analyzer configs that
+    /// its analyzers read.
+    /// </summary>
     public ScriptSnapshot Open(string text, int version)
     {
         var projectId = ProjectId.CreateNewId();
@@ -123,9 +207,35 @@ internal sealed class ScriptContext
             )
             .AddDocument(documentId, "Script.csx", source, filePath: "Script.csx")
             .WithDocumentSourceCodeKind(documentId, SourceCodeKind.Script);
+        foreach ((string path, SourceText contents) in _additionalFiles)
+        {
+            solution = solution.AddAdditionalDocument(
+                DocumentId.CreateNewId(projectId),
+                Path.GetFileName(path),
+                contents,
+                filePath: path
+            );
+        }
+        foreach ((string path, SourceText contents) in _analyzerConfigs)
+        {
+            solution = solution.AddAnalyzerConfigDocument(
+                DocumentId.CreateNewId(projectId),
+                Path.GetFileName(path),
+                contents,
+                filePath: path
+            );
+        }
         Document document =
             solution.GetDocument(documentId) ?? throw new InvalidOperationException("The document was just added.");
-        return new ScriptSnapshot(document, source, LineMap.Of(source, text), version, _error);
+        return new ScriptSnapshot(
+            document,
+            source,
+            LineMap.Of(source, text),
+            version,
+            _errors,
+            _argumentDiagnostics,
+            _analyzers
+        );
     }
 
     /// <summary>

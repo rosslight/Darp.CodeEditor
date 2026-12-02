@@ -1,0 +1,3 @@
+M:System.Threading.Thread.Sleep(System.Int32);Stop can't end it, so await Task.Delay(…, Stop) instead
+M:System.Threading.Thread.Sleep(System.TimeSpan);Stop can't end it, so await Task.Delay(…, Stop) instead
+M:System.Console.ReadLine;scripts read no console input, so ask the user with AskAsync instead

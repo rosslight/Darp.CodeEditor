@@ -12,13 +12,17 @@ namespace Darp.CodeEditor.CSharpScript.Protocol;
 /// <param name="Imports">The namespaces scripts use without a <c>using</c> directive, besides the implicit ones.</param>
 /// <param name="LanguageVersion">The C# language version, as the compiler's option spells it.</param>
 /// <param name="Nullable">Whether nullable reference types are on.</param>
+/// <param name="CompilerArguments">The compiler's arguments, in the app's order, which apply after the settings above.</param>
+/// <param name="AppBaseDirectory">The app's folder, where the arguments' relative paths start.</param>
 internal sealed record ScriptEnvironmentData(
     string GlobalsType,
     string GlobalsAssembly,
     IReadOnlyList<string> References,
     IReadOnlyList<string> Imports,
     string LanguageVersion,
-    bool Nullable
+    bool Nullable,
+    IReadOnlyList<string> CompilerArguments,
+    string AppBaseDirectory
 );
 
 /// <summary>The source-generated serialization of the script protocol, for NativeAOT apps.</summary>

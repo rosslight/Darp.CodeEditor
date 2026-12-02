@@ -23,6 +23,12 @@ namespace Darp.CodeEditor.CSharpScript;
 /// them.
 /// </para>
 /// <para>
+/// The analyzers of references that the app's project marks with <c>CSharpScriptAnalyzer="true"</c> check every
+/// script, and only scripts: the build keeps them out of the app's own compilation. Their errors keep a script from
+/// compiling, as the compiler's do. <see cref="CompilerArguments"/> configures them, such as with
+/// <c>-additionalfile:</c> or <c>-nowarn:</c>.
+/// </para>
+/// <para>
 /// Documents and compilations keep a copy of the environment, so changing its lists afterwards has no effect. Two
 /// environments of one globals type are equal when all their settings are, lists compared by content; the server
 /// prepares an environment's references once and reuses them for equal ones.
@@ -60,12 +66,25 @@ public sealed record CSharpScriptEnvironment<TGlobals>
     /// <summary>Whether nullable reference types are on, with their warnings. Default: on.</summary>
     public bool Nullable { get; init; } = true;
 
+    /// <summary>
+    /// Further arguments of the C# compiler, one per item as csc takes them, such as <c>-nowarn:CS0168</c>,
+    /// <c>-define:TRACE</c> or <c>-additionalfile:BannedSymbols.txt</c>. Advanced, so use them with care: the server
+    /// passes them to the compiler as they are, after <see cref="LanguageVersion"/> and <see cref="Nullable"/>, and a
+    /// later argument wins, as in csc. Relative paths, also of response files, start at the app's folder. The server
+    /// keeps what makes a script a script, its output and its debug symbols, so arguments for those have no effect.
+    /// Scripts get their assemblies from <see cref="References"/> and their namespaces from <see cref="Imports"/>: an
+    /// argument that adds a reference or a source file, or one that the compiler rejects, is an error at the start of
+    /// every script. Default: none.
+    /// </summary>
+    public IReadOnlyList<string> CompilerArguments { get; init; } = [];
+
     /// <summary>Compares all settings, lists by content.</summary>
     public bool Equals(CSharpScriptEnvironment<TGlobals>? other) =>
         other is not null
         && LanguageVersion == other.LanguageVersion
         && Nullable == other.Nullable
         && Imports.SequenceEqual(other.Imports)
+        && CompilerArguments.SequenceEqual(other.CompilerArguments)
         && (
             References is null || other.References is null
                 ? References is null && other.References is null
@@ -80,6 +99,8 @@ public sealed record CSharpScriptEnvironment<TGlobals>
         hash.Add(Nullable);
         foreach (string import in Imports)
             hash.Add(import);
+        foreach (string argument in CompilerArguments)
+            hash.Add(argument);
         hash.Add(References is null);
         foreach (string reference in References ?? [])
             hash.Add(reference);
@@ -91,6 +112,7 @@ public sealed record CSharpScriptEnvironment<TGlobals>
         this with
         {
             Imports = [.. Imports],
+            CompilerArguments = [.. CompilerArguments],
             References = References is null ? null : [.. References],
         };
 }

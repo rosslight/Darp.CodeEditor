@@ -2,13 +2,15 @@
   <!--
     What an app needs for C# scripts, next to it. The package imports this file into every project that references it, and
     it acts in apps (OutputType Exe or WinExe); projects in this repository import it from source. A build puts the
-    helpers next to the app as portable IL, with helpers/script-*.txt: the marked assemblies, the names of .NET's and the
-    folders of their XML docs. A publish ships one .NET runtime for the app and the helpers, and scripts use the app's
-    DLLs. NativeAOT gives the helpers dotnet/ of their own, and scripts the marked references in helpers/script-api/. A
-    trimmed or single-file publish stays the SDK's own. An app marks what scripts may use:
+    helpers next to the app as portable IL, with helpers/script-*.txt: the marked assemblies, the names of .NET's, the
+    folders of their XML docs and the marked analyzers, which go to helpers/script-analyzers/. A publish ships one .NET
+    runtime for the app and the helpers, and scripts use the app's DLLs. NativeAOT gives the helpers dotnet/ of their
+    own, and scripts the marked references in helpers/script-api/. A trimmed or single-file publish stays the SDK's own.
+    An app marks what scripts may use, and the analyzers that check its scripts, and only them:
 
       <ProjectReference Include="..\MyApp.ScriptApi\MyApp.ScriptApi.csproj" CSharpScriptReference="true" />
       <PackageReference Include="MyApp.Devices" CSharpScriptReference="true" />
+      <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" CSharpScriptAnalyzer="true" />
   -->
   <PropertyGroup>
     <_CSharpScriptTargetsImported>true</_CSharpScriptTargetsImported>
@@ -21,8 +23,7 @@
       The script API's project in obj/ sets its own: the app's publish profile would send its files elsewhere, and
       PublishSelfContained would add a runtime.
     -->
-    <_CSharpScriptApiRemovedProperties
-      >TargetFramework;NoBuild;PublishProfile;PublishProfileFullPath;WebPublishProfileFile;PublishSelfContained</_CSharpScriptApiRemovedProperties>
+    <_CSharpScriptApiRemovedProperties>TargetFramework;NoBuild;PublishProfile;PublishProfileFullPath;WebPublishProfileFile;PublishSelfContained</_CSharpScriptApiRemovedProperties>
     <!-- .NET's XML docs, which hover, completion and signature help show, take 31 MB of a published app. -->
     <PublishCSharpScriptFrameworkDocs Condition="'$(PublishCSharpScriptFrameworkDocs)' == ''"
       >true</PublishCSharpScriptFrameworkDocs>
@@ -51,6 +52,19 @@
     <AppHostDotNetSearch Condition="'$(_CSharpScriptSharedDotNet)' == 'true'">AppRelative</AppHostDotNetSearch>
     <AppHostRelativeDotNet Condition="'$(_CSharpScriptSharedDotNet)' == 'true'">dotnet</AppHostRelativeDotNet>
   </PropertyGroup>
+
+  <!--
+    A project marked CSharpScriptAnalyzer builds, but its output DLL is no reference and no analyzer of the app: it is
+    one of the scripts', which _CollectCSharpScriptAnalyzers collects.
+  -->
+  <ItemGroup Condition="'$(_CSharpScriptIsApp)' == 'true'">
+    <ProjectReference
+      Update="@(ProjectReference->WithMetadataValue('CSharpScriptAnalyzer', 'true'))"
+      ReferenceOutputAssembly="false"
+      OutputItemType="_CSharpScriptAnalyzerProject"
+      Private="false"
+    />
+  </ItemGroup>
 
   <!--
     The helpers an app gets, with Main, their entry assembly. Each is a project in this repository and a folder of
@@ -204,19 +218,69 @@
   </Target>
 
   <!--
+    The analyzers of the references marked CSharpScriptAnalyzer: the DLLs of a package's analyzers for C#, among them
+    the private dependencies it ships beside them, and a project's output DLL, next to which the app copies what it
+    depends on at run time. Each has Group, the package's ID or the project's name: the folder in
+    helpers/script-analyzers/ that keeps it apart from the dependencies of other analyzers, which may share a name. They
+    leave the app's own compilation, their generators with them, and helpers/script-analyzers.txt lists them for the
+    server, relative to the app; with none, there is no list.
+  -->
+  <Target
+    Name="_CollectCSharpScriptAnalyzers"
+    BeforeTargets="CoreCompile"
+    DependsOnTargets="ResolveReferences;ResolveLockFileAnalyzers"
+    Condition="'$(_CSharpScriptIsApp)' == 'true'"
+  >
+    <ItemGroup>
+      <_CSharpScriptAnalyzerPackage
+        Include="@(PackageReference->WithMetadataValue('CSharpScriptAnalyzer', 'true'))"
+        NuGetPackageId="%(Identity)"
+      />
+      <_CSharpScriptAppAnalyzer Include="@(ResolvedAnalyzers)" />
+      <_CSharpScriptAppAnalyzer
+        Remove="@(_CSharpScriptAnalyzerPackage)"
+        MatchOnMetadata="NuGetPackageId"
+        MatchOnMetadataOptions="CaseInsensitive"
+      />
+      <_CSharpScriptAnalyzerFile Include="@(ResolvedAnalyzers)" Exclude="@(_CSharpScriptAppAnalyzer)" />
+      <_CSharpScriptAnalyzerFile>
+        <Group>%(NuGetPackageId)</Group>
+      </_CSharpScriptAnalyzerFile>
+      <_CSharpScriptAnalyzerFile
+        Include="@(_CSharpScriptAnalyzerProject)"
+        Group="$([System.IO.Path]::GetFileNameWithoutExtension('%(_CSharpScriptAnalyzerProject.MSBuildSourceProjectFile)'))"
+      />
+      <Analyzer Remove="@(_CSharpScriptAnalyzerFile)" />
+    </ItemGroup>
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)script-analyzers.txt"
+      Lines="@(_CSharpScriptAnalyzerFile->'$(_CSharpScriptHelpers)script-analyzers/%(Group)/%(Filename)%(Extension)')"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true"
+    />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)script-analyzers.txt" />
+    </ItemGroup>
+  </Target>
+
+  <!--
     As ordinary items to copy, so that they also reach the output of a project that references this one. Publishing
     leaves them to _AddCSharpScriptPublishFiles.
   -->
   <Target
     Name="_AddCSharpScriptFiles"
     BeforeTargets="AssignTargetPaths"
-    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_CollectCSharpScriptAnalyzers"
     Condition="'$(_CSharpScriptIsApp)' == 'true'"
   >
     <ItemGroup>
       <_CSharpScriptOutputFile
         Include="@(_CSharpScriptHelperFile)"
         Link="$(_CSharpScriptHelpers)%(_CSharpScriptHelperFile.Helper)/%(_CSharpScriptHelperFile.HelperPath)"
+      />
+      <_CSharpScriptOutputFile
+        Include="@(_CSharpScriptAnalyzerFile)"
+        Link="$(_CSharpScriptHelpers)script-analyzers/%(_CSharpScriptAnalyzerFile.Group)/%(_CSharpScriptAnalyzerFile.Filename)%(_CSharpScriptAnalyzerFile.Extension)"
       />
       <_CSharpScriptOutputFile
         Include="@(_CSharpScriptXmlDoc)"
@@ -228,9 +292,14 @@
         Include="@(_CSharpScriptList)"
         Link="$(_CSharpScriptHelpers)%(_CSharpScriptList.Filename)%(_CSharpScriptList.Extension)"
       />
+      <!--
+        Not only when newer: a downgraded package brings an older analyzer or XML doc. Only with Link: a file that
+        names the project it came from would count as that project's content, which the build doesn't copy here.
+      -->
       <None
         Include="@(_CSharpScriptOutputFile)"
-        CopyToOutputDirectory="PreserveNewest"
+        KeepMetadata="Link"
+        CopyToOutputDirectory="IfDifferent"
         CopyToPublishDirectory="Never"
         Visible="false"
       />
@@ -480,8 +549,9 @@
     What a publish adds to the app's: files to publish with RelativePath, their place in the publish folder. They join
     the list after the app's own ReadyToRun, trimming or NativeAOT compilation, which therefore never takes them for the
     app's assemblies, and before the publish copies it or PublishItemsOutputGroup returns it to a packaging tool. The
-    lists are those of the script API's project under NativeAOT, else those of the app's build, with the marked
-    references' XML docs next to the app. .NET's XML docs come in English, from the reference packs.
+    lists of assemblies are those of the script API's project under NativeAOT, else those of the app's build, with the
+    marked references' XML docs next to the app; the analyzers are always the app's. .NET's XML docs come in English,
+    from the reference packs.
   -->
   <Target
     Name="_AddCSharpScriptPublishFiles"
@@ -503,7 +573,7 @@
 
   <Target
     Name="_GetCSharpScriptPublishFiles"
-    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_RestoreCSharpScriptApi;_CompileCSharpScriptHelpers;_PublishCSharpScriptApi"
+    DependsOnTargets="_GetCSharpScriptHelperFiles;_WriteCSharpScriptLists;_CollectCSharpScriptAnalyzers;_RestoreCSharpScriptApi;_CompileCSharpScriptHelpers;_PublishCSharpScriptApi"
   >
     <PropertyGroup>
       <_CSharpScriptLists>$(_CSharpScriptListDirectory)</_CSharpScriptLists>
@@ -522,9 +592,17 @@
         RelativePath="dotnet/%(_CSharpScriptDotNetFile.DotNetPath)"
       />
       <_CSharpScriptPublishList Include="$(_CSharpScriptLists)script-references.txt;$(_CSharpScriptLists)script-framework.txt" />
+      <_CSharpScriptPublishList
+        Include="$(IntermediateOutputPath)script-analyzers.txt"
+        Condition="Exists('$(IntermediateOutputPath)script-analyzers.txt')"
+      />
       <_CSharpScriptPublishFile
         Include="@(_CSharpScriptPublishList)"
         RelativePath="$(_CSharpScriptHelpers)%(_CSharpScriptPublishList.Filename)%(_CSharpScriptPublishList.Extension)"
+      />
+      <_CSharpScriptPublishFile
+        Include="@(_CSharpScriptAnalyzerFile)"
+        RelativePath="$(_CSharpScriptHelpers)script-analyzers/%(_CSharpScriptAnalyzerFile.Group)/%(_CSharpScriptAnalyzerFile.Filename)%(_CSharpScriptAnalyzerFile.Extension)"
       />
       <_CSharpScriptFrameworkDoc
         Include="@(_CSharpScriptDocs->'%(RootDir)%(Directory)%(Filename).xml')"
@@ -554,7 +632,11 @@
   </Target>
 
   <!-- Under NativeAOT, the script API's project publishes into obj/, from where the app publishes it. -->
-  <Target Name="_PublishCSharpScriptApi" DependsOnTargets="_RestoreCSharpScriptApi" Condition="'$(PublishAot)' == 'true'">
+  <Target
+    Name="_PublishCSharpScriptApi"
+    DependsOnTargets="_RestoreCSharpScriptApi"
+    Condition="'$(PublishAot)' == 'true'"
+  >
     <RemoveDir Directories="$(_CSharpScriptApiDirectory)script-api" />
     <MSBuild
       Projects="$(_CSharpScriptApiDirectory)CSharpScriptApiRoot.csproj"
@@ -604,10 +686,8 @@
     <PropertyGroup>
       <_CSharpScriptPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_CSharpScriptPublishDir>
     </PropertyGroup>
-    <RemoveDir
-      Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)%(Identity)');$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)framework-docs;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-api;$(_CSharpScriptPublishDir)dotnet"
-    />
-    <Delete Files="$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-references.txt;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-framework.txt" />
+    <RemoveDir Directories="@(_CSharpScriptHelper->'$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)%(Identity)');$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)framework-docs;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-api;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-analyzers;$(_CSharpScriptPublishDir)dotnet" />
+    <Delete Files="$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-references.txt;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-framework.txt;$(_CSharpScriptPublishDir)$(_CSharpScriptHelpers)script-analyzers.txt" />
   </Target>
 
   <!-- A trimmed or single-file publish gets nothing of this package. An app that means it silences this with NoWarn. -->

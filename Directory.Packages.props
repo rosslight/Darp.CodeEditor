@@ -16,11 +16,15 @@
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="coverlet.MTP" Version="10.1.0" />
     <PackageVersion Include="FluentAvaloniaUI" Version="3.1.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Common" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Features" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" />
     <PackageVersion Include="Shouldly" Version="5.0.0-preview.2" />
     <PackageVersion Include="StreamJsonRpc" Version="2.26.150" />
+    <!-- Older than the C# script server's, for the tests' analyzer, which loads the copy next to it first. -->
+    <PackageVersion Include="System.Composition.AttributedModel" Version="8.0.0" />
     <PackageVersion Include="TextMateSharp" Version="2.0.5" />
     <PackageVersion Include="xunit.v3.aot" Version="4.0.2" />
   </ItemGroup>

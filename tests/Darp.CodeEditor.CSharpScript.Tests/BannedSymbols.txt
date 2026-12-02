@@ -1,0 +1,2 @@
+M:System.Console.WriteLine(System.String);Return results through the session instead
+M:System.Environment.GetEnvironmentVariable(System.String);Read settings through the session instead

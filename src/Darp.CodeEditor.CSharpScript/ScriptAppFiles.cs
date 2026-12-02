@@ -162,7 +162,9 @@ internal sealed class ScriptAppFiles
             [.. references.Select(PathOf)],
             environment.Imports,
             environment.LanguageVersion,
-            environment.Nullable
+            environment.Nullable,
+            environment.CompilerArguments,
+            s_app
         );
     }
 

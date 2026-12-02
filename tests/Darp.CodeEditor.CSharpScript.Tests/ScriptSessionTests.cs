@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection.PortableExecutable;
 using Darp.CodeEditor.CSharpScript.Runner;
 using Darp.CodeEditor.Lsp;
 using Darp.CodeEditor.Tests;
@@ -48,6 +49,123 @@ public sealed class ScriptSessionTests
     ) => CSharpScriptSession.StartAsync<IAppSide, ISessionSide, Session>(app ?? new TestApp(), options ?? new(), Token);
 
     private static TaskCompletionSource Gate() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    [Fact]
+    public async Task Dynamic_code_compiles_in_the_editor_and_runs_by_default()
+    {
+        const string code = """
+            dynamic value = "script";
+            if (value.ToUpperInvariant() != "SCRIPT")
+                throw new InvalidOperationException("Dynamic dispatch returned the wrong value.");
+            """;
+        using var document = await Script<ScriptGlobals>.OpenAsync(
+            _server,
+            ScriptEnvironments.Default,
+            code + "\n" + Script<ScriptGlobals>.EndMarker
+        );
+        (await document.DiagnosticsAsync()).ShouldBeEmpty();
+
+        await using var session = await Start();
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await Compile(code),
+            new RunInput("dynamic", "device"),
+            Token
+        );
+        await Wait.ForAsync(run.Completion);
+    }
+
+    [Fact]
+    public async Task Unsafe_code_is_an_error_without_its_argument()
+    {
+        using var document = await Script<ScriptGlobals>.OpenAsync(
+            _server,
+            ScriptEnvironments.Default,
+            "unsafe { int value = 42; int* pointer = &value; _ = *pointer; }\n" + Script<ScriptGlobals>.EndMarker
+        );
+        Diagnostic error = (await document.DiagnosticsAsync()).ShouldHaveSingleItem();
+        error.Code.ShouldBe("CS0227");
+        error.Severity.ShouldBe(DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public async Task Code_that_arguments_allow_compiles_in_the_editor_and_runs()
+    {
+        var environment = ScriptEnvironments.Default with { CompilerArguments = ["-unsafe", "-define:USE_POINTER"] };
+        const string code = """
+            #if USE_POINTER
+            unsafe
+            {
+                int value = 42;
+                int* pointer = &value;
+                dynamic text = (*pointer).ToString();
+                if (text.PadLeft(3, '0') != "042")
+                    throw new InvalidOperationException("The pointer read the wrong value.");
+            }
+            #else
+            #error USE_POINTER is not defined
+            #endif
+            """;
+        using var document = await Script<ScriptGlobals>.OpenAsync(
+            _server,
+            environment,
+            code + "\n" + Script<ScriptGlobals>.EndMarker
+        );
+        (await document.DiagnosticsAsync()).ShouldBeEmpty();
+
+        await using var session = await Start();
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(environment, code),
+            new RunInput("unsafe", "device"),
+            Token
+        );
+        await Wait.ForAsync(run.Completion);
+    }
+
+    [Fact]
+    public async Task Checked_arithmetic_throws_in_the_runner()
+    {
+        var environment = ScriptEnvironments.Default with { CompilerArguments = ["-checked"] };
+        CSharpScriptAssembly<ScriptGlobals> script = await CompileAs(
+            environment,
+            "int number = int.MaxValue;\n_ = number + 1;"
+        );
+        await using var session = await Start();
+        CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("checked", "device"), Token);
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+        failure.ScriptExceptionType.ShouldBe("System.OverflowException");
+        failure.ScriptPosition.ShouldBe(new TextPosition(2, 1));
+        failure.ScriptStackTrace.ShouldNotBeNull().ShouldContain(" in Script.csx:line 2");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_optimized_script_is_marked_so_and_still_names_where_it_threw(bool optimize)
+    {
+        var environment = ScriptEnvironments.Default with { CompilerArguments = optimize ? ["-optimize+"] : [] };
+        CSharpScriptAssembly<ScriptGlobals> script = await CompileAs(
+            environment,
+            """
+            int ReadIndex(int[] values, int index) => values[index];
+            var data = new[] { 1 };
+            _ = ReadIndex(data, 4);
+            """
+        );
+        using (var pe = new PEReader(new MemoryStream(script.Image.Assembly)))
+        {
+            ScriptCompilerArgumentTests
+                .DebuggingModes(pe)
+                .HasFlag(DebuggableAttribute.DebuggingModes.DisableOptimizations)
+                .ShouldBe(!optimize);
+        }
+
+        await using var session = await Start();
+        CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("optimized", "device"), Token);
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+        failure.ScriptExceptionType.ShouldBe("System.IndexOutOfRangeException");
+        failure.ScriptPosition.ShouldBe(new TextPosition(1, 43));
+    }
 
     [Fact]
     public async Task Overlapping_runs_have_their_own_kind_of_globals_and_their_own_input()

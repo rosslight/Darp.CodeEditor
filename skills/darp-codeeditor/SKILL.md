@@ -100,7 +100,10 @@ Talk to the app and Failures samples of the sample app run scripts:
 - **Editing:** one `CSharpScriptServer` per app. Per kind of script, an environment,
   `new CSharpScriptEnvironment<TGlobals> { Imports = [...] }`, then `server.CreateDocument(environment, text)`. Scripts
   see .NET's assemblies, the globals type's and the marked ones, which `References` narrows, and the SDK's implicit
-  usings plus `Imports`. `#r`, `#load` and `#line` are compile errors.
+  usings plus `Imports`. `#r`, `#load` and `#line` are compile errors. `CompilerArguments` passes csc's arguments as
+  they are, for advanced uses; relative paths start at the app's folder. An analyzer reference marked
+  `CSharpScriptAnalyzer="true"` checks every environment's scripts, not the app, and the arguments configure it, such
+  as `-additionalfile:BannedSymbols.txt`.
 - **Running:** `document.CompileAsync()` compiles the text at the call. Then
   `CSharpScriptSession.StartAsync<TAppSide, TSessionSide, TSessionObject>(...)`,
   `session.StartScriptAsync(script, input)` and `run.RunToEndAsync(stop, killSessionAfter)`. `session.Remote` calls the

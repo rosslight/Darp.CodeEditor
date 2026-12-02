@@ -684,16 +684,40 @@ app's script environments.
   makes `CreateDocument` throw `ArgumentException`. A language version or a file that the server can't load becomes an
   error at the start of the script.
 - **Imports:** the .NET SDK's implicit usings always, and `Imports` besides them. A script that wants checked arithmetic
-  writes `checked`.
+  writes `checked`, or the environment passes `-checked`.
+- **Compiler arguments:** `CompilerArguments` are csc's, any of them, passed as they are after `-langversion` and
+  `-nullable` from `LanguageVersion` and `Nullable`, so a later one wins. Roslyn's parser for C# files reads them, with
+  a source file of the server's own in front: the parser for scripts rejects every option with CS2007. Relative paths,
+  of `-analyzer:`, `-additionalfile:`, `-analyzerconfig:` and response files, start at the app's folder, which goes
+  with the environment, as the server runs in `helpers/csharp-server/`. The server keeps what makes a script a script:
+  it parses as a script with its documentation comments, compiles to an unsigned library for any platform, emits in
+  memory with an embedded portable PDB, and quiets CS1701 and CS1702 besides the arguments' own warning options; `-out`,
+  `-pdb`, `-debug`, `-target`, `-platform` and the signing arguments, such as `-keyfile` and `-publicsign`, change
+  nothing, and the debug arguments are valid together as they are for csc, such as `-debug:embedded -embed`. Without
+  `-optimize+` a script compiles as Debug. A reference, in any spelling and also from a response file, a source file,
+  and every error of the parser are an error at the start of every script, as a bad language version is: references come
+  from the marked ones and `References`, and namespaces from `Imports`.
+- **Analyzers:** the diagnostic analyzers of the references that the app marks `CSharpScriptAnalyzer`, and of
+  `-analyzer:`, check every script, each file once, with the arguments' additional files and analyzer config files as
+  the script project's. Generators never run: a submission allows one syntax tree, so the server runs the analyzers
+  through `CompilationWithAnalyzers` beside the project, not as its analyzer references. Their severities are the
+  configuration's: an error keeps a script from compiling, as the compiler's do, a suggestion is information and a
+  silent one a hint. Their suppressors also suppress the compiler's warnings, also those that the arguments or configs
+  make errors, which then don't keep the script from compiling. The emit's own warnings, such as CS8009 of a reference
+  with a culture, keep the severities that the arguments and configs give them. The server loads an analyzer file once,
+  with the other files of its folder, in a load context of their own, where the folder's DLLs come before the server's,
+  but for Roslyn and .NET, which the server shares. A missing file, one that fails to load, and one built against a
+  newer Roslyn than the server's, which would check nothing, are an error at the start of every script.
+  BannedApiAnalyzers checks a script's methods, but not its top-level statements.
 - **Positions** follow the client's lines. Roslyn also ends lines at `\u0085`, `\u2028` and `\u2029`; a script that may
   hold one gets its line table from a copy with spaces in their place, and any other script pays nothing.
 - **Requests** see the edits sent before them, in the order of the messages, on an immutable version of the script, and
   each starts at once on the thread pool. An edit cancels the analysis of the version before it, which then publishes
   nothing, and `$/cancelRequest` stops a request.
-- **Diagnostics:** the compiler's errors and warnings. `#r`, `#load` and `#line` are one error each, in place of what
-  the compiler says about them, and completion does not suggest them; a list without them commits only by a key, so
-  that `#r ` stays as typed rather than committing `region`. Each diagnostic names `csharp` as its source, and a
-  compiler diagnostic's code links to the page that its descriptor names.
+- **Diagnostics:** the compiler's errors and warnings, and the analyzers' diagnostics. `#r`, `#load` and `#line` are
+  one error each, in place of what the compiler says about them, and completion does not suggest them; a list without
+  them commits only by a key, so that `#r ` stays as typed rather than committing `region`. Each diagnostic names
+  `csharp` as its source, and a diagnostic's code links to the page that its descriptor names.
 - **Completion:** Roslyn's list, with keywords and kinds, on `.`, `:` and `<`, and whenever the client asks. A trigger
   character reaches Roslyn as typed, so that it answers only where the character means something: `:` opens a list in a
   format, such as `$"{DateTime.Now:yyyy}"`, and nowhere else, as after a named argument, and `<` in a documentation
@@ -785,6 +809,15 @@ app's script environments.
   waits while the server starts or restarts, and asks the next process when the one it asked ends. It emits an assembly
   of its own name with an embedded portable PDB. A script of only trivia and usings compiles to an entry point that does
   nothing.
+- **Script analyzers:** a package or project reference marked `CSharpScriptAnalyzer="true"` gives its analyzers to the
+  scripts and takes them out of the app's own compilation; a marked project's output is the analyzer, without
+  `OutputItemType="Analyzer"`. `dotnet build` and `dotnet publish` put their files in `helpers/script-analyzers/`, a
+  folder per package or project: what the SDK resolves for C# of a package, its private dependencies among them, and a
+  project's output DLL alone. The app copies what a project's analyzer needs at run time into its folder, as Roslyn
+  wants the dependencies of an `-analyzer:` next to it. Their list in `helpers/`, which the server reads when it starts,
+  names the analyzer files; the other DLLs of a folder load when its analyzers need them. Every environment gets every
+  marked analyzer; `-nowarn` silences one. An app with an analyzer project among its references sets `PublishAot` in its
+  project or a publish profile: as a global property it fails the project's .NET Standard build with NETSDK1207.
 - **Where it runs.** `dotnet build` puts the server in `helpers/csharp-server/` next to the app, as portable IL, with the
   lists of the marked assemblies and of .NET's in `helpers/`, and the marked assemblies' XML docs next to them. In
   development it runs on the `dotnet` host of the installation whose runtime runs the app, found from that runtime's

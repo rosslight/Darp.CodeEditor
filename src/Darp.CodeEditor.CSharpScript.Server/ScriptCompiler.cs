@@ -18,8 +18,8 @@ internal static class ScriptCompiler
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<LspDiagnostic> diagnostics = await ScriptDiagnostics
-            .GetAsync(script, cancellationToken)
+        (IReadOnlyList<LspDiagnostic> diagnostics, IReadOnlyList<Diagnostic> suppressedErrors) = await ScriptDiagnostics
+            .AnalyzeAsync(script, cancellationToken)
             .ConfigureAwait(false);
         if (diagnostics.Any(d => d.Severity == ScriptDiagnostics.Error))
             return new ScriptCompileResult(diagnostics, null);
@@ -35,14 +35,20 @@ internal static class ScriptCompiler
         string name = $"Script_{Guid.NewGuid():N}";
         Compilation compilation = WithEntryPoint(source, tree, cancellationToken).WithAssemblyName(name);
         using var image = new MemoryStream();
-        EmitResult emitted = compilation.Emit(
-            image,
-            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded),
-            cancellationToken: cancellationToken
-        );
-        if (!emitted.Success)
+        EmitResult emitted = Emit(compilation, image, cancellationToken);
+        // The emit runs no suppressors, so a warning that is an error fails it also where a suppressor suppressed it:
+        // when those are its only errors, it emits again with them as warnings. The warnings of its own, such as of a
+        // reference, are errors as the arguments and configs make them, also where it still writes the assembly.
+        HashSet<(string, TextSpan)> suppressed = [.. suppressedErrors.Select(Site)];
+        List<Diagnostic> errors = [.. Errors(emitted).Where(d => !suppressed.Contains(Site(d)))];
+        if (errors.Count == 0 && !emitted.Success)
         {
-            IEnumerable<Diagnostic> errors = emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+            image.SetLength(0);
+            emitted = Emit(AsWarnings(compilation, suppressedErrors), image, cancellationToken);
+            errors = [.. Errors(emitted)];
+        }
+        if (errors.Count > 0 || !emitted.Success)
+        {
             return new ScriptCompileResult(
                 [.. diagnostics, .. errors.Select(e => ScriptDiagnostics.ToLsp(script, e))],
                 null
@@ -56,6 +62,35 @@ internal static class ScriptCompiler
             new ScriptImage(image.ToArray(), name, entry.ContainingType.MetadataName, entry.MetadataName)
         );
     }
+
+    private static EmitResult Emit(Compilation compilation, Stream image, CancellationToken cancellationToken) =>
+        compilation.Emit(
+            image,
+            options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded),
+            cancellationToken: cancellationToken
+        );
+
+    private static IEnumerable<Diagnostic> Errors(EmitResult emitted) =>
+        emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+
+    /// <summary>
+    /// The ID and span of <paramref name="diagnostic"/>, which stay the same when <see cref="WithEntryPoint"/> replaces
+    /// its tree.
+    /// </summary>
+    private static (string, TextSpan) Site(Diagnostic diagnostic) => (diagnostic.Id, diagnostic.Location.SourceSpan);
+
+    /// <summary>
+    /// <paramref name="compilation"/> with the IDs of <paramref name="diagnostics"/> as warnings, which beats what the
+    /// arguments and analyzer configs make them.
+    /// </summary>
+    private static Compilation AsWarnings(Compilation compilation, IEnumerable<Diagnostic> diagnostics) =>
+        compilation.WithOptions(
+            compilation.Options.WithSpecificDiagnosticOptions(
+                compilation.Options.SpecificDiagnosticOptions.SetItems(
+                    diagnostics.Select(d => KeyValuePair.Create(d.Id, ReportDiagnostic.Warn))
+                )
+            )
+        );
 
     /// <summary>
     /// Roslyn emits no entry point for a script of only trivia and usings, so such a script gets an empty statement

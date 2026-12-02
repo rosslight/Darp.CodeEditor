@@ -25,11 +25,14 @@ public sealed class ScriptSample : SampleBase
 {
     /// <summary>
     /// What the app's scripts see: the members of <see cref="ReportGlobals"/> without qualification, and the script
-    /// API's namespace without a <c>using</c>. Completion, hover, signature help and diagnostics know them.
+    /// API's namespace without a <c>using</c>. Completion, hover, signature help and diagnostics know them. The app
+    /// marks BannedApiAnalyzers with <c>CSharpScriptAnalyzer="true"</c>: the arguments give it the APIs that the app bans
+    /// for scripts, and make a call to one an error.
     /// </summary>
     private static readonly CSharpScriptEnvironment<ReportGlobals> s_environment = new()
     {
         Imports = ["Sample.ScriptApi"],
+        CompilerArguments = ["-additionalfile:BannedSymbols.txt", "-warnaserror+:RS0030"],
     };
 
     private readonly AppSide _app;

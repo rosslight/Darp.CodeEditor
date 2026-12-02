@@ -1,5 +1,9 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -309,6 +313,147 @@ public sealed class ServerLifecycleTests
         Assert.SkipWhen(arguments is [], "This app starts its helpers through their app hosts.");
         string runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory()).Name;
         arguments[..3].ShouldBe(["exec", "--fx-version", runtime]);
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("-warnaserror+", false)]
+    [InlineData("dotnet_diagnostic.CS8009.severity = error", false)]
+    public async Task A_warning_of_the_emit_alone_keeps_the_severity_that_the_arguments_and_configs_give_it(
+        string setting,
+        bool compiles
+    )
+    {
+        string folder = Directory.CreateTempSubdirectory("script-culture-").FullName;
+        try
+        {
+            // A reference for a culture gets its warning only when the emit writes the script's reference to it.
+            string cultured = Path.Combine(folder, "Cultured.dll");
+            WriteCulturedAssembly(cultured);
+            string config = Path.Combine(folder, "script.globalconfig");
+            bool isArgument = setting.StartsWith('-');
+            await File.WriteAllTextAsync(
+                config,
+                $"is_global = true\n{(isArgument ? "" : setting)}\n",
+                TestContext.Current.CancellationToken
+            );
+            await using var server = RawServer.Start();
+            await server.InitializeAsync();
+            ScriptEnvironmentData data = ScriptAppFiles
+                .Read()
+                .Describe(
+                    new CSharpScriptEnvironment<ScriptTestGlobals>
+                    {
+                        CompilerArguments = isArgument ? [setting] : ["-analyzerconfig:" + config],
+                    }
+                );
+            string compile = JsonSerializer.Serialize(
+                new ScriptCompileParams(
+                    data with
+                    {
+                        References = [.. data.References, cultured],
+                    },
+                    "Cultured.Tools.Run();"
+                ),
+                ScriptProtocolJson.Default.ScriptCompileParams
+            );
+            await server.WriteAsync([RawServer.Request(2, ScriptCompileParams.Method, compile)]);
+            JsonElement answer = (await server.ReadUntilAsync(m => IsAnswerTo(m, 2)))[^1];
+            ScriptCompileResult result = answer
+                .GetProperty("result")
+                .Deserialize(ScriptProtocolJson.Default.ScriptCompileResult)
+                .ShouldNotBeNull();
+            if (compiles)
+            {
+                result.Diagnostics.ShouldBeEmpty();
+                result.Script.ShouldNotBeNull();
+            }
+            else
+            {
+                LspDiagnostic error = result.Diagnostics.ShouldHaveSingleItem();
+                error.Code.ShouldBe("CS8009");
+                error.Severity.ShouldBe(1);
+                result.Script.ShouldBeNull();
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// An assembly for French, as a satellite assembly is, but with a method to call: <c>Cultured.Tools.Run()</c>.
+    /// </summary>
+    private static void WriteCulturedAssembly(string path)
+    {
+        var metadata = new MetadataBuilder();
+        metadata.AddModule(
+            0,
+            metadata.GetOrAddString("Cultured.dll"),
+            metadata.GetOrAddGuid(Guid.NewGuid()),
+            default,
+            default
+        );
+        metadata.AddAssembly(
+            metadata.GetOrAddString("Cultured"),
+            new Version(1, 0, 0, 0),
+            metadata.GetOrAddString("fr"),
+            default,
+            default,
+            AssemblyHashAlgorithm.Sha1
+        );
+        AssemblyReferenceHandle runtime = metadata.AddAssemblyReference(
+            metadata.GetOrAddString("System.Runtime"),
+            new Version(8, 0, 0, 0),
+            default,
+            metadata.GetOrAddBlob((byte[])[0xB0, 0x3F, 0x5F, 0x7F, 0x11, 0xD5, 0x0A, 0x3A]),
+            default,
+            default
+        );
+        TypeReferenceHandle objectType = metadata.AddTypeReference(
+            runtime,
+            metadata.GetOrAddString("System"),
+            metadata.GetOrAddString("Object")
+        );
+        var signature = new BlobBuilder();
+        new BlobEncoder(signature).MethodSignature().Parameters(0, type => type.Void(), _ => { });
+        var code = new InstructionEncoder(new BlobBuilder());
+        code.OpCode(ILOpCode.Ret);
+        var bodies = new BlobBuilder();
+        int body = new MethodBodyStreamEncoder(bodies).AddMethodBody(code);
+        MethodDefinitionHandle run = metadata.AddMethodDefinition(
+            MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
+            MethodImplAttributes.IL,
+            metadata.GetOrAddString("Run"),
+            metadata.GetOrAddBlob(signature),
+            body,
+            default
+        );
+        metadata.AddTypeDefinition(
+            default,
+            default,
+            metadata.GetOrAddString("<Module>"),
+            default,
+            MetadataTokens.FieldDefinitionHandle(1),
+            run
+        );
+        metadata.AddTypeDefinition(
+            TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            metadata.GetOrAddString("Cultured"),
+            metadata.GetOrAddString("Tools"),
+            objectType,
+            MetadataTokens.FieldDefinitionHandle(1),
+            run
+        );
+        var image = new BlobBuilder();
+        new ManagedPEBuilder(
+            PEHeaderBuilder.CreateLibraryHeader(),
+            new MetadataRootBuilder(metadata),
+            bodies
+        ).Serialize(image);
+        using FileStream file = File.Create(path);
+        image.WriteContentTo(file);
     }
 
     private static bool IsAnswerTo(JsonElement message, int id) =>
