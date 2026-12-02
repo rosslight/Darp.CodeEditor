@@ -98,6 +98,18 @@ public static class Examples
         return (server, environment);
     }
 
+    public static CSharpScriptEnvironment<Globals> Analyze()
+    {
+        // --8<-- [start:analyzers]
+        // The marked BannedApiAnalyzers reads BannedSymbols.txt next to the app, and a banned call is an error.
+        var environment = new CSharpScriptEnvironment<Globals>
+        {
+            CompilerArguments = ["-additionalfile:BannedSymbols.txt", "-warnaserror+:RS0030"],
+        };
+        // --8<-- [end:analyzers]
+        return environment;
+    }
+
     public static CSharpScriptDocument<Globals> Edit(
         CodeEditor editor,
         CSharpScriptServer server,

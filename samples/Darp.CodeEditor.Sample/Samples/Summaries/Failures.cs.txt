@@ -1,4 +1,15 @@
-// Samples/ScriptSample.cs, in short: a script that throws, and one that ignores Stop.
+// Samples/ScriptSample.cs, in short: a script that throws, one that ignores Stop, and one that calls a
+// banned API.
+
+// The project marks BannedApiAnalyzers as the scripts' analyzer:
+//   <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" CSharpScriptAnalyzer="true" />
+// The arguments give it BannedSymbols.txt, next to the app, and make a banned call an error, which
+// keeps the script from compiling.
+var environment = new CSharpScriptEnvironment<ReportGlobals>
+{
+    Imports = ["Sample.ScriptApi"],
+    CompilerArguments = ["-additionalfile:BannedSymbols.txt", "-warnaserror+:RS0030"],
+};
 
 CSharpScriptSession<IReportSession, ReportSession>? session = null;
 try

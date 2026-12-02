@@ -42,12 +42,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ),
                 new ScriptSample(
                     "Failures",
-                    "One script throws; one ignores Stop, so only a forced stop ends it.",
+                    "One script throws; one ignores Stop, so only a forced stop ends it; one calls a banned API.",
                     "Failures.cs.txt",
                     SamplePanels.None,
                     servers,
                     "Throws.csx",
-                    "IgnoresStop.csx"
+                    "IgnoresStop.csx",
+                    "CallsBanned.csx"
                 ),
             ]
         );

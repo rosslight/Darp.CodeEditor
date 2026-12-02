@@ -108,21 +108,35 @@ public sealed class ScriptEnvironmentTests(ScriptServerFixture fixture)
     public void A_document_keeps_a_copy_of_the_environment()
     {
         var imports = new List<string> { "ScriptTests.Api" };
+        var arguments = new List<string> { "-checked" };
         using var document = _fixture.Server.CreateDocument(
-            new CSharpScriptEnvironment<ScriptTestGlobals> { Imports = imports }
+            new CSharpScriptEnvironment<ScriptTestGlobals> { Imports = imports, CompilerArguments = arguments }
         );
         imports.Clear();
+        arguments.Clear();
         document.Environment.Imports.ShouldHaveSingleItem().ShouldBe("ScriptTests.Api");
+        document.Environment.CompilerArguments.ShouldHaveSingleItem().ShouldBe("-checked");
     }
 
     [Fact]
     public void Environments_compare_by_content()
     {
-        var one = new CSharpScriptEnvironment<ScriptTestGlobals> { Imports = ["A"], References = ["B"] };
-        var same = new CSharpScriptEnvironment<ScriptTestGlobals> { Imports = ["A"], References = ["B"] };
+        var one = new CSharpScriptEnvironment<ScriptTestGlobals>
+        {
+            Imports = ["A"],
+            References = ["B"],
+            CompilerArguments = ["-unsafe", "-unsafe-"],
+        };
+        var same = new CSharpScriptEnvironment<ScriptTestGlobals>
+        {
+            Imports = ["A"],
+            References = ["B"],
+            CompilerArguments = ["-unsafe", "-unsafe-"],
+        };
         one.ShouldBe(same);
         one.GetHashCode().ShouldBe(same.GetHashCode());
         one.ShouldNotBe(same with { References = null });
         one.ShouldNotBe(same with { Imports = [] });
+        one.ShouldNotBe(same with { CompilerArguments = ["-unsafe-", "-unsafe"] });
     }
 }

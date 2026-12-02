@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An analyzer, a suppressor and a generator for scripts, which the tests mark with CSharpScriptAnalyzer, built as
+    analyzers are, which leaves its package's DLL out of its output: the test app copies it next to the analyzer.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- A test's rule ships in no release and checks C# alone. -->
+    <NoWarn>$(NoWarn);RS1004;RS2008</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" PrivateAssets="all" />
+    <PackageReference Include="System.Composition.AttributedModel" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

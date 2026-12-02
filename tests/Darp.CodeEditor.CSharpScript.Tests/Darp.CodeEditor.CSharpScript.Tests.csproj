@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- Not in the NativeAOT tests: coverlet can't be compiled ahead of time. -->
     <PackageReference Include="coverlet.MTP" Condition="'$(_IsPublishing)' != 'true'" />
+    <!-- Checks scripts only, with the banned symbols that the tests' compiler arguments name. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" CSharpScriptAnalyzer="true" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="xunit.v3.aot" />
   </ItemGroup>
@@ -45,6 +47,30 @@
       Include="..\Darp.CodeEditor.CSharpScript.Tests.Extra\Darp.CodeEditor.CSharpScript.Tests.Extra.csproj"
       CSharpScriptReference="true"
     />
+    <!-- An analyzer of scripts, with a generator beside it that must run nowhere. -->
+    <ProjectReference
+      Include="..\Darp.CodeEditor.CSharpScript.Tests.Analyzer\Darp.CodeEditor.CSharpScript.Tests.Analyzer.csproj"
+      CSharpScriptAnalyzer="true"
+    />
+    <!-- The analyzer's dependency, which the app copies next to it: only the package's path, not a reference. -->
+    <PackageReference
+      Include="System.Composition.AttributedModel"
+      GeneratePathProperty="true"
+      ExcludeAssets="all"
+      PrivateAssets="all"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <None
+      Include="$(PkgSystem_Composition_AttributedModel)/lib/netstandard2.0/System.Composition.AttributedModel.dll"
+      Link="helpers/script-analyzers/Darp.CodeEditor.CSharpScript.Tests.Analyzer/System.Composition.AttributedModel.dll"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The APIs that the tests ban for scripts, next to the app as the analyzer's additional file. -->
+    <Content Include="BannedSymbols.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\..\src\Darp.CodeEditor.CSharpScript.Runner\buildTransitive\Darp.CodeEditor.CSharpScript.Runner.targets" />
   <Import Project="..\..\src\Darp.CodeEditor.CSharpScript\buildTransitive\Darp.CodeEditor.CSharpScript.targets" />
