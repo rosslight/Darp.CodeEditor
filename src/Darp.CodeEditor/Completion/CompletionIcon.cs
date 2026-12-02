@@ -1,9 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
-using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
+using static Darp.CodeEditor.Loading.ColorThemeFile;
 
 namespace Darp.CodeEditor.Completion;
 
@@ -63,20 +62,14 @@ internal sealed class SymbolIconColors
 
     public static SymbolIconColors From(ColorThemeFile theme)
     {
-        bool dark = TextAreaColors.IsDark(theme);
-        Color foreground = theme.Colors.TryGetValue("foreground", out Color color)
-            ? color
-            : Color.FromUInt32(dark ? 0xFFCCCCCC : 0xFF616161);
         var brushes = new IBrush[25];
         for (int kind = 1; kind <= 25; kind++)
         {
             string key = Codicons.ColorKey(kind);
-            brushes[kind - 1] = new ImmutableSolidColorBrush(
-                theme.Colors.TryGetValue(key, out Color own) ? own
-                : s_defaults.TryGetValue(key, out (uint Dark, uint Light) defaults)
-                    ? Color.FromUInt32(dark ? defaults.Dark : defaults.Light)
-                : foreground
-            );
+            Color fallback = s_defaults.TryGetValue(key, out (uint Dark, uint Light) defaults)
+                ? theme.Default(defaults.Dark, defaults.Light)
+                : theme.Foreground;
+            brushes[kind - 1] = Brush(theme[key] ?? fallback);
         }
         return new SymbolIconColors(brushes);
     }

@@ -1,8 +1,8 @@
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
 using Darp.CodeEditor.Scrolling;
+using static Darp.CodeEditor.Loading.ColorThemeFile;
 
 namespace Darp.CodeEditor.Popups;
 
@@ -14,7 +14,7 @@ namespace Darp.CodeEditor.Popups;
 internal sealed record PopupColors
 {
     /// <summary>VS Code's light colors, while the editor's color theme loads.</summary>
-    public static PopupColors Default { get; } = Light();
+    public static PopupColors Default { get; } = From(LightDefaults, TextAreaColors.From(LightDefaults));
 
     /// <summary><c>widget.shadow</c>, as a shadow around popups.</summary>
     public required BoxShadows Shadow { get; init; }
@@ -90,20 +90,12 @@ internal sealed record PopupColors
     /// <summary>Reads the popups' colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
     public static PopupColors From(ColorThemeFile theme, TextAreaColors text)
     {
-        var colors = new ThemeColors(theme);
-        bool dark = colors.IsDark;
-        Color widgetBackground = colors.WidgetBackground;
-        Color widgetForeground = colors.WidgetForeground;
-        Color widgetBorder = colors.WidgetBorder;
-        Color? selectedIcon =
-            Own("editorSuggestWidget.selectedIconForeground")
-            ?? Own("quickInputList.focusIconForeground")
-            ?? Own("list.activeSelectionIconForeground");
-        Color listHighlight = Own("list.highlightForeground") ?? Hex(dark ? 0xFF2AAAFF : 0xFF0066BF);
+        Color? listSelection = theme["list.activeSelectionBackground"];
+        Color listHighlight = theme["list.highlightForeground"] ?? theme.Default(0xFF2AAAFF, 0xFF0066BF);
         Color listFocusHighlight =
-            Own("quickInputList.focusHighlightForeground")
-            ?? Own("list.focusHighlightForeground")
-            ?? (dark || Own("list.activeSelectionBackground") is not null ? listHighlight : Hex(0xFFBBE7FF));
+            theme["list.focusHighlightForeground"]
+            ?? (theme.IsDark || listSelection is not null ? listHighlight : Color.FromUInt32(0xFFBBE7FF));
+        Color? selectedBackground = theme["editorSuggestWidget.selectedBackground"];
         return new PopupColors
         {
             Shadow = new BoxShadows(
@@ -111,55 +103,53 @@ internal sealed record PopupColors
                 {
                     Blur = 8,
                     Spread = 2,
-                    Color = colors.WidgetShadow,
+                    Color = theme["widget.shadow"] ?? theme.Default(0x5C000000, 0x29000000),
                 }
             ),
-            SuggestBackground = Brush(Own("editorSuggestWidget.background") ?? widgetBackground),
-            SuggestBorder = Brush(Own("editorSuggestWidget.border") ?? widgetBorder),
-            SuggestForeground = Own("editorSuggestWidget.foreground") is { } suggest ? Brush(suggest) : text.Foreground,
-            // The selected row's colors come from the list's selection by way of the quick input's.
+            SuggestBackground = Brush(theme["editorSuggestWidget.background"] ?? theme.EditorWidgetBackground),
+            SuggestBorder = Brush(theme["editorSuggestWidget.border"] ?? theme.EditorWidgetBorder),
+            SuggestForeground = Brush(theme["editorSuggestWidget.foreground"]) ?? text.Foreground,
+            // The selected row's colors come from the list's selection by way of the quick input's. Themes may still set
+            // the quick input's background by its deprecated key.
             SuggestSelectedBackground = Brush(
-                Own("editorSuggestWidget.selectedBackground")
-                    ?? Own("quickInputList.focusBackground")
-                    ?? Own("list.activeSelectionBackground")
-                    ?? Hex(dark ? 0xFF04395E : 0xFF0060C0)
+                selectedBackground
+                    ?? theme["quickInputList.focusBackground"]
+                    ?? theme["quickInput.list.focusBackground"]
+                    ?? listSelection
+                    ?? theme.Default(0xFF04395E, 0xFF0060C0)
             ),
             SuggestSelectedForeground = Brush(
-                Own("editorSuggestWidget.selectedForeground")
-                    ?? Own("quickInputList.focusForeground")
-                    ?? Own("list.activeSelectionForeground")
+                theme["editorSuggestWidget.selectedForeground"]
+                    ?? theme["quickInputList.focusForeground"]
+                    ?? theme["list.activeSelectionForeground"]
                     ?? Colors.White
             ),
-            SuggestSelectedIconForeground = selectedIcon is { } icon ? Brush(icon) : null,
-            SuggestHighlight = Brush(Own("editorSuggestWidget.highlightForeground") ?? listHighlight),
-            SuggestFocusHighlight = Brush(Own("editorSuggestWidget.focusHighlightForeground") ?? listFocusHighlight),
-            ListHoverBackground = Brush(Own("list.hoverBackground") ?? Hex(dark ? 0xFF2A2D2E : 0xFFF0F0F0)),
-            HoverBackground = Brush(Own("editorHoverWidget.background") ?? widgetBackground),
-            HoverForeground = Brush(Own("editorHoverWidget.foreground") ?? widgetForeground),
-            HoverBorder = Brush(Own("editorHoverWidget.border") ?? widgetBorder),
-            HoverHighlight = Brush(Own("editorHoverWidget.highlightForeground") ?? listHighlight),
+            SuggestSelectedIconForeground = Brush(
+                theme["editorSuggestWidget.selectedIconForeground"]
+                    ?? theme["quickInputList.focusIconForeground"]
+                    ?? theme["list.activeSelectionIconForeground"]
+            ),
+            SuggestHighlight = Brush(theme["editorSuggestWidget.highlightForeground"] ?? listHighlight),
+            // The matches in the selected row take the quick input's color, unless the theme sets the row's background.
+            SuggestFocusHighlight = Brush(
+                theme["editorSuggestWidget.focusHighlightForeground"]
+                    ?? (selectedBackground is null ? theme["quickInputList.focusHighlightForeground"] : null)
+                    ?? listFocusHighlight
+            ),
+            ListHoverBackground = Brush(theme["list.hoverBackground"] ?? theme.Default(0xFF2A2D2E, 0xFFF0F0F0)),
+            HoverBackground = Brush(theme["editorHoverWidget.background"] ?? theme.EditorWidgetBackground),
+            HoverForeground = Brush(theme["editorHoverWidget.foreground"] ?? theme.EditorWidgetForeground),
+            HoverBorder = Brush(theme["editorHoverWidget.border"] ?? theme.EditorWidgetBorder),
+            HoverHighlight = Brush(theme["editorHoverWidget.highlightForeground"] ?? listHighlight),
             CodeForeground = text.Foreground,
-            CodeSpanBackground = Brush(Own("textCodeBlock.background") ?? Hex(dark ? 0x660A0A0Au : 0x66DCDCDCu)),
-            Link = Brush(Own("textLink.foreground") ?? Hex(dark ? 0xFF3794FF : 0xFF006AB1)),
-            ErrorIcon = Icon("problemsErrorIcon.foreground", "editorError.foreground", 0xFFF14C4C, 0xFFE51400),
-            WarningIcon = Icon("problemsWarningIcon.foreground", "editorWarning.foreground", 0xFFCCA700, 0xFFBF8803),
-            InfoIcon = Icon("problemsInfoIcon.foreground", "editorInfo.foreground", 0xFF3794FF, 0xFF1A85FF),
-            FocusBorder = Brush(colors.FocusBorder),
+            CodeSpanBackground = Brush(theme["textCodeBlock.background"] ?? theme.Default(0x660A0A0A, 0x66DCDCDC)),
+            Link = Brush(theme["textLink.foreground"] ?? theme.Default(0xFF3794FF, 0xFF006AB1)),
+            ErrorIcon = Brush(theme["problemsErrorIcon.foreground"] ?? theme.EditorErrorForeground),
+            WarningIcon = Brush(theme["problemsWarningIcon.foreground"] ?? theme.EditorWarningForeground),
+            InfoIcon = Brush(theme["problemsInfoIcon.foreground"] ?? theme.EditorInfoForeground),
+            FocusBorder = Brush(theme.FocusBorder),
             Selection = text.Selection,
             Slider = SliderColors.From(theme),
         };
-
-        Color? Own(string key) => colors.Own(key);
-
-        // A problem's icon: its own color, else the editor's for its severity, else VS Code's default.
-        IBrush Icon(string own, string editor, uint onDark, uint onLight) =>
-            Brush(Own(own) ?? Own(editor) ?? Hex(dark ? onDark : onLight));
     }
-
-    /// <summary>The colors of a light theme that sets nothing but its background.</summary>
-    private static PopupColors Light() => From(ThemeColors.Light, TextAreaColors.From(ThemeColors.Light));
-
-    private static Color Hex(uint argb) => ThemeColors.Hex(argb);
-
-    private static ImmutableSolidColorBrush Brush(Color color) => ThemeColors.Brush(color);
 }

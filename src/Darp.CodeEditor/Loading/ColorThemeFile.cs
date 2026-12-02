@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using TextMateSharp.Internal.Themes;
 using TextMateSharp.Themes;
 
@@ -28,6 +29,59 @@ internal sealed record ColorThemeFile(
     /// <c>hcLight</c>); the theme's own overrides an included one. Null when none says.
     /// </summary>
     public bool? DeclaredDark { get; init; }
+
+    /// <summary>A light theme that sets nothing but its background: VS Code's light defaults, while a theme loads.</summary>
+    public static ColorThemeFile LightDefaults { get; } =
+        new(
+            new ThemeRaw(),
+            [],
+            new Dictionary<string, Color> { ["editor.background"] = Avalonia.Media.Colors.White },
+            new Dictionary<string, SemanticTokenStyle>()
+        );
+
+    /// <summary>
+    /// Whether the theme is dark, for VS Code's defaults of the colors it leaves out. VS Code knows a theme's kind from
+    /// its extension; the file tells by its background, else by its <c>type</c>, else by its foreground, and a theme
+    /// that tells nothing is dark, as VS Code's default theme.
+    /// </summary>
+    public bool IsDark =>
+        this["editor.background"] is { } background ? Luminance(background) < 0.5
+        : DeclaredDark is { } declared ? declared
+        // Dark text is meant for a light background; on VS Code's dark default it would be unreadable.
+        : this["editor.foreground"] is { } foreground ? Luminance(foreground) >= 0.5
+        : true;
+
+    /// <summary>The theme's own color of a key, such as <c>editor.background</c>; null where it sets none.</summary>
+    public Color? this[string key] => Colors.TryGetValue(key, out Color color) ? color : null;
+
+    /// <summary>VS Code's default for dark themes or for light ones, as the theme <see cref="IsDark"/>.</summary>
+    public Color Default(uint dark, uint light) => Color.FromUInt32(IsDark ? dark : light);
+
+    // The colors that several of the editor's parts fall back on, named by their keys.
+    public Color Foreground => this["foreground"] ?? Default(0xFFCCCCCC, 0xFF616161);
+    public Color EditorWidgetBackground => this["editorWidget.background"] ?? Default(0xFF252526, 0xFFF3F3F3);
+    public Color EditorWidgetForeground => this["editorWidget.foreground"] ?? Foreground;
+    public Color EditorWidgetBorder => this["editorWidget.border"] ?? Transparent(EditorWidgetForeground, 0.2);
+    public Color FocusBorder => this["focusBorder"] ?? Default(0xFF007FD4, 0xFF0090F1);
+    public Color EditorErrorForeground => this["editorError.foreground"] ?? Default(0xFFF14C4C, 0xFFE51400);
+    public Color EditorWarningForeground => this["editorWarning.foreground"] ?? Default(0xFFCCA700, 0xFFBF8803);
+    public Color EditorInfoForeground => this["editorInfo.foreground"] ?? Default(0xFF59A4F9, 0xFF0063D3);
+
+    /// <summary>
+    /// <paramref name="color"/> with its alpha times <paramref name="factor"/>, as VS Code's <c>transparent</c>. Halves
+    /// round up, as in the hex color that VS Code writes for it.
+    /// </summary>
+    public static Color Transparent(Color color, double factor) =>
+        Color.FromArgb((byte)Math.Round(color.A * factor, MidpointRounding.AwayFromZero), color.R, color.G, color.B);
+
+    // The brushes and pens of the editor's parts, pens a pixel wide; null for no color.
+    public static ImmutableSolidColorBrush Brush(Color color) => new(color);
+
+    public static ImmutableSolidColorBrush? Brush(Color? color) => color is { } some ? new(some) : null;
+
+    public static ImmutablePen Pen(Color color) => new(Brush(color));
+
+    public static ImmutablePen? Pen(Color? color) => color is { } some ? Pen(some) : null;
 
     /// <summary>Reads a theme file and the themes it includes, relative to it.</summary>
     public static ColorThemeFile Read(Uri source)
@@ -114,6 +168,8 @@ internal sealed record ColorThemeFile(
 
     /// <summary>A color as VS Code and TextMateSharp write it, with the alpha last.</summary>
     private static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}";
+
+    private static double Luminance(Color color) => (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255;
 
     private static readonly string[] s_settingNames = ["foreground", "background", "fontStyle"];
 
