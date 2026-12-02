@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using BenchmarkDotNet.Engines;
 using BenchmarkDotNet.Exporters;
-using BenchmarkDotNet.Loggers;
+using BenchmarkDotNet.Helpers;
 using BenchmarkDotNet.Mathematics;
 using BenchmarkDotNet.Reports;
 using BenchmarkDotNet.Running;
@@ -19,7 +19,11 @@ internal sealed class ComparisonExporter : ExporterBase
     protected override string FileExtension => "md";
     protected override string FileNameSuffix => "-comparison";
 
-    public override void ExportToLog(Summary summary, ILogger logger)
+    public override async ValueTask ExportAsync(
+        Summary summary,
+        CancelableStreamWriter writer,
+        CancellationToken cancellationToken
+    )
     {
         Comparison[] comparisons =
         [
@@ -29,15 +33,19 @@ internal sealed class ComparisonExporter : ExporterBase
                 .OrderBy(comparison => comparison.Benchmark, StringComparer.Ordinal),
         ];
 
-        logger.WriteLine(Summarize(comparisons));
-        logger.WriteLine(
-            "Time: 95% confidence intervals of the process means, with at least three launches and a 10% margin. Allocated: per operation, for the benchmarks that measure it."
+        await writer.WriteLineAsync(Summarize(comparisons), cancellationToken);
+        await writer.WriteLineAsync(
+            "Time: 95% confidence intervals of the process means, with at least three launches and a 10% margin. Allocated: per operation, for the benchmarks that measure it.",
+            cancellationToken
         );
-        logger.WriteLine();
-        logger.WriteLine("| Benchmark | Baseline | Current | Change | Time | Allocated |");
-        logger.WriteLine("| --- | ---: | ---: | ---: | --- | ---: |");
+        await writer.WriteLineAsync(cancellationToken);
+        await writer.WriteLineAsync(
+            "| Benchmark | Baseline | Current | Change | Time | Allocated |",
+            cancellationToken
+        );
+        await writer.WriteLineAsync("| --- | ---: | ---: | ---: | --- | ---: |", cancellationToken);
         foreach (Comparison comparison in comparisons)
-            logger.WriteLine(comparison.ToMarkdownRow());
+            await writer.WriteLineAsync(comparison.ToMarkdownRow(), cancellationToken);
     }
 
     private Comparison Compare(Summary summary, BenchmarkCase current)

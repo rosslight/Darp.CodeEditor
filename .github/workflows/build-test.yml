@@ -154,6 +154,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
+        with:
+          # The SDK of global.json, and .NET 10 for the consumer's framework-dependent runs on the packages' net10.0 build.
+          global-json-file: global.json
+          dotnet-version: 10.0.x
       # prove.sh hides the installed .NET from the published apps in a mount namespace of bubblewrap's, which Ubuntu's
       # AppArmor may forbid an unprivileged user.
       - name: Install bubblewrap

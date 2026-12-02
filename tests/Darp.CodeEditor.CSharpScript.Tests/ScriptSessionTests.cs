@@ -971,13 +971,13 @@ public sealed class ScriptSessionTests
     [Fact]
     public async Task A_runtime_crash_report_reaches_the_tail_of_Exited_with_its_message()
     {
-        // The report starts with the message, above one line per frame: a stack this deep needs a long tail.
+        // The report starts with the message, above the exception's trace with one line per frame: a stack this deep
+        // needs a long tail. The runtime folds repeated frames of its own trace, but not of an exception's.
         CSharpScriptAssembly<ReaderGlobals> script = await CompileAs(
             ScriptEnvironments.Reader,
             """
-            int Deep(int depth) => depth == 0 ? Crash() : 1 + Deep(depth - 1);
-            int Crash() { Environment.FailFast("the-crash-message"); return 0; }
-            Deep(40);
+            int Deep(int depth) => depth == 0 ? throw new InvalidOperationException("deep") : 1 + Deep(depth - 1);
+            try { Deep(40); } catch (Exception e) { Environment.FailFast("the-crash-message", e); }
             """
         );
         await using var session = await Start();

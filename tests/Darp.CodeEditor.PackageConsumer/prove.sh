@@ -285,15 +285,12 @@ for app in Consumer WebHost/App; do
 done
 unset NUGET_PACKAGES
 
-# Only where an SDK for .NET 11 is installed: from the root folder, outside the consumer's global.json.
-if dotnet --list-sdks | grep -q '^11\.'; then
-    echo "=== A self-contained app for a newer .NET runs its helpers on the runtime of its dotnet/"
-    (cd / && dotnet publish "$work/Consumer" -c Release -r "$rid" --self-contained -p:ConsumerFramework=net11.0 \
-        -o "$work/out/net11")
-    compgen -G "out/net11/dotnet/shared/Microsoft.NETCore.App/11.*" >/dev/null ||
-        fail "The app has no .NET 11 in dotnet/."
-    without_dotnet "$PWD/out/net11/Consumer$extension"
-fi
+# The packages' net11.0 libraries, with the helpers built for net10.0, which run on the app's newer runtime.
+echo "=== A self-contained app for .NET 11 runs its helpers on the runtime of its dotnet/"
+dotnet publish Consumer -c Release -r "$rid" --self-contained -p:ConsumerFramework=net11.0 -o out/net11
+compgen -G "out/net11/dotnet/shared/Microsoft.NETCore.App/11.*" >/dev/null || fail "The app has no .NET 11 in dotnet/."
+without_dotnet "$PWD/out/net11/Consumer$extension"
+expect_layout out/net11 1 shared
 
 if [[ $rid == win-* ]]; then
     echo "=== A script calls a Windows Runtime API"
