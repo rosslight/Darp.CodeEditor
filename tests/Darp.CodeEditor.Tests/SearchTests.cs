@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Search;
 using Darp.CodeEditor.Search;
+using static Darp.CodeEditor.Tests.Searches;
 
 namespace Darp.CodeEditor.Tests;
 
@@ -109,7 +110,7 @@ public sealed class SearchTests(UiFixture ui)
             window.Editor.OpenSearch();
             SearchBar bar = BarOf(window);
             window.Type("one");
-            await Wait.UntilAsync(() => bar.Count == "1 of 3");
+            await WaitForSearchAsync(bar, "1 of 3");
 
             window.Press(Key.Enter);
             bar.Count.ShouldBe("2 of 3");

@@ -212,6 +212,12 @@ internal sealed class SearchBar : Border
     /// <summary>Why the result is partial; null when it is complete.</summary>
     internal string? Message => _message.IsVisible ? _message.Text : null;
 
+    /// <summary>
+    /// Whether a search runs in the background, for the query, its options and the text as they are now: until its
+    /// result is in, the bar shows the one before.
+    /// </summary>
+    internal bool IsSearching => _searching is not null;
+
     /// <summary>The matches highlighted in the text, in its order; null for none.</summary>
     public TextSegmentCollection<TextSegment>? Matches => _shown?.Layer.Matches;
 
