@@ -2493,7 +2493,7 @@ public sealed class CompletionTests(UiFixture ui)
             await Wait.UntilAsync(() =>
             {
                 window.Render();
-                return List(window) is { } list && (empty ? list.Message is not null : list.Items.Count > 0);
+                return List(window) is { } list && (empty ? list.Message == "No suggestions." : list.Items.Count > 0);
             });
 
             window.Press(Key.Right, KeyModifiers.Shift);
@@ -2958,7 +2958,7 @@ public sealed class CompletionTests(UiFixture ui)
             await Wait.UntilAsync(() =>
             {
                 window.Render();
-                return List(window) is { } list && (empty ? list.Message is not null : list.Items.Count > 0);
+                return List(window) is { } list && (empty ? list.Message == "No suggestions." : list.Items.Count > 0);
             });
 
             window.Press(Key.Z, EditorWindow.Command);
@@ -2993,7 +2993,7 @@ public sealed class CompletionTests(UiFixture ui)
             await Wait.UntilAsync(() =>
             {
                 window.Render();
-                return List(window) is { } list && (empty ? list.Message is not null : list.Items.Count > 0);
+                return List(window) is { } list && (empty ? list.Message == "No suggestions." : list.Items.Count > 0);
             });
 
             // As from the app's menu, not the editor's key.

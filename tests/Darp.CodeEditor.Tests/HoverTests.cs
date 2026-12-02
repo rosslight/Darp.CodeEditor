@@ -451,6 +451,8 @@ public sealed class HoverTests(UiFixture ui)
             var scope = new ThemeVariantScope { RequestedThemeVariant = ThemeVariant.Light, Child = editor };
             using var window = new EditorWindow(editor, scope);
             await Wait.UntilAsync(() => document.Diagnostics.Count == 1);
+            // Light+ and the JSON grammar: the hover's code shows their colors.
+            await CompletionTests.WaitForBackgroundAsync(window, Colors.White);
             await HoverAsync(window, 5, "is a word in", time);
 
             scope.RequestedThemeVariant = ThemeVariant.Dark;

@@ -218,6 +218,9 @@ internal sealed class SearchBar : Border
     /// </summary>
     internal bool IsSearching => _searching is not null;
 
+    /// <summary>Whether the latest search failed: the bar shows the result before it.</summary>
+    internal bool SearchFailed { get; private set; }
+
     /// <summary>The matches highlighted in the text, in its order; null for none.</summary>
     public TextSegmentCollection<TextSegment>? Matches => _shown?.Layer.Matches;
 
@@ -467,6 +470,7 @@ internal sealed class SearchBar : Border
     private void Search(Move move)
     {
         CancelSearch();
+        SearchFailed = false;
         if (move != Move.None)
             _move = move;
         if (!IsOpen || _shown is not { } shown || _find.Text is not { Length: > 0 } text)
@@ -512,7 +516,8 @@ internal sealed class SearchBar : Border
         if (_searching != searching)
             return;
         _searching = null;
-        if (search.Exception is not null || _shown is null)
+        SearchFailed = search.Exception is not null;
+        if (SearchFailed || _shown is null)
             return;
         SearchResult result = search.Result;
         _result = result;

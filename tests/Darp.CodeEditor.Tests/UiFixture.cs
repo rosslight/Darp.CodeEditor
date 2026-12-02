@@ -9,7 +9,7 @@ namespace Darp.CodeEditor.Tests;
 /// <see cref="TestApp"/>'s styles. Avalonia's xunit integration does not work with xunit's NativeAOT runner, so tests
 /// run their bodies on that thread through Avalonia's headless test session.
 /// </summary>
-public sealed class UiFixture : IAsyncDisposable
+public sealed class UiFixture : IAsyncLifetime
 {
     /// <summary>The name of the collection whose tests share the fixture.</summary>
     public const string Collection = "UI";
@@ -18,6 +18,17 @@ public sealed class UiFixture : IAsyncDisposable
         typeof(TestApp),
         AvaloniaTestIsolationLevel.PerAssembly
     );
+
+    /// <summary>
+    /// Loads Light+ and Dark+ before the tests run. A process loads them once, in the background, and an editor's new
+    /// colors end the popups that show: loaded, they show from the first layout of an editor whose language has no
+    /// grammar, so they can't come after a popup that a test opens.
+    /// </summary>
+    public async ValueTask InitializeAsync()
+    {
+        await CodeEditorColorTheme.LightPlus.Loaded;
+        await CodeEditorColorTheme.DarkPlus.Loaded;
+    }
 
     /// <summary>Runs <paramref name="body"/> on the UI thread.</summary>
     public Task Run(Action body) => _session.Dispatch(body, TestContext.Current.CancellationToken);

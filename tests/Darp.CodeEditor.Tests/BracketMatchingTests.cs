@@ -108,6 +108,9 @@ public sealed class BracketMatchingTests(UiFixture ui)
         (string text, TextSelection selection) = MarkedText.Parse(marked);
         var editor = new CodeEditor
         {
+            // On a test's clock the background takes as long as a line needs, however long its thread pauses: every
+            // line gets the tokens that the tests wait for.
+            GrammarClock = new ManualTime(),
             Document = CodeDocument.Create(CodeLanguage.Json, text),
             ColorTheme = new CodeEditorColorTheme
             {
