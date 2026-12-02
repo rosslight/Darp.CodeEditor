@@ -90,12 +90,12 @@ internal sealed record PopupColors
     /// <summary>Reads the popups' colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
     public static PopupColors From(ColorThemeFile theme, TextAreaColors text)
     {
-        Color? listSelection = theme["list.activeSelectionBackground"];
-        Color listHighlight = theme["list.highlightForeground"] ?? theme.Default(0xFF2AAAFF, 0xFF0066BF);
+        Color listHighlight = theme.Get("list.highlightForeground", 0xFF2AAAFF, 0xFF0066BF);
         Color listFocusHighlight =
-            theme["list.focusHighlightForeground"]
-            ?? (theme.IsDark || listSelection is not null ? listHighlight : Color.FromUInt32(0xFFBBE7FF));
-        Color? selectedBackground = theme["editorSuggestWidget.selectedBackground"];
+            theme.IsDark || theme.GetOrDefault("list.activeSelectionBackground") is not null
+                ? theme.Get("list.focusHighlightForeground", listHighlight)
+                : theme.Get("list.focusHighlightForeground", 0xFFBBE7FF);
+        Color? selectedBackground = theme.GetOrDefault("editorSuggestWidget.selectedBackground");
         return new PopupColors
         {
             Shadow = new BoxShadows(
@@ -103,50 +103,51 @@ internal sealed record PopupColors
                 {
                     Blur = 8,
                     Spread = 2,
-                    Color = theme["widget.shadow"] ?? theme.Default(0x5C000000, 0x29000000),
+                    Color = theme.Get("widget.shadow", 0x5C000000, 0x29000000),
                 }
             ),
-            SuggestBackground = Brush(theme["editorSuggestWidget.background"] ?? theme.EditorWidgetBackground),
-            SuggestBorder = Brush(theme["editorSuggestWidget.border"] ?? theme.EditorWidgetBorder),
-            SuggestForeground = Brush(theme["editorSuggestWidget.foreground"]) ?? text.Foreground,
-            // The selected row's colors come from the list's selection by way of the quick input's. Themes may still set
-            // the quick input's background by its deprecated key.
+            SuggestBackground = Brush(theme.Get("editorSuggestWidget.background", theme.EditorWidgetBackground)),
+            SuggestBorder = Brush(theme.Get("editorSuggestWidget.border", theme.EditorWidgetBorder)),
+            SuggestForeground = Brush(theme.GetOrDefault("editorSuggestWidget.foreground")) ?? text.Foreground,
+            // The selected row's colors come from the list's selection by way of the quick input's. Themes may still
+            // set the quick input's background by its deprecated key.
             SuggestSelectedBackground = Brush(
                 selectedBackground
-                    ?? theme["quickInputList.focusBackground"]
-                    ?? theme["quickInput.list.focusBackground"]
-                    ?? listSelection
-                    ?? theme.Default(0xFF04395E, 0xFF0060C0)
+                    ?? theme.GetOrDefault("quickInputList.focusBackground")
+                    ?? theme.GetOrDefault("quickInput.list.focusBackground")
+                    ?? theme.Get("list.activeSelectionBackground", 0xFF04395E, 0xFF0060C0)
             ),
             SuggestSelectedForeground = Brush(
-                theme["editorSuggestWidget.selectedForeground"]
-                    ?? theme["quickInputList.focusForeground"]
-                    ?? theme["list.activeSelectionForeground"]
-                    ?? Colors.White
+                theme.GetOrDefault("editorSuggestWidget.selectedForeground")
+                    ?? theme.GetOrDefault("quickInputList.focusForeground")
+                    ?? theme.Get("list.activeSelectionForeground", 0xFFFFFFFF)
             ),
             SuggestSelectedIconForeground = Brush(
-                theme["editorSuggestWidget.selectedIconForeground"]
-                    ?? theme["quickInputList.focusIconForeground"]
-                    ?? theme["list.activeSelectionIconForeground"]
+                theme.GetOrDefault("editorSuggestWidget.selectedIconForeground")
+                    ?? theme.GetOrDefault("quickInputList.focusIconForeground")
+                    ?? theme.GetOrDefault("list.activeSelectionIconForeground")
             ),
-            SuggestHighlight = Brush(theme["editorSuggestWidget.highlightForeground"] ?? listHighlight),
+            SuggestHighlight = Brush(theme.Get("editorSuggestWidget.highlightForeground", listHighlight)),
             // The matches in the selected row take the quick input's color, unless the theme sets the row's background.
             SuggestFocusHighlight = Brush(
-                theme["editorSuggestWidget.focusHighlightForeground"]
-                    ?? (selectedBackground is null ? theme["quickInputList.focusHighlightForeground"] : null)
-                    ?? listFocusHighlight
+                theme.Get(
+                    "editorSuggestWidget.focusHighlightForeground",
+                    selectedBackground is null
+                        ? theme.Get("quickInputList.focusHighlightForeground", listFocusHighlight)
+                        : listFocusHighlight
+                )
             ),
-            ListHoverBackground = Brush(theme["list.hoverBackground"] ?? theme.Default(0xFF2A2D2E, 0xFFF0F0F0)),
-            HoverBackground = Brush(theme["editorHoverWidget.background"] ?? theme.EditorWidgetBackground),
-            HoverForeground = Brush(theme["editorHoverWidget.foreground"] ?? theme.EditorWidgetForeground),
-            HoverBorder = Brush(theme["editorHoverWidget.border"] ?? theme.EditorWidgetBorder),
-            HoverHighlight = Brush(theme["editorHoverWidget.highlightForeground"] ?? listHighlight),
+            ListHoverBackground = Brush(theme.Get("list.hoverBackground", 0xFF2A2D2E, 0xFFF0F0F0)),
+            HoverBackground = Brush(theme.Get("editorHoverWidget.background", theme.EditorWidgetBackground)),
+            HoverForeground = Brush(theme.Get("editorHoverWidget.foreground", theme.EditorWidgetForeground)),
+            HoverBorder = Brush(theme.Get("editorHoverWidget.border", theme.EditorWidgetBorder)),
+            HoverHighlight = Brush(theme.Get("editorHoverWidget.highlightForeground", listHighlight)),
             CodeForeground = text.Foreground,
-            CodeSpanBackground = Brush(theme["textCodeBlock.background"] ?? theme.Default(0x660A0A0A, 0x66DCDCDC)),
-            Link = Brush(theme["textLink.foreground"] ?? theme.Default(0xFF3794FF, 0xFF006AB1)),
-            ErrorIcon = Brush(theme["problemsErrorIcon.foreground"] ?? theme.EditorErrorForeground),
-            WarningIcon = Brush(theme["problemsWarningIcon.foreground"] ?? theme.EditorWarningForeground),
-            InfoIcon = Brush(theme["problemsInfoIcon.foreground"] ?? theme.EditorInfoForeground),
+            CodeSpanBackground = Brush(theme.Get("textCodeBlock.background", 0x660A0A0A, 0x66DCDCDC)),
+            Link = Brush(theme.Get("textLink.foreground", 0xFF3794FF, 0xFF006AB1)),
+            ErrorIcon = Brush(theme.Get("problemsErrorIcon.foreground", theme.EditorErrorForeground)),
+            WarningIcon = Brush(theme.Get("problemsWarningIcon.foreground", theme.EditorWarningForeground)),
+            InfoIcon = Brush(theme.Get("problemsInfoIcon.foreground", theme.EditorInfoForeground)),
             FocusBorder = Brush(theme.FocusBorder),
             Selection = text.Selection,
             Slider = SliderColors.From(theme),

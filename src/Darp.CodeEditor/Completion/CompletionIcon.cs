@@ -66,10 +66,11 @@ internal sealed class SymbolIconColors
         for (int kind = 1; kind <= 25; kind++)
         {
             string key = Codicons.ColorKey(kind);
-            Color fallback = s_defaults.TryGetValue(key, out (uint Dark, uint Light) defaults)
-                ? theme.Default(defaults.Dark, defaults.Light)
-                : theme.Foreground;
-            brushes[kind - 1] = Brush(theme[key] ?? fallback);
+            brushes[kind - 1] = Brush(
+                s_defaults.TryGetValue(key, out (uint Dark, uint Light) defaults)
+                    ? theme.Get(key, defaults.Dark, defaults.Light)
+                    : theme.Get(key, theme.Foreground)
+            );
         }
         return new SymbolIconColors(brushes);
     }

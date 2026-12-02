@@ -73,26 +73,22 @@ internal sealed record SearchBarColors
         {
             Background = Brush(theme.EditorWidgetBackground),
             Foreground = Brush(theme.EditorWidgetForeground),
-            Border = Brush(theme["widget.border"]),
-            ResizeBorder = Brush(theme["editorWidget.resizeBorder"] ?? theme.EditorWidgetBorder),
-            InputBackground = Brush(theme["input.background"] ?? theme.Default(0xFF3C3C3C, 0xFFFFFFFF)),
-            InputForeground = Brush(theme["input.foreground"] ?? theme.Foreground),
-            InputBorder = Brush(theme["input.border"] ?? Colors.Transparent),
-            Placeholder = Brush(theme["input.placeholderForeground"] ?? Transparent(theme.Foreground, 0.5)),
+            Border = Brush(theme.GetOrDefault("widget.border")),
+            ResizeBorder = Brush(theme.Get("editorWidget.resizeBorder", theme.EditorWidgetBorder)),
+            InputBackground = Brush(theme.Get("input.background", 0xFF3C3C3C, 0xFFFFFFFF)),
+            InputForeground = Brush(theme.Get("input.foreground", theme.Foreground)),
+            InputBorder = Brush(theme.Get("input.border", Colors.Transparent)),
+            Placeholder = Brush(theme.Get("input.placeholderForeground", Transparent(theme.Foreground, 0.5))),
             Selection = text.Selection,
             FocusBorder = Brush(theme.FocusBorder),
             OptionActiveBackground = Brush(
-                theme["inputOption.activeBackground"] ?? Transparent(theme.FocusBorder, theme.IsDark ? 0.4 : 0.2)
+                theme.Get("inputOption.activeBackground", Transparent(theme.FocusBorder, theme.IsDark ? 0.4 : 0.2))
             ),
-            OptionActiveBorder = Brush(theme["inputOption.activeBorder"] ?? Color.FromUInt32(0xFF007ACC)),
-            OptionActiveForeground = Brush(
-                theme["inputOption.activeForeground"] ?? theme.Default(0xFFFFFFFF, 0xFF000000)
-            ),
-            OptionHoverBackground = Brush(
-                theme["inputOption.hoverBackground"] ?? theme.Default(0x805A5D5E, 0x50B8B8B8)
-            ),
-            ButtonHoverBackground = Brush(theme["toolbar.hoverBackground"] ?? theme.Default(0x505A5D5E, 0x50B8B8B8)),
-            Error = Brush(theme["errorForeground"] ?? theme.Default(0xFFF48771, 0xFFA1260D)),
+            OptionActiveBorder = Brush(theme.Get("inputOption.activeBorder", 0xFF007ACC)),
+            OptionActiveForeground = Brush(theme.Get("inputOption.activeForeground", 0xFFFFFFFF, 0xFF000000)),
+            OptionHoverBackground = Brush(theme.Get("inputOption.hoverBackground", 0x805A5D5E, 0x50B8B8B8)),
+            ButtonHoverBackground = Brush(theme.Get("toolbar.hoverBackground", 0x505A5D5E, 0x50B8B8B8)),
+            Error = Brush(theme.Get("errorForeground", 0xFFF48771, 0xFFA1260D)),
         };
 
     /// <summary>Gives the controls of the bar that owns <paramref name="resources"/> these colors.</summary>

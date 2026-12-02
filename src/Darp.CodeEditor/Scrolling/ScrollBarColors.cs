@@ -41,17 +41,16 @@ internal sealed record ScrollBarColors(
     public static ScrollBarColors From(ColorThemeFile theme, TextAreaColors text) =>
         new(
             SliderColors.From(theme),
-            Brush(theme["editorOverviewRuler.border"] ?? Color.FromUInt32(0x4D7F7F7F)),
-            Brush(theme["editorOverviewRuler.errorForeground"] ?? Color.FromUInt32(0xB3FF1212)),
-            Brush(theme["editorOverviewRuler.warningForeground"] ?? theme.EditorWarningForeground),
-            Brush(theme["editorOverviewRuler.infoForeground"] ?? theme.EditorInfoForeground),
-            Brush(theme["editorOverviewRuler.findMatchForeground"] ?? Color.FromUInt32(0x7ED18616)),
-            Brush(theme["editorOverviewRuler.wordHighlightForeground"] ?? Color.FromUInt32(0xCCA0A0A0)),
-            Brush(theme["editorOverviewRuler.wordHighlightStrongForeground"] ?? Color.FromUInt32(0xCCC0A0C0)),
+            Brush(theme.Get("editorOverviewRuler.border", 0x4D7F7F7F)),
+            Brush(theme.Get("editorOverviewRuler.errorForeground", 0xB3FF1212)),
+            Brush(theme.Get("editorOverviewRuler.warningForeground", theme.EditorWarningForeground)),
+            Brush(theme.Get("editorOverviewRuler.infoForeground", theme.EditorInfoForeground)),
+            Brush(theme.Get("editorOverviewRuler.findMatchForeground", 0x7ED18616)),
+            Brush(theme.Get("editorOverviewRuler.wordHighlightForeground", 0xCCA0A0A0)),
+            Brush(theme.Get("editorOverviewRuler.wordHighlightStrongForeground", 0xCCC0A0C0)),
             Brush(
-                theme["editorOverviewRuler.wordHighlightTextForeground"]
-                    ?? theme["editorOverviewRuler.selectionHighlightForeground"]
-                    ?? Color.FromUInt32(0xCCA0A0A0)
+                theme.GetOrDefault("editorOverviewRuler.wordHighlightTextForeground")
+                    ?? theme.Get("editorOverviewRuler.selectionHighlightForeground", 0xCCA0A0A0)
             ),
             text.Caret
         );
@@ -66,9 +65,9 @@ internal sealed record SliderColors(IBrush Normal, IBrush Hover, IBrush Active)
 {
     public static SliderColors From(ColorThemeFile theme) =>
         new(
-            Brush(theme["scrollbarSlider.background"] ?? theme.Default(0x66797979, 0x66646464)),
-            Brush(theme["scrollbarSlider.hoverBackground"] ?? Color.FromUInt32(0xB3646464)),
-            Brush(theme["scrollbarSlider.activeBackground"] ?? theme.Default(0x66BFBFBF, 0x99000000))
+            Brush(theme.Get("scrollbarSlider.background", 0x66797979, 0x66646464)),
+            Brush(theme.Get("scrollbarSlider.hoverBackground", 0xB3646464)),
+            Brush(theme.Get("scrollbarSlider.activeBackground", 0x66BFBFBF, 0x99000000))
         );
 
     /// <summary>Gives the sliders of the bars under <paramref name="resources"/>' owner these colors.</summary>

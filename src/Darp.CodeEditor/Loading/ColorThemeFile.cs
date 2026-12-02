@@ -45,27 +45,38 @@ internal sealed record ColorThemeFile(
     /// that tells nothing is dark, as VS Code's default theme.
     /// </summary>
     public bool IsDark =>
-        this["editor.background"] is { } background ? Luminance(background) < 0.5
+        GetOrDefault("editor.background") is { } background ? Luminance(background) < 0.5
         : DeclaredDark is { } declared ? declared
         // Dark text is meant for a light background; on VS Code's dark default it would be unreadable.
-        : this["editor.foreground"] is { } foreground ? Luminance(foreground) >= 0.5
+        : GetOrDefault("editor.foreground") is { } foreground ? Luminance(foreground) >= 0.5
         : true;
 
-    /// <summary>The theme's own color of a key, such as <c>editor.background</c>; null where it sets none.</summary>
-    public Color? this[string key] => Colors.TryGetValue(key, out Color color) ? color : null;
+    /// <summary>
+    /// The theme's own color of <paramref name="key"/>, such as <c>editor.background</c>, else VS Code's default for
+    /// dark themes or for light ones, as the theme <see cref="IsDark"/>. Defaults are ARGB, with the alpha first.
+    /// </summary>
+    public Color Get(string key, uint dark, uint light) => GetOrDefault(key) ?? Color.FromUInt32(IsDark ? dark : light);
 
-    /// <summary>VS Code's default for dark themes or for light ones, as the theme <see cref="IsDark"/>.</summary>
-    public Color Default(uint dark, uint light) => Color.FromUInt32(IsDark ? dark : light);
+    /// <summary>
+    /// The theme's own color of <paramref name="key"/>, else VS Code's default for dark and light themes alike.
+    /// </summary>
+    public Color Get(string key, uint both) => GetOrDefault(key) ?? Color.FromUInt32(both);
+
+    /// <summary>The theme's own color of <paramref name="key"/>, else <paramref name="fallback"/>.</summary>
+    public Color Get(string key, Color fallback) => GetOrDefault(key) ?? fallback;
+
+    /// <summary>The theme's own color of <paramref name="key"/>; null where it sets none.</summary>
+    public Color? GetOrDefault(string key) => Colors.TryGetValue(key, out Color color) ? color : null;
 
     // The colors that several of the editor's parts fall back on, named by their keys.
-    public Color Foreground => this["foreground"] ?? Default(0xFFCCCCCC, 0xFF616161);
-    public Color EditorWidgetBackground => this["editorWidget.background"] ?? Default(0xFF252526, 0xFFF3F3F3);
-    public Color EditorWidgetForeground => this["editorWidget.foreground"] ?? Foreground;
-    public Color EditorWidgetBorder => this["editorWidget.border"] ?? Transparent(EditorWidgetForeground, 0.2);
-    public Color FocusBorder => this["focusBorder"] ?? Default(0xFF007FD4, 0xFF0090F1);
-    public Color EditorErrorForeground => this["editorError.foreground"] ?? Default(0xFFF14C4C, 0xFFE51400);
-    public Color EditorWarningForeground => this["editorWarning.foreground"] ?? Default(0xFFCCA700, 0xFFBF8803);
-    public Color EditorInfoForeground => this["editorInfo.foreground"] ?? Default(0xFF59A4F9, 0xFF0063D3);
+    public Color Foreground => Get("foreground", 0xFFCCCCCC, 0xFF616161);
+    public Color EditorWidgetBackground => Get("editorWidget.background", 0xFF252526, 0xFFF3F3F3);
+    public Color EditorWidgetForeground => Get("editorWidget.foreground", Foreground);
+    public Color EditorWidgetBorder => Get("editorWidget.border", Transparent(EditorWidgetForeground, 0.2));
+    public Color FocusBorder => Get("focusBorder", 0xFF007FD4, 0xFF0090F1);
+    public Color EditorErrorForeground => Get("editorError.foreground", 0xFFF14C4C, 0xFFE51400);
+    public Color EditorWarningForeground => Get("editorWarning.foreground", 0xFFCCA700, 0xFFBF8803);
+    public Color EditorInfoForeground => Get("editorInfo.foreground", 0xFF59A4F9, 0xFF0063D3);
 
     /// <summary>
     /// <paramref name="color"/> with its alpha times <paramref name="factor"/>, as VS Code's <c>transparent</c>. Halves

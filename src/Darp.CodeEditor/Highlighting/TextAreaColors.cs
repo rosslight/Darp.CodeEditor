@@ -70,43 +70,44 @@ internal sealed record TextAreaColors(
     /// <summary>Reads the colors of <paramref name="theme"/>.</summary>
     public static TextAreaColors From(ColorThemeFile theme)
     {
-        Color? currentLine = theme["editor.lineHighlightBackground"];
-        Color wordHighlight = theme["editor.wordHighlightBackground"] ?? theme.Default(0xB8575757, 0x40575757);
-        Color? wordHighlightBorder = theme["editor.wordHighlightBorder"];
+        Color? currentLine = theme.GetOrDefault("editor.lineHighlightBackground");
+        Color wordHighlight = theme.Get("editor.wordHighlightBackground", 0xB8575757, 0x40575757);
+        Color? wordHighlightBorder = theme.GetOrDefault("editor.wordHighlightBorder");
         return new TextAreaColors(
-            Brush(theme["editor.background"] ?? theme.Default(0xFF1E1E1E, 0xFFFFFFFF)),
-            Brush(theme["editor.foreground"] ?? theme.Default(0xFFBBBBBB, 0xFF333333)),
-            Brush(theme["editor.selectionBackground"] ?? theme.Default(0xFF264F78, 0xFFADD6FF)),
-            Brush(theme["editorCursor.foreground"] ?? theme.Default(0xFFAEAFAD, 0xFF000000)),
-            Brush(theme["editorLineNumber.foreground"] ?? theme.Default(0xFF858585, 0xFF237893)),
+            Brush(theme.Get("editor.background", 0xFF1E1E1E, 0xFFFFFFFF)),
+            Brush(theme.Get("editor.foreground", 0xFFBBBBBB, 0xFF333333)),
+            Brush(theme.Get("editor.selectionBackground", 0xFF264F78, 0xFFADD6FF)),
+            Brush(theme.Get("editorCursor.foreground", 0xFFAEAFAD, 0xFF000000)),
+            Brush(theme.Get("editorLineNumber.foreground", 0xFF858585, 0xFF237893)),
             // Transparent rather than none: AvaloniaEdit draws its own colors otherwise.
             Brush(currentLine ?? default),
             // As in VS Code, the default border shows only around a line without a background of its own.
             Pen(
-                theme["editor.lineHighlightBorder"]
-                    ?? (currentLine is null ? theme.Default(0xFF282828, 0xFFEEEEEE) : default)
+                currentLine is null
+                    ? theme.Get("editor.lineHighlightBorder", 0xFF282828, 0xFFEEEEEE)
+                    : theme.GetOrDefault("editor.lineHighlightBorder") ?? default
             ),
-            Brush(theme["editorBracketMatch.background"] ?? Color.FromUInt32(0x1A006400)),
-            Pen(theme["editorBracketMatch.border"] ?? theme.Default(0xFF888888, 0xFFB9B9B9)),
-            Brush(theme["editorWhitespace.foreground"] ?? theme.Default(0x29E3E4E2, 0x33333333)),
-            Brush(theme["editor.findMatchBackground"] ?? theme.Default(0xFF515C6A, 0xFFA8AC94)),
-            Pen(theme["editor.findMatchBorder"]),
-            Brush(theme["editor.findMatchHighlightBackground"] ?? Color.FromUInt32(0x55EA5C00)),
-            Pen(theme["editor.findMatchHighlightBorder"]),
+            Brush(theme.Get("editorBracketMatch.background", 0x1A006400)),
+            Pen(theme.Get("editorBracketMatch.border", 0xFF888888, 0xFFB9B9B9)),
+            Brush(theme.Get("editorWhitespace.foreground", 0x29E3E4E2, 0x33333333)),
+            Brush(theme.Get("editor.findMatchBackground", 0xFF515C6A, 0xFFA8AC94)),
+            Pen(theme.GetOrDefault("editor.findMatchBorder")),
+            Brush(theme.Get("editor.findMatchHighlightBackground", 0x55EA5C00)),
+            Pen(theme.GetOrDefault("editor.findMatchHighlightBorder")),
             Brush(theme.EditorErrorForeground),
             Brush(theme.EditorWarningForeground),
             Brush(theme.EditorInfoForeground),
-            Brush(theme["editorHint.foreground"] ?? theme.Default(0xB3EEEEEE, 0xFF6C6C6C)),
-            Brush(theme["editor.snippetTabstopHighlightBackground"] ?? theme.Default(0x4D7C7C7C, 0x330A3264)),
-            Pen(theme["editor.snippetTabstopHighlightBorder"]),
-            Brush(theme["editor.snippetFinalTabstopHighlightBackground"]),
-            Pen(theme["editor.snippetFinalTabstopHighlightBorder"] ?? theme.Default(0xFF525252, 0x800A3264)),
+            Brush(theme.Get("editorHint.foreground", 0xB3EEEEEE, 0xFF6C6C6C)),
+            Brush(theme.Get("editor.snippetTabstopHighlightBackground", 0x4D7C7C7C, 0x330A3264)),
+            Pen(theme.GetOrDefault("editor.snippetTabstopHighlightBorder")),
+            Brush(theme.GetOrDefault("editor.snippetFinalTabstopHighlightBackground")),
+            Pen(theme.Get("editor.snippetFinalTabstopHighlightBorder", 0xFF525252, 0x800A3264)),
             Brush(wordHighlight),
             Pen(wordHighlightBorder),
-            Brush(theme["editor.wordHighlightStrongBackground"] ?? theme.Default(0xB8004972, 0x400E639C)),
-            Pen(theme["editor.wordHighlightStrongBorder"]),
-            Brush(theme["editor.wordHighlightTextBackground"] ?? wordHighlight),
-            Pen(theme["editor.wordHighlightTextBorder"] ?? wordHighlightBorder)
+            Brush(theme.Get("editor.wordHighlightStrongBackground", 0xB8004972, 0x400E639C)),
+            Pen(theme.GetOrDefault("editor.wordHighlightStrongBorder")),
+            Brush(theme.Get("editor.wordHighlightTextBackground", wordHighlight)),
+            Pen(theme.GetOrDefault("editor.wordHighlightTextBorder") ?? wordHighlightBorder)
         );
     }
 }

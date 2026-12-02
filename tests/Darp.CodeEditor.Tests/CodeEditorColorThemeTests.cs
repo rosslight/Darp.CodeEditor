@@ -32,7 +32,7 @@ public sealed class CodeEditorColorThemeTests
 
         ColorThemeFile file = (await theme.Loaded).ShouldNotBeNull();
 
-        file["editor.background"].ShouldBe(Color.Parse(background));
+        file.GetOrDefault("editor.background").ShouldBe(Color.Parse(background));
         file.SemanticTokenColors["newOperator"].Foreground.ShouldBe(Color.Parse(newOperator));
         // Comments are colored by a rule of the included theme.
         var textMateTheme = TextMateSharp.Themes.Theme.CreateFromRawTheme(file.TokenRules, null);
