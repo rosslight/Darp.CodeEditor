@@ -47,6 +47,7 @@ public sealed class CodeEditorViewState
 
 /// <summary>
 /// A scroll position that follows edits, as Monaco keeps it: an offset in the line at the top of the view, how far the
-/// view is scrolled past that line's top, and the horizontal offset, both in pixels.
+/// view is scrolled past that line's top, and the horizontal offset, both in pixels. Above the first line, into room
+/// that the search bar leaves there, the view is scrolled less than that line's top.
 /// </summary>
 internal readonly record struct ScrollPlace(int TopOffset, double TopDelta, double Horizontal);

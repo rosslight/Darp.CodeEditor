@@ -58,7 +58,7 @@ namespace Darp.CodeEditor;
 /// font, and code the editor's. The text's scroll bars are the editor's own too, as VS Code's: 14 pixels wide, with
 /// marks under the vertical one's slider for errors, warnings, information, search matches, the occurrences of the
 /// symbol at the caret and the caret, and a press on its track brings the text there to the middle of the view. The
-/// search bar is made of the app's controls.
+/// search bar is the editor's own as well, as Monaco's find widget, in the color theme's colors and the app's font.
 /// </para>
 /// <para>
 /// Built in, with no settings: the current line is highlighted, whitespace shows inside the selection, and the view
@@ -230,6 +230,9 @@ public class CodeEditor : TemplatedControl
 
     /// <summary>The colors of <see cref="_theme"/>'s scroll bars and their marks.</summary>
     private ScrollBarColors? _scrollBarColors;
+
+    /// <summary>The colors of the search bar: <see cref="_theme"/>'s once it is loaded.</summary>
+    private SearchBarColors _searchBarColors = SearchBarColors.Default;
 
     /// <summary>
     /// The grammars the editor loaded, by their source, all with the theme of the last one. An editor that switches
@@ -441,7 +444,9 @@ public class CodeEditor : TemplatedControl
 
     /// <summary>
     /// Opens the search bar, as Ctrl+F does, or the replace bar, as Ctrl+H does, and puts the keyboard in its query. A
-    /// selection within one line becomes the search text. A read-only editor opens the search bar either way.
+    /// selection within one line becomes the search text. The replace bar puts the keyboard in the replacement instead
+    /// where the search text comes from such a selection or the keyboard is in the query already, as in VS Code. An open
+    /// bar keeps its replace row. A read-only editor opens the search bar either way.
     /// </summary>
     public void OpenSearch(bool replace = false) =>
         _view?.RunFromApp(replace ? CodeEditorCommands.Replace : CodeEditorCommands.Find);
@@ -693,6 +698,8 @@ public class CodeEditor : TemplatedControl
         textView.LayoutUpdated += OnTextViewLayoutUpdated;
         textView.VisualLinesChanged += OnTextViewLaidOut;
         textView.ScrollOffsetChanged += OnTextViewLaidOut;
+        if (part.TextArea is TextAreaWithRoom area)
+            area.RoomScrolled += OnTextViewLaidOut;
     }
 
     private void Hide(TextEditor part, CodeDocument shown)
@@ -708,6 +715,8 @@ public class CodeEditor : TemplatedControl
         part.TextArea.TextView.LayoutUpdated -= OnTextViewLayoutUpdated;
         part.TextArea.TextView.VisualLinesChanged -= OnTextViewLaidOut;
         part.TextArea.TextView.ScrollOffsetChanged -= OnTextViewLaidOut;
+        if (part.TextArea is TextAreaWithRoom area)
+            area.RoomScrolled -= OnTextViewLaidOut;
         _waitingForLayout = false;
         _laidOut = null;
         _shown = null;
@@ -751,7 +760,7 @@ public class CodeEditor : TemplatedControl
     {
         if (_searchBar is null && _root is { } root && _shown is { } shown && _part is { } part)
         {
-            var bar = new SearchBar { Colors = _colors };
+            var bar = new SearchBar { Colors = _colors, BarColors = _searchBarColors };
             bar.MatchesChanged += OnSearchMatchesChanged;
             root.Children.Add(bar);
             bar.Attach(this, part.TextArea, shown);
@@ -804,16 +813,11 @@ public class CodeEditor : TemplatedControl
         _place = null;
     }
 
-    /// <summary>Keeps the scroll position, after a layout or a scroll.</summary>
+    /// <summary>Keeps the scroll position, after a layout or a scroll, also within room above the first line.</summary>
     private void OnTextViewLaidOut(object? sender, EventArgs e)
     {
         if (!_waitingForLayout && _shown is { } shown && _part is { } part)
-            _laidOut = new CodeEditorViewState(
-                shown,
-                shown.CurrentSnapshot,
-                _selection,
-                ScrollPlaceOf(part.TextArea.TextView)
-            );
+            _laidOut = new CodeEditorViewState(shown, shown.CurrentSnapshot, _selection, ScrollPlaceOf(part));
     }
 
     private void OnPartSelectionChanged(object? sender, EventArgs e)
@@ -852,16 +856,20 @@ public class CodeEditor : TemplatedControl
     {
         ScrollPlace scroll =
             _waitingForLayout ? _place?.ToCurrent().Scroll ?? default
-            : _isAttached ? ScrollPlaceOf(part.TextArea.TextView)
+            : _isAttached ? ScrollPlaceOf(part)
             : _laidOut?.ToCurrent().Scroll ?? default;
         return new CodeEditorViewState(document, document.CurrentSnapshot, _selection, scroll);
     }
 
-    private static ScrollPlace ScrollPlaceOf(TextView textView)
+    /// <summary>Where the part is scrolled to: above the first line, by a negative delta, while room shows there.</summary>
+    private static ScrollPlace ScrollPlaceOf(TextEditor part)
     {
+        TextView textView = part.TextArea.TextView;
+        double shown = part.TextArea is TextAreaWithRoom area ? area.RoomShown : 0;
         Vector offset = textView.ScrollOffset;
         DocumentLine top = textView.GetDocumentLineByVisualTop(offset.Y);
-        return new ScrollPlace(top.Offset, offset.Y - textView.GetVisualTopByDocumentLine(top.LineNumber), offset.X);
+        double delta = offset.Y - textView.GetVisualTopByDocumentLine(top.LineNumber) - shown;
+        return new ScrollPlace(top.Offset, delta, offset.X);
     }
 
     private static void ScrollToPlace(TextEditor part, ScrollPlace place)
@@ -883,14 +891,16 @@ public class CodeEditor : TemplatedControl
         TextDocument buffer = textView.Document;
         Point start = Position(range.Start, VisualYPosition.LineTop);
         double bottom = Position(range.End, VisualYPosition.LineBottom).Y;
-        Vector offset = textView.ScrollOffset;
+        // Room above the first line that shows puts the view's top above the text's.
+        (double room, double shown) = part.TextArea is TextAreaWithRoom area ? (area.Room, area.RoomShown) : (0, 0);
+        Vector offset = textView.ScrollOffset - new Vector(0, shown);
         Size view = textView.Bounds.Size;
         double y = OffsetToShow(start.Y, bottom, start.Y, offset.Y, view.Height);
         // Lines that wrap never scroll across. A range taller than the view shows from its start, so only one that
         // fits needs the left and right edges of every line it covers.
         (double left, double right) = part.WordWrap || bottom - start.Y > view.Height ? (start.X, start.X) : Edges();
         double x = part.WordWrap ? 0 : OffsetToShow(left, right, start.X, offset.X, view.Width);
-        SetScrollOffset(part, new Vector(Math.Max(0, x), Math.Max(0, y)));
+        SetScrollOffset(part, new Vector(Math.Max(0, x), Math.Max(-room, y)));
 
         Point Position(int textOffset, VisualYPosition at) =>
             textView.GetVisualPosition(new TextViewPosition(buffer.GetLocation(textOffset)), at);
@@ -919,11 +929,15 @@ public class CodeEditor : TemplatedControl
             : (from + to - length) / 2;
     }
 
-    /// <summary>Scrolls through the part's scroll viewer, which keeps its scroll bars in step with the text.</summary>
+    /// <summary>
+    /// Scrolls through the part's scroll viewer, which keeps its scroll bars in step with the text, to the text's
+    /// <paramref name="offset"/>, from above the first line where it is negative, into room left there.
+    /// </summary>
     private static void SetScrollOffset(TextEditor part, Vector offset)
     {
+        double room = part.TextArea is TextAreaWithRoom area ? area.Room : 0;
         if (part.TextArea.FindAncestorOfType<ScrollViewer>() is { } scrollViewer)
-            scrollViewer.Offset = offset;
+            scrollViewer.Offset = offset + new Vector(0, room);
     }
 
     /// <summary>
@@ -1045,8 +1059,10 @@ public class CodeEditor : TemplatedControl
             _popupColors = PopupColors.From(theme, colors);
             ScrollBarColors scrollBars = ScrollBarColors.From(theme, colors);
             _scrollBarColors = scrollBars;
+            _searchBarColors = SearchBarColors.From(theme, colors);
             _view?.SetColors(theme, colors, _iconColors, _popupColors, scrollBars);
             _searchBar?.Colors = colors;
+            _searchBar?.BarColors = _searchBarColors;
             TextArea textArea = part.TextArea;
             part.Background = colors.Background;
             part.Foreground = colors.Foreground;

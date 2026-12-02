@@ -362,9 +362,15 @@ public sealed class ScrollBarTests(UiFixture ui)
     private static Rect LeftLane(TextScrollBar bar) =>
         BoundsInWindow(bar).WithX(BoundsInWindow(bar).X + 1).WithWidth(6);
 
-    /// <summary>Where a visual top in the text is in the track, as a fraction of the height that the text scrolls over.</summary>
-    private static double Fraction(EditorWindow window, double visualTop) =>
-        visualTop / ((IScrollable)window.TextView).Extent.Height;
+    /// <summary>
+    /// Where a visual top in the text is in the track, as a fraction of the height that the text scrolls over, the room
+    /// above the first line that the open search bar leaves included.
+    /// </summary>
+    private static double Fraction(EditorWindow window, double visualTop)
+    {
+        TextAreaWithRoom area = window.Editor.GetVisualDescendants().OfType<TextAreaWithRoom>().Single();
+        return (area.Room + visualTop) / ((IScrollable)area).Extent.Height;
+    }
 
     /// <summary>Where the middle of <paramref name="line"/> is in the track, in the window.</summary>
     private static double MiddleOf(EditorWindow window, TextScrollBar bar, int line)

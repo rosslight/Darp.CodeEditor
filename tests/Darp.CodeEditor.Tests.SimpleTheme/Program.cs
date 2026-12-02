@@ -1,7 +1,8 @@
 // Starts an app whose only theme is Avalonia's Simple theme, as such an app starts, in a process of its own: the tests'
-// app has Fluent. Shows an editor and its completion list, and exits with 0 when the editor shows its text in the color
-// theme of the app's theme variant, the list its frame in that theme's suggest background, and its scroll bar the
-// popups' own. The arguments are light or dark, then the command line of a fake language server that answers completion.
+// app has Fluent. Shows an editor, its completion list and its search bar, and exits with 0 when the editor shows its
+// text in the color theme of the app's theme variant, the list its frame in that theme's suggest background, its scroll
+// bar the popups' own, and the search bar its own boxes on that theme's widget background. The arguments are light or
+// dark, then the command line of a fake language server that answers completion.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -58,6 +59,17 @@ if (!RunUntil(() => ListBackground(window) == suggest))
 if (!RunUntil(() => BarWidth(window) == 10))
     return Fail($"The completion list did not show its scroll bar: {BarWidth(window)}.");
 
+// The search bar's find box, the editor's own, in the color theme's input background and at Monaco's height, on the
+// widget background, with the keyboard in it.
+window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+editor.OpenSearch(replace: true);
+(Color widget, Color input) = dark
+    ? (Color.Parse("#252526"), Color.Parse("#3C3C3C"))
+    : (Color.Parse("#F3F3F3"), Colors.White);
+if (!RunUntil(() => FindBox(editor) is { } box && box.IsFocused && Look(box) == (input, widget, 25)))
+    return Fail($"The search bar did not show its own find box: {(FindBox(editor) is { } box ? Look(box) : null)}.");
+
 window.Close();
 document.Dispose();
 server.Dispose();
@@ -90,6 +102,21 @@ static double? BarWidth(Window window) =>
         .OfType<ScrollBar>()
         .FirstOrDefault(bar => bar.IsEffectivelyVisible)
         ?.Bounds.Width;
+
+// The search bar's find box; null while the bar is closed.
+static TextBox? FindBox(CodeEditor editor) =>
+    editor.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(box => box.IsEffectivelyVisible);
+
+// A box's background, the background of the bar around it, and the box's height.
+static (Color?, Color?, double) Look(TextBox box) =>
+    (
+        (box.Background as ISolidColorBrush)?.Color,
+        (
+            box.GetVisualAncestors().OfType<Border>().FirstOrDefault(b => b.Background is not null)?.Background
+            as ISolidColorBrush
+        )?.Color,
+        box.Bounds.Height
+    );
 
 // Runs the UI thread's jobs until a condition holds, for at most 30 s.
 static bool RunUntil(Func<bool> condition)

@@ -1,25 +1,30 @@
 using System.Globalization;
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Logging;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
+using AvaloniaEdit.Rendering;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
+using Darp.CodeEditor.Scrolling;
 
 namespace Darp.CodeEditor.Search;
 
 /// <summary>
-/// The editor's search and replace bar, at the top right of the text: the app's text boxes, toggle buttons and
-/// buttons, in the look of its flyouts and in its font, not the editor's.
+/// The editor's search and replace bar, at the top right of the text: the editor's own controls, in the color theme's
+/// colors (<see cref="SearchBarColors"/>), laid out as Monaco's find widget (<see cref="SearchBarLayout"/>), and in
+/// the app's font, not the editor's. Its tooltips and its boxes' context menu are the app's.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,24 +35,38 @@ namespace Darp.CodeEditor.Search;
 /// A search keeps a limited number of matches (<see cref="TextSearch"/>), and the bar says so when it hits the limit.
 /// Replace All acts only on a complete result for the current text and query: never on a partial one.
 /// </para>
+/// <para>
+/// While it is open, the text can scroll up to room above its first line as tall as the bar is low, as in Monaco.
+/// Opening, resizing or closing the bar does not move the text, except that opening on a selection under the bar
+/// scrolls it clear. Where the bar moves the selection, opens, or moves or changes its size, it keeps the selected
+/// match clear of itself; a match that the user scrolls under it stays there.
+/// </para>
 /// </remarks>
-internal sealed class SearchBar : UserControl
+internal sealed class SearchBar : Border
 {
-    private static readonly Geometry s_previous = Geometry.Parse("M8,2 L14,9 L10,9 L10,14 L6,14 L6,9 L2,9 Z");
-    private static readonly Geometry s_next = Geometry.Parse("M8,14 L14,7 L10,7 L10,2 L6,2 L6,7 L2,7 Z");
-    private static readonly Geometry s_close = Geometry.Parse(
-        "M3,2 L8,7 L13,2 L14,3 L9,8 L14,13 L13,14 L8,9 L3,14 L2,13 L7,8 L2,3 Z"
-    );
+    /// <summary>Monaco's widths: the bar's, and what it keeps clear at its right, twice the vertical scroll bar's.</summary>
+    private const double FullWidth = 419;
 
-    private readonly TextBox _find = new() { PlaceholderText = "Find", Width = 220 };
-    private readonly ToggleButton _matchCase = Toggle("Aa", "Match Case");
-    private readonly ToggleButton _wholeWord = Toggle("ab", "Match Whole Word");
-    private readonly TextBlock _count = new() { MinWidth = 80, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox _replace = new() { PlaceholderText = "Replace", Width = 220 };
-    private readonly Button _replaceOne = new() { Content = "Replace" };
-    private readonly Button _replaceAll = new() { Content = "Replace All" };
-    private readonly StackPanel _replaceRow;
-    private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+    private const double RightMargin = 28;
+
+    private readonly SearchTextBox _find = new() { PlaceholderText = "Find" };
+    private readonly SearchToggle _matchCase = Toggle(SearchIcons.CaseSensitive, "Match Case");
+    private readonly SearchToggle _wholeWord = Toggle(SearchIcons.WholeWord, "Match Whole Word");
+    private readonly SearchText _count = new();
+    private readonly SearchButton _previous = IconButton(SearchIcons.ArrowUp, "Previous Match");
+    private readonly SearchButton _next = IconButton(SearchIcons.ArrowDown, "Next Match");
+    private readonly SearchButton _close = IconButton(SearchIcons.Close, "Close");
+    private readonly SearchTextBox _replace = new() { PlaceholderText = "Replace" };
+    private readonly SearchButton _replaceOne = IconButton(SearchIcons.Replace, "Replace");
+    private readonly SearchButton _replaceAll = IconButton(SearchIcons.ReplaceAll, "Replace All");
+    private readonly SearchInput _replaceInput;
+
+    /// <summary>Shows and hides the replace row, as Monaco's chevron at the left; hidden in a read-only editor.</summary>
+    private readonly SearchButton _toggleReplace = IconButton(SearchIcons.ChevronRight, "Toggle Replace");
+
+    private readonly SearchText _message = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
+
+    private readonly SearchBarLayout _layout;
 
     /// <summary>Whether the bar shows the replace row, unless the editor is read-only.</summary>
     private bool _replaceMode;
@@ -55,7 +74,15 @@ internal sealed class SearchBar : UserControl
     /// <summary>The editor and what it shows, while it shows a document.</summary>
     private Shown? _shown;
 
+    /// <summary>
+    /// The text area that leaves room for the bar: the one of the document shown last, which keeps the editor's room
+    /// while no document is shown.
+    /// </summary>
+    private TextAreaWithRoom? _roomArea;
+
     private TextAreaColors? _colors;
+
+    private SearchBarColors _barColors = SearchBarColors.Default;
 
     /// <summary>The result of the last search, for the text and the query of then.</summary>
     private SearchResult? _result;
@@ -75,56 +102,64 @@ internal sealed class SearchBar : UserControl
     /// <summary>The bindings to the app's font where the editor is, while the bar is in the visual tree.</summary>
     private IDisposable[] _font = [];
 
+    /// <summary>Where the bar was after the last layout, over the text.</summary>
+    private Rect _laidOut;
+
     public SearchBar()
     {
         IsVisible = false;
         HorizontalAlignment = HorizontalAlignment.Right;
         VerticalAlignment = VerticalAlignment.Top;
-        // Clear of the vertical scroll bar.
-        Margin = new Thickness(0, 0, 24, 0);
-        _replaceRow = Row(_replace, _replaceOne, _replaceAll);
-        _replaceRow.IsVisible = false;
-        // About the width of the rows, which a longer message wraps to.
-        _message.MaxWidth = 520;
-        Content = new FlyoutPresenter
-        {
-            // Not cut to a flyout's width.
-            MaxWidth = double.PositiveInfinity,
-            Content = new StackPanel
-            {
-                Spacing = 4,
-                Children =
-                {
-                    Row(
-                        _find,
-                        _matchCase,
-                        _wholeWord,
-                        _count,
-                        IconButton(s_previous, "Previous Match (Shift+F3)", FindPrevious),
-                        IconButton(s_next, "Next Match (F3)", FindNext),
-                        IconButton(s_close, "Close (Escape)", Close)
-                    ),
-                    _replaceRow,
-                    _message,
-                },
-            },
-        };
+        // As Monaco's: 4 pixels below the top, clear of the vertical scroll bar.
+        Margin = new Thickness(0, 4, RightMargin, 0);
+        // Under a frame in a translucent color too, as in CSS.
+        BackgroundSizing = BackgroundSizing.OuterBorderEdge;
+        ClipToBounds = true;
+        // Not what the window around passes down: the bar's text is as the bar sets it.
+        TextElement.SetFontWeight(this, FontWeight.Normal);
+        TextElement.SetFontStyle(this, FontStyle.Normal);
+        _toggleReplace.Width = 18;
+        _toggleReplace.Height = double.NaN;
+        _toggleReplace.CornerRadius = default;
+        AutomationProperties.SetName(_find, "Find");
+        AutomationProperties.SetName(_replace, "Replace");
+        _replaceInput = new SearchInput(_replace) { IsVisible = false };
+        Child = _layout = new SearchBarLayout(
+            _toggleReplace,
+            new SearchInput(_find, _matchCase, _wholeWord),
+            _count,
+            _previous,
+            _next,
+            _close,
+            _replaceInput,
+            _replaceOne,
+            _replaceAll,
+            _message
+        );
+        Paint();
         // Raised as soon as the text changed; TextChanged comes later, posted.
         _find.TextChanging += (_, _) => OnQueryChanged();
         _matchCase.IsCheckedChanged += (_, _) => OnQueryChanged();
         _wholeWord.IsCheckedChanged += (_, _) => OnQueryChanged();
+        _toggleReplace.Click += (_, _) => ToggleReplaceRow();
+        _previous.Click += (_, _) => FindPrevious();
+        _next.Click += (_, _) => FindNext();
+        _close.Click += (_, _) => Close();
         _replaceOne.Click += (_, _) => ReplaceOne();
         _replaceAll.Click += (_, _) => ReplaceAll();
         _find.KeyDown += OnFindKeyDown;
         _replace.KeyDown += OnReplaceKeyDown;
+        // The chevron's key opens the replace row, but does not close it.
+        ShowKeyWhenOpening(_toggleReplace, CodeEditorCommands.Replace, () => !_replaceInput.IsVisible);
+        ShowKeyWhenOpening(_previous, CodeEditorCommands.FindPrevious, () => true);
+        ShowKeyWhenOpening(_next, CodeEditorCommands.FindNext, () => true);
+        LayoutUpdated += (_, _) => OnLaidOut();
         // Alt alone with a letter types a character on macOS.
         KeyModifiers toggleKeys = OperatingSystem.IsMacOS() ? KeyModifiers.Alt | KeyModifiers.Meta : KeyModifiers.Alt;
-        KeyBindings.Add(
-            new KeyBinding { Gesture = new KeyGesture(Key.C, toggleKeys), Command = new ToggleCommand(_matchCase) }
-        );
-        KeyBindings.Add(
-            new KeyBinding { Gesture = new KeyGesture(Key.W, toggleKeys), Command = new ToggleCommand(_wholeWord) }
-        );
+        AddToggleKey(_matchCase, new KeyGesture(Key.C, toggleKeys));
+        AddToggleKey(_wholeWord, new KeyGesture(Key.W, toggleKeys));
+        ToolTip.SetTip(_close, "Close (Escape)");
+        ToolTip.SetTip(_replaceOne, "Replace (Enter)");
     }
 
     private enum Move
@@ -141,13 +176,23 @@ internal sealed class SearchBar : UserControl
     /// <summary>Whether the bar is open.</summary>
     public bool IsOpen => IsVisible;
 
-    /// <summary>The colors of the color theme, once it is loaded.</summary>
+    /// <summary>The colors of the color theme's text area, once it is loaded: the matches take them.</summary>
     public TextAreaColors? Colors
     {
         set
         {
             _colors = value;
             _shown?.Layer.Colors = value;
+        }
+    }
+
+    /// <summary>The bar's colors, of the color theme once it is loaded.</summary>
+    public SearchBarColors BarColors
+    {
+        set
+        {
+            _barColors = value;
+            Paint();
         }
     }
 
@@ -186,7 +231,13 @@ internal sealed class SearchBar : UserControl
         _shown = shown;
         shown.Buffer.Changed += OnBufferChanged;
         shown.Buffer.TextChanged += OnTextChanged;
-        textArea.SelectionChanged += OnSelectionChanged;
+        editor.PropertyChanged += OnEditorPropertyChanged;
+        if (textArea is TextAreaWithRoom area && area != _roomArea)
+        {
+            _roomArea?.SetRoom(0);
+            _roomArea = area;
+            UpdateRoom();
+        }
         ShowReplaceRow();
         Search(Move.None);
     }
@@ -200,7 +251,7 @@ internal sealed class SearchBar : UserControl
         _move = Move.None;
         shown.Buffer.Changed -= OnBufferChanged;
         shown.Buffer.TextChanged -= OnTextChanged;
-        shown.TextArea.SelectionChanged -= OnSelectionChanged;
+        shown.Editor.PropertyChanged -= OnEditorPropertyChanged;
         shown.Layer.Dispose();
         _shown = null;
         _result = null;
@@ -209,9 +260,15 @@ internal sealed class SearchBar : UserControl
 
     /// <summary>
     /// Opens the bar, or the bar with its replace row, with <paramref name="text"/> as the query if given, and puts
-    /// the keyboard in the query.
+    /// the keyboard in the query. An open bar keeps its replace row. With the replace row, as Monaco's Replace, the
+    /// keyboard goes to the replacement where the query comes from a selection on one line or the keyboard is in the
+    /// query already.
     /// </summary>
-    public void Open(bool replace, string? text) => Open(replace, text, focus: true, Move.None);
+    public void Open(bool replace, string? text)
+    {
+        bool toReplacement = replace && (_find.IsFocused || SelectionOnOneLine() is not null);
+        Open(replace, text, toReplacement ? _replace : _find, Move.None);
+    }
 
     /// <summary>Selects the next match, opening the bar if it is closed, without taking the keyboard.</summary>
     public void FindNext(string? text) => Go(Move.Next, text);
@@ -223,6 +280,7 @@ internal sealed class SearchBar : UserControl
     public void Close()
     {
         IsVisible = false;
+        UpdateRoom();
         CancelSearch();
         _move = Move.None;
         _result = null;
@@ -247,8 +305,8 @@ internal sealed class SearchBar : UserControl
         {
             _font =
             [
-                Bind(FontFamilyProperty, around.GetObservable(TextElement.FontFamilyProperty)),
-                Bind(FontSizeProperty, around.GetObservable(TextElement.FontSizeProperty)),
+                this.Bind(TextElement.FontFamilyProperty, around.GetObservable(TextElement.FontFamilyProperty)),
+                this.Bind(TextElement.FontSizeProperty, around.GetObservable(TextElement.FontSizeProperty)),
             ];
         }
     }
@@ -262,12 +320,41 @@ internal sealed class SearchBar : UserControl
         _font = [];
     }
 
-    private void Open(bool replace, string? text, bool focus, Move move)
+    /// <summary>
+    /// Narrows the bar with the editor, as Monaco narrows its find widget: 419 pixels wide and at least 15 from the
+    /// editor's left edge, without the count in an editor of at most 447 pixels, at most 257 wide in one of at most
+    /// 378, and 170 wide without the toggles in one of at most 328. It is never wider than the editor, unless its
+    /// buttons would overlap: then it keeps the width that they need, and the editor cuts it off at its left edge.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        double editor = availableSize.Width + Margin.Left + Margin.Right;
+        bool collapsed = editor <= 328;
+        _count.IsVisible = editor > 447;
+        _matchCase.IsVisible = !collapsed;
+        _wholeWord.IsVisible = !collapsed;
+        double width =
+            collapsed ? 170
+            : editor <= 378 ? 257
+            : Math.Min(FullWidth, editor - RightMargin - 15);
+        Size measured = base.MeasureOverride(availableSize.WithWidth(Math.Min(width, availableSize.Width)));
+        MinWidth = _layout.LeastWidth + BorderThickness.Left + BorderThickness.Right;
+        return measured;
+    }
+
+    /// <summary>Opens the bar, and puts the keyboard in <paramref name="focus"/>, if given, with its text selected.</summary>
+    private void Open(bool replace, string? text, TextBox? focus, Move move)
     {
         bool wasOpen = IsOpen;
-        _replaceMode = replace;
+        _replaceMode = replace || (wasOpen && _replaceMode);
         ShowReplaceRow();
         IsVisible = true;
+        // A bar shown for the first time has no size, and no text box in the visual tree, until it is laid out.
+        UpdateLayout();
+        UpdateRoom();
+        // Only a bar that opens: one that is open already leaves where the user scrolled.
+        if (!wasOpen)
+            KeepSelectionClear();
         if (text is not null && text != _find.Text)
         {
             // A query that comes with opening leaves the caret where it is, unless a next or previous match is asked.
@@ -278,22 +365,80 @@ internal sealed class SearchBar : UserControl
             Search(move);
         else if (move != Move.None)
             Go(move, null);
-        if (focus)
+        if (focus is not null)
         {
-            // A bar shown for the first time has no text box in the visual tree until it is laid out.
-            UpdateLayout();
-            _find.Focus();
-            _find.SelectAll();
+            focus.Focus();
+            focus.SelectAll();
         }
     }
 
-    private void ShowReplaceRow() => _replaceRow.IsVisible = _replaceMode && _shown?.Editor.IsReadOnly == false;
+    /// <summary>
+    /// Shows the replace row in replace mode, unless the editor is read-only, and the chevron, which points down at the
+    /// row while it shows, where the editor may change the text.
+    /// </summary>
+    private void ShowReplaceRow()
+    {
+        bool canReplace = _shown?.Editor.IsReadOnly == false;
+        bool shows = _replaceMode && canReplace;
+        _replaceInput.IsVisible = shows;
+        _replaceOne.IsVisible = shows;
+        _replaceAll.IsVisible = shows;
+        _toggleReplace.IsVisible = canReplace;
+        _toggleReplace.Icon = shows ? SearchIcons.ChevronDown : SearchIcons.ChevronRight;
+    }
+
+    /// <summary>Shows the replace row, or hides it, as the chevron does.</summary>
+    private void ToggleReplaceRow()
+    {
+        _replaceMode = !_replaceInput.IsVisible;
+        ShowReplaceRow();
+        UpdateStatus();
+    }
+
+    /// <summary>
+    /// Names in <paramref name="button"/>'s tooltip, as it opens, the editor's key for <paramref name="command"/>, which
+    /// an app may have changed, while the key does what the button does.
+    /// </summary>
+    private void ShowKeyWhenOpening(SearchButton button, string command, Func<bool> keyApplies)
+    {
+        ToolTip.AddToolTipOpeningHandler(
+            button,
+            (_, _) =>
+            {
+                string? name = AutomationProperties.GetName(button);
+                KeyGesture? key = keyApplies()
+                    ? _shown?.Editor.KeyBindings.FirstOrDefault(b => Equals(b.CommandParameter, command))?.Gesture
+                    : null;
+                ToolTip.SetTip(button, key is null ? name : $"{name} ({key})");
+            }
+        );
+    }
+
+    /// <summary>Leaves room above the text's first line, as tall as the bar is low, while it is open.</summary>
+    private void UpdateRoom()
+    {
+        _roomArea?.SetRoom(IsOpen ? Margin.Top + Bounds.Height : 0);
+    }
+
+    /// <summary>
+    /// The bar moved or changed its size, as with its replace row or the editor's width: the room follows, and the
+    /// selected match stays clear. After the layout, when the text is laid out too.
+    /// </summary>
+    private void OnLaidOut()
+    {
+        if (!IsOpen || Bounds == _laidOut)
+            return;
+        _laidOut = Bounds;
+        UpdateRoom();
+        if (_result is { } result && CurrentMatch(result) is { } match)
+            KeepClear(match.StartOffset, match.EndOffset);
+    }
 
     private void Go(Move move, string? text)
     {
         if (!IsOpen)
         {
-            Open(false, text, focus: false, move);
+            Open(false, text, focus: null, move);
             return;
         }
         if (_searching is null && _result is not null)
@@ -415,6 +560,80 @@ internal sealed class SearchBar : UserControl
             return;
         shown.Editor.Selection = new TextSelection(match.StartOffset, match.EndOffset);
         shown.Editor.ScrollTo(new TextRange(match.StartOffset, match.Length));
+        KeepClear(match.StartOffset, match.EndOffset);
+    }
+
+    /// <summary>
+    /// Keeps the selection clear of the bar as it opens, where it is on one line: as a rule, the query comes from it, and
+    /// it is the match.
+    /// </summary>
+    private void KeepSelectionClear()
+    {
+        if (SelectionOnOneLine() is { } selection)
+            KeepClear(selection.Start, selection.End);
+    }
+
+    /// <summary>The selection, where it has text on one line; null otherwise.</summary>
+    private TextRange? SelectionOnOneLine()
+    {
+        if (_shown is not { } shown)
+            return null;
+        TextRange selection = shown.Editor.Selection.Range;
+        return
+            selection.Length > 0
+            && shown.Buffer.GetLineByOffset(selection.Start) == shown.Buffer.GetLineByOffset(selection.End)
+            ? selection
+            : null;
+    }
+
+    /// <summary>
+    /// Scrolls the text down until the text from <paramref name="start"/> to <paramref name="end"/>, on one line, which
+    /// shows, is clear of the bar: each row of it, where the line wraps. The bar does so where it moves the selection,
+    /// opens, or moves or changes its size; a match that the user scrolls under it stays there.
+    /// </summary>
+    private void KeepClear(int start, int end)
+    {
+        if (_shown is not { } shown || this.GetVisualParent() is not Visual parent)
+            return;
+        TextView view = shown.TextArea.TextView;
+        // Less half a pixel, which the rounding of the text's offsets may leave under the bar.
+        Rect bar = Bounds.Deflate(0.5);
+        double top = double.PositiveInfinity;
+        bool covered = false;
+        foreach (Rect row in Rows(view, start, end))
+        {
+            if (view.TranslatePoint(row.TopLeft, parent) is not { } at)
+                return;
+            top = Math.Min(top, at.Y);
+            covered |= new Rect(at, row.Size).Intersects(bar);
+        }
+        if (covered && view.FindAncestorOfType<ScrollViewer>() is { } scrolled)
+            scrolled.Offset -= new Vector(0, Bounds.Bottom - top);
+    }
+
+    /// <summary>
+    /// Where the view shows the text from <paramref name="start"/> to <paramref name="end"/>, on one line: a box on each
+    /// row of the line that it covers.
+    /// </summary>
+    private static IEnumerable<Rect> Rows(TextView view, int start, int end)
+    {
+        DocumentLine line = view.Document.GetLineByOffset(start);
+        VisualLine visual = view.GetOrConstructVisualLine(line);
+        int first = visual.GetVisualColumn(start - line.Offset);
+        int last = visual.GetVisualColumn(end - line.Offset);
+        foreach (TextLine row in visual.TextLines)
+        {
+            int rowStart = visual.GetTextLineVisualStartColumn(row);
+            int from = Math.Max(first, rowStart);
+            int to = Math.Min(last, rowStart + row.Length);
+            if (from >= to)
+                continue;
+            double top = visual.GetTextLineVisualYPosition(row, VisualYPosition.LineTop);
+            foreach (TextBounds bounds in row.GetTextBounds(from, to - from))
+                yield return new Rect(bounds.Rectangle.X, top, bounds.Rectangle.Width, row.Height).Translate(
+                    -view.ScrollOffset
+                );
+        }
     }
 
     /// <summary>
@@ -489,7 +708,8 @@ internal sealed class SearchBar : UserControl
         CultureInfo culture = CultureInfo.CurrentCulture;
         _count.Text = result switch
         {
-            null => null,
+            // As in Monaco, an empty query has no results, in the bar's foreground: there is nothing to find.
+            null => string.IsNullOrEmpty(_find.Text) ? "No results" : null,
             { Matches.Count: 0 } => "No results",
             _ => string.Format(
                 culture,
@@ -507,7 +727,11 @@ internal sealed class SearchBar : UserControl
             )
             : null;
         _message.IsVisible = _message.Text is not null;
+        // As in Monaco, there is no match to go to without one.
+        _previous.IsEnabled = count > 0;
+        _next.IsEnabled = count > 0;
         _replaceAll.IsEnabled = CurrentResult() is { IsComplete: true, Matches.Count: > 0 };
+        PaintCount();
 
         int? Index(SearchResult searched)
         {
@@ -533,9 +757,13 @@ internal sealed class SearchBar : UserControl
             Search(Move.None);
     }
 
-    private void OnSelectionChanged(object? sender, EventArgs e)
+    /// <summary>
+    /// Counts the selected match again once the editor's selection has changed: the text area's own event comes while
+    /// the editor still has its caret to take.
+    /// </summary>
+    private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (IsOpen)
+        if (e.Property == CodeEditor.SelectionProperty && IsOpen)
             UpdateStatus();
     }
 
@@ -544,7 +772,7 @@ internal sealed class SearchBar : UserControl
     /// </summary>
     private void OnFindKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && _replaceRow.IsVisible)
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && _replaceInput.IsVisible)
             _replace.Focus(NavigationMethod.Tab);
         else if (e.Key == Key.Enter)
             Go(e.KeyModifiers == KeyModifiers.Shift ? Move.Previous : Move.Next, null);
@@ -569,11 +797,34 @@ internal sealed class SearchBar : UserControl
 
     private void FindPrevious() => Go(Move.Previous, null);
 
-    private static StackPanel Row(params Control[] children)
+    /// <summary>Gives the bar and its controls the color theme's colors.</summary>
+    private void Paint()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        row.Children.AddRange(children);
-        return row;
+        Background = _barColors.Background;
+        BorderBrush = _barColors.Border;
+        double frame = _barColors.Border is null ? 0 : 1;
+        BorderThickness = new Thickness(frame);
+        _layout.Frame = frame;
+        _layout.ResizeBorder = _barColors.ResizeBorder;
+        TextElement.SetForeground(this, _barColors.Foreground);
+        _barColors.ApplyTo(Resources);
+        PaintCount();
+    }
+
+    /// <summary>"No results" is in <c>errorForeground</c>, as in Monaco; a count in the bar's foreground.</summary>
+    private void PaintCount()
+    {
+        if (_result is { Matches.Count: 0 })
+            _count.Foreground = _barColors.Error;
+        else
+            _count.ClearValue(TextBlock.ForegroundProperty);
+    }
+
+    /// <summary>Lets <paramref name="gesture"/> turn <paramref name="toggle"/> on or off, and names it in its tooltip.</summary>
+    private void AddToggleKey(SearchToggle toggle, KeyGesture gesture)
+    {
+        KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = new ToggleCommand(toggle) });
+        ToolTip.SetTip(toggle, $"{AutomationProperties.GetName(toggle)} ({gesture})");
     }
 
     /// <summary>Turns one of the bar's toggles on or off, by its key.</summary>
@@ -590,26 +841,19 @@ internal sealed class SearchBar : UserControl
         public void Execute(object? parameter) => toggle.IsChecked = toggle.IsChecked != true;
     }
 
-    private static ToggleButton Toggle(string content, string tip)
+    private static SearchToggle Toggle(IReadOnlyList<Geometry> icon, string name)
     {
-        var toggle = new ToggleButton { Content = content };
-        ToolTip.SetTip(toggle, tip);
+        var toggle = new SearchToggle { Icon = icon };
+        AutomationProperties.SetName(toggle, name);
         return toggle;
     }
 
-    private static Button IconButton(Geometry icon, string tip, Action action)
+    /// <summary>A button with a codicon, named for screen readers; its tooltip is its name, with its key if it has one.</summary>
+    private static SearchButton IconButton(IReadOnlyList<Geometry> icon, string name)
     {
-        var button = new Button
-        {
-            Content = new PathIcon
-            {
-                Data = icon,
-                Width = 12,
-                Height = 12,
-            },
-        };
-        ToolTip.SetTip(button, tip);
-        button.Click += (_, _) => action();
+        var button = new SearchButton { Icon = icon };
+        AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, name);
         return button;
     }
 

@@ -1,8 +1,7 @@
 <!--
   Scenario: the app's styles. Editors follow the app's light and dark switch on their own, with VS Code's Light+ and
   Dark+. This app has its own editor colors instead: VS Code theme files that it ships as Avalonia resources, one per
-  theme variant. Popups and scroll bars take these colors too. The search bar takes the app's look, so it matches
-  FluentTheme here, and FluentAvalonia in an app that uses it.
+  theme variant. Popups, scroll bars and the search bar take these colors too.
 
   - The override goes where Avalonia's theme resources go: the app's theme dictionaries. A custom theme variant gets
     the colors of the variant it inherits from, unless it has an entry of its own here.

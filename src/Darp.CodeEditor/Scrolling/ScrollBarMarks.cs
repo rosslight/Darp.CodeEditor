@@ -88,9 +88,11 @@ internal sealed class ScrollBarMarks : IDisposable
         TextView textView = _area.TextView;
         TextDocument buffer = _area.Document;
         double height = textView.DocumentHeight;
-        double extent = ((IScrollable)textView).Extent.Height;
+        // The height that the text scrolls over, as the bar's track has it, has the room above the first line, if any.
+        double room = _area is TextAreaWithRoom area ? area.Room : 0;
+        double extent = ((IScrollable)_area).Extent.Height;
         var ruler = new RulerMarks(
-            line => line <= buffer.LineCount ? textView.GetVisualTopByDocumentLine(line) : textView.DocumentHeight,
+            line => room + (line <= buffer.LineCount ? textView.GetVisualTopByDocumentLine(line) : height),
             extent,
             track,
             scaling

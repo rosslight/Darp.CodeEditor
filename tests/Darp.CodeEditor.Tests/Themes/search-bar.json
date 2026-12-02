@@ -1,0 +1,23 @@
+{
+	"$schema": "vscode://schemas/color-theme",
+	"name": "Search bar (tests)",
+	"comment": "Light+ with opaque, distinct colors for the search bar, so that tests find them in pixels.",
+	"include": "avares://Darp.CodeEditor/Themes/light_plus.json",
+	"colors": {
+		"editorWidget.background": "#D0E0F0",
+		"editorWidget.foreground": "#102030",
+		"editorWidget.border": "#FF00FF",
+		"widget.border": "#A0A000",
+		"input.background": "#F0F0C0",
+		"input.foreground": "#008000",
+		"input.border": "#00A0A0",
+		"input.placeholderForeground": "#C06000",
+		"focusBorder": "#E00000",
+		"inputOption.activeBackground": "#00C000",
+		"inputOption.activeBorder": "#0000E0",
+		"inputOption.activeForeground": "#FFFF00",
+		"inputOption.hoverBackground": "#C0A0E0",
+		"toolbar.hoverBackground": "#80E0C0",
+		"errorForeground": "#C00060"
+	}
+}

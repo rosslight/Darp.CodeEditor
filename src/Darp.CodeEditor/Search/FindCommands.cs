@@ -36,8 +36,11 @@ internal sealed class FindCommands : IEditorFeature
 
     private void Open(bool replace)
     {
-        if (_bar() is { } bar)
-            bar.Open(replace && !_area.IsReadOnly, Query(bar));
+        if (_bar() is not { } bar)
+            return;
+        // Replace from the query keeps the query, as the user typed it, as in Monaco.
+        string? text = replace && bar.FindBox.IsFocused ? null : Query(bar);
+        bar.Open(replace && !_area.IsReadOnly, text);
     }
 
     /// <summary>Selects the next or previous match, opening the bar with its query if it is closed.</summary>
