@@ -1,8 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
-using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
 
 namespace Darp.CodeEditor.Completion;
@@ -35,27 +33,11 @@ internal sealed class CompletionIcon : Control
 }
 
 /// <summary>
-/// The colors of completion icons in a color theme: its <c>symbolIcon.*</c> colors, as VS Code reads them, and VS Code's
-/// defaults where the theme sets none. The defaults of the kinds without a color of their own are the theme's
-/// <c>foreground</c>.
+/// The colors of completion icons in a color theme: its <c>symbolIcon.*</c> colors, as VS Code reads them, by the keys
+/// of <see cref="ColorKeys"/>.
 /// </summary>
 internal sealed class SymbolIconColors
 {
-    /// <summary>VS Code's defaults that differ from <c>foreground</c>, dark and light.</summary>
-    private static readonly Dictionary<string, (uint Dark, uint Light)> s_defaults = new()
-    {
-        ["symbolIcon.classForeground"] = (0xFFEE9D28, 0xFFD67E00),
-        ["symbolIcon.enumeratorForeground"] = (0xFFEE9D28, 0xFFD67E00),
-        ["symbolIcon.eventForeground"] = (0xFFEE9D28, 0xFFD67E00),
-        ["symbolIcon.constructorForeground"] = (0xFFB180D7, 0xFF652D90),
-        ["symbolIcon.functionForeground"] = (0xFFB180D7, 0xFF652D90),
-        ["symbolIcon.methodForeground"] = (0xFFB180D7, 0xFF652D90),
-        ["symbolIcon.enumeratorMemberForeground"] = (0xFF75BEFF, 0xFF007ACC),
-        ["symbolIcon.fieldForeground"] = (0xFF75BEFF, 0xFF007ACC),
-        ["symbolIcon.interfaceForeground"] = (0xFF75BEFF, 0xFF007ACC),
-        ["symbolIcon.variableForeground"] = (0xFF75BEFF, 0xFF007ACC),
-    };
-
     /// <summary>The icons' brushes by the protocol's kind, from 1 at index 0.</summary>
     private readonly IBrush[] _brushes;
 
@@ -63,21 +45,9 @@ internal sealed class SymbolIconColors
 
     public static SymbolIconColors From(ColorThemeFile theme)
     {
-        bool dark = TextAreaColors.IsDark(theme);
-        Color foreground = theme.Colors.TryGetValue("foreground", out Color color)
-            ? color
-            : Color.FromUInt32(dark ? 0xFFCCCCCC : 0xFF616161);
         var brushes = new IBrush[25];
         for (int kind = 1; kind <= 25; kind++)
-        {
-            string key = Codicons.ColorKey(kind);
-            brushes[kind - 1] = new ImmutableSolidColorBrush(
-                theme.Colors.TryGetValue(key, out Color own) ? own
-                : s_defaults.TryGetValue(key, out (uint Dark, uint Light) defaults)
-                    ? Color.FromUInt32(dark ? defaults.Dark : defaults.Light)
-                : foreground
-            );
-        }
+            brushes[kind - 1] = theme.Brush(Codicons.ColorKey(kind));
         return new SymbolIconColors(brushes);
     }
 

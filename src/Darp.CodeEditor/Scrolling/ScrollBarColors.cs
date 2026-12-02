@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.Loading;
 
@@ -8,8 +7,7 @@ namespace Darp.CodeEditor.Scrolling;
 
 /// <summary>
 /// The colors of the text's scroll bars and of the marks under the vertical one's slider, from a VS Code color theme by
-/// VS Code's keys (<c>scrollbarSlider.*</c>, <c>editorOverviewRuler.*</c>). Keys that the theme leaves out take VS Code's
-/// defaults, through the keys that VS Code falls back on, as its color registry resolves them.
+/// the keys of <see cref="ColorKeys"/> (<c>scrollbarSlider.*</c>, <c>editorOverviewRuler.*</c>).
 /// </summary>
 /// <param name="Slider">The slider, of the popups' scroll bars too.</param>
 /// <param name="Border">The line at the marks' left edge.</param>
@@ -38,38 +36,19 @@ internal sealed record ScrollBarColors(
     public const double CaretOpacity = 0.7;
 
     /// <summary>Reads the colors of <paramref name="theme"/>, whose text area has <paramref name="text"/>.</summary>
-    public static ScrollBarColors From(ColorThemeFile theme, TextAreaColors text)
-    {
-        var colors = new ThemeColors(theme);
-        bool dark = colors.IsDark;
-        Color selectionHighlight = Own("editorOverviewRuler.selectionHighlightForeground") ?? Hex(0xCCA0A0A0);
-        return new ScrollBarColors(
+    public static ScrollBarColors From(ColorThemeFile theme, TextAreaColors text) =>
+        new(
             SliderColors.From(theme),
-            Brush(Own("editorOverviewRuler.border") ?? Hex(0x4D7F7F7F)),
-            Brush(Own("editorOverviewRuler.errorForeground") ?? Hex(0xB3FF1212)),
-            Brush(
-                Own("editorOverviewRuler.warningForeground")
-                    ?? Own("editorWarning.foreground")
-                    ?? Hex(dark ? 0xFFCCA700 : 0xFFBF8803)
-            ),
-            Brush(
-                Own("editorOverviewRuler.infoForeground")
-                    ?? Own("editorInfo.foreground")
-                    ?? Hex(dark ? 0xFF59A4F9 : 0xFF0063D3)
-            ),
-            Brush(Own("editorOverviewRuler.findMatchForeground") ?? Hex(0x7ED18616)),
-            Brush(Own("editorOverviewRuler.wordHighlightForeground") ?? Hex(0xCCA0A0A0)),
-            Brush(Own("editorOverviewRuler.wordHighlightStrongForeground") ?? Hex(0xCCC0A0C0)),
-            Brush(Own("editorOverviewRuler.wordHighlightTextForeground") ?? selectionHighlight),
+            theme.Brush(ColorKeys.EditorOverviewRulerBorder),
+            theme.Brush(ColorKeys.EditorOverviewRulerErrorForeground),
+            theme.Brush(ColorKeys.EditorOverviewRulerWarningForeground),
+            theme.Brush(ColorKeys.EditorOverviewRulerInfoForeground),
+            theme.Brush(ColorKeys.EditorOverviewRulerFindMatchForeground),
+            theme.Brush(ColorKeys.EditorOverviewRulerWordHighlightForeground),
+            theme.Brush(ColorKeys.EditorOverviewRulerWordHighlightStrongForeground),
+            theme.Brush(ColorKeys.EditorOverviewRulerWordHighlightTextForeground),
             text.Caret
         );
-
-        Color? Own(string key) => colors.Own(key);
-    }
-
-    private static Color Hex(uint argb) => ThemeColors.Hex(argb);
-
-    private static ImmutableSolidColorBrush Brush(Color color) => ThemeColors.Brush(color);
 }
 
 /// <summary>
@@ -79,17 +58,12 @@ internal sealed record ScrollBarColors(
 /// </summary>
 internal sealed record SliderColors(IBrush Normal, IBrush Hover, IBrush Active)
 {
-    public static SliderColors From(ColorThemeFile theme)
-    {
-        var colors = new ThemeColors(theme);
-        return new SliderColors(
-            Brush("scrollbarSlider.background", colors.Default(0x66797979, 0x66646464)),
-            Brush("scrollbarSlider.hoverBackground", ThemeColors.Hex(0xB3646464)),
-            Brush("scrollbarSlider.activeBackground", colors.Default(0x66BFBFBF, 0x99000000))
+    public static SliderColors From(ColorThemeFile theme) =>
+        new(
+            theme.Brush(ColorKeys.ScrollbarSliderBackground),
+            theme.Brush(ColorKeys.ScrollbarSliderHoverBackground),
+            theme.Brush(ColorKeys.ScrollbarSliderActiveBackground)
         );
-
-        ImmutableSolidColorBrush Brush(string key, Color fallback) => ThemeColors.Brush(colors.Own(key) ?? fallback);
-    }
 
     /// <summary>Gives the sliders of the bars under <paramref name="resources"/>' owner these colors.</summary>
     public void ApplyTo(IResourceDictionary resources)

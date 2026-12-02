@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using TextMateSharp.Internal.Themes;
 using TextMateSharp.Themes;
 
@@ -7,14 +8,17 @@ namespace Darp.CodeEditor.Loading;
 
 /// <summary>
 /// A VS Code color theme, read with the themes it includes: the TextMate token rules, the editor's colors and the
-/// semantic token colors. Immutable once read.
+/// semantic token colors. Immutable once read. The editor reads its colors by the keys of <see cref="ColorKeys"/>
+/// through <see cref="Resolve(ColorKey)"/>, which gives VS Code's defaults for the keys the theme leaves out.
 /// </summary>
 /// <param name="TokenRules">The <c>tokenColors</c>, included themes first, as TextMateSharp reads a theme.</param>
 /// <param name="TokenColors">
 /// The <c>tokenColors</c> that set a foreground, in the same order, for finding the color of a scope as VS Code does
 /// for semantic tokens.
 /// </param>
-/// <param name="Colors">The <c>colors</c>, such as <c>editor.background</c>; the theme's own override included ones.</param>
+/// <param name="Colors">
+/// The <c>colors</c> that the theme sets, such as <c>editor.background</c>; the theme's own override included ones.
+/// </param>
 /// <param name="SemanticTokenColors">The <c>semanticTokenColors</c>, by selector, such as <c>stringLiteral</c>.</param>
 internal sealed record ColorThemeFile(
     IRawTheme TokenRules,
@@ -29,6 +33,61 @@ internal sealed record ColorThemeFile(
     /// </summary>
     public bool? DeclaredDark { get; init; }
 
+    /// <summary>
+    /// A light theme that sets nothing but its background, so that its colors are VS Code's defaults for light themes:
+    /// the editor's colors while its color theme loads.
+    /// </summary>
+    public static ColorThemeFile LightDefaults { get; } =
+        new(
+            new ThemeRaw(),
+            [],
+            new Dictionary<string, Color> { [ColorKeys.EditorBackground.Name] = Avalonia.Media.Colors.White },
+            new Dictionary<string, SemanticTokenStyle>()
+        );
+
+    /// <summary>
+    /// Whether the theme is dark, for VS Code's defaults of the colors it leaves out. VS Code knows a theme's kind from
+    /// its extension; the file tells by its background, else by its <c>type</c>, else by its foreground, and a theme
+    /// that tells nothing is dark, as VS Code's default theme.
+    /// </summary>
+    public bool IsDark =>
+        Colors.TryGetValue(ColorKeys.EditorBackground.Name, out Color background) ? Luminance(background) < 0.5
+        : DeclaredDark is { } declared ? declared
+        // Dark text is meant for a light background; on VS Code's dark default it would be unreadable.
+        : Colors.TryGetValue(ColorKeys.EditorForeground.Name, out Color foreground) ? Luminance(foreground) >= 0.5
+        : true;
+
+    /// <summary>
+    /// The color of <paramref name="key"/>: the theme's own, else VS Code's default for a dark or a light theme, as the
+    /// theme <see cref="IsDark"/>.
+    /// </summary>
+    public Color Resolve(ColorKey key) =>
+        Colors.TryGetValue(key.Name, out Color own) ? own : (IsDark ? key.Dark : key.Light).In(this);
+
+    /// <summary>
+    /// The color of <paramref name="key"/>: the theme's own, else that of the key it falls back on; null where the theme
+    /// sets none of them.
+    /// </summary>
+    public Color? Resolve(OptionalColorKey key) =>
+        Colors.TryGetValue(key.Name, out Color own) ? own
+        : key.Fallback is { } fallback ? Resolve(fallback)
+        : null;
+
+    /// <summary>Whether the theme sets <paramref name="key"/> itself rather than leave it to its default.</summary>
+    public bool Defines(ColorKey key) => Colors.ContainsKey(key.Name);
+
+    /// <summary>A brush of <see cref="Resolve(ColorKey)"/>.</summary>
+    public ImmutableSolidColorBrush Brush(ColorKey key) => new(Resolve(key));
+
+    /// <summary>A brush of <see cref="Resolve(OptionalColorKey)"/>; null where the theme sets no color.</summary>
+    public ImmutableSolidColorBrush? Brush(OptionalColorKey key) => Resolve(key) is { } color ? new(color) : null;
+
+    /// <summary>A pen of <see cref="Resolve(ColorKey)"/>, a pixel wide.</summary>
+    public ImmutablePen Pen(ColorKey key) => new(Brush(key));
+
+    /// <summary>A pen of <see cref="Resolve(OptionalColorKey)"/>, a pixel wide; null where the theme sets no color.</summary>
+    public ImmutablePen? Pen(OptionalColorKey key) => Brush(key) is { } brush ? new(brush) : null;
+
     /// <summary>Reads a theme file and the themes it includes, relative to it.</summary>
     public static ColorThemeFile Read(Uri source)
     {
@@ -41,9 +100,9 @@ internal sealed record ColorThemeFile(
         ReadFile(source);
         // As VS Code does, text without a rule of its own has the editor's foreground and background.
         var defaults = new ThemeRaw();
-        if (colors.TryGetValue("editor.foreground", out Color foreground))
+        if (colors.TryGetValue(ColorKeys.EditorForeground.Name, out Color foreground))
             defaults["foreground"] = Hex(foreground);
-        if (colors.TryGetValue("editor.background", out Color background))
+        if (colors.TryGetValue(ColorKeys.EditorBackground.Name, out Color background))
             defaults["background"] = Hex(background);
         rules.Insert(0, new ThemeRaw { ["settings"] = defaults });
         return new ColorThemeFile(new ThemeRaw { ["tokenColors"] = rules }, tokenColors, colors, semanticTokenColors)
@@ -114,6 +173,8 @@ internal sealed record ColorThemeFile(
 
     /// <summary>A color as VS Code and TextMateSharp write it, with the alpha last.</summary>
     private static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}{color.A:X2}";
+
+    private static double Luminance(Color color) => (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255;
 
     private static readonly string[] s_settingNames = ["foreground", "background", "fontStyle"];
 

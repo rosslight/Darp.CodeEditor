@@ -3,6 +3,7 @@
 // Corporation, licensed under the Creative Commons Attribution 4.0 International license
 // (https://creativecommons.org/licenses/by/4.0/). The package's THIRD-PARTY-NOTICES.md credits them.
 using Avalonia.Media;
+using Darp.CodeEditor.Loading;
 
 namespace Darp.CodeEditor.Completion;
 
@@ -137,41 +138,41 @@ internal static class Codicons
     ];
 
     /// <summary>The icons by the protocol's kind, from 1 for text to 25 for a type parameter; 0 is unused.</summary>
-    private static readonly (string[] Paths, string ColorKey)[] s_kinds =
+    private static readonly (string[] Paths, ColorKey ColorKey)[] s_kinds =
     [
-        ([], ""),
-        (s_symbolKey, "symbolIcon.textForeground"), // Text: symbol-text
-        (s_symbolMethod, "symbolIcon.methodForeground"), // Method: symbol-method
-        (s_symbolMethod, "symbolIcon.functionForeground"), // Function: symbol-function
-        (s_symbolMethod, "symbolIcon.constructorForeground"), // Constructor: symbol-constructor
-        (s_symbolField, "symbolIcon.fieldForeground"), // Field: symbol-field
-        (s_symbolVariable, "symbolIcon.variableForeground"), // Variable: symbol-variable
-        (s_symbolClass, "symbolIcon.classForeground"), // Class: symbol-class
-        (s_symbolInterface, "symbolIcon.interfaceForeground"), // Interface: symbol-interface
-        (s_symbolNamespace, "symbolIcon.moduleForeground"), // Module: symbol-module
-        (s_symbolProperty, "symbolIcon.propertyForeground"), // Property: symbol-property
-        (s_symbolRuler, "symbolIcon.unitForeground"), // Unit: symbol-unit
-        (s_symbolEnum, "symbolIcon.enumeratorForeground"), // Value: symbol-value
-        (s_symbolEnum, "symbolIcon.enumeratorForeground"), // Enum: symbol-enum
-        (s_symbolKeyword, "symbolIcon.keywordForeground"), // Keyword: symbol-keyword
-        (s_symbolSnippet, "symbolIcon.snippetForeground"), // Snippet: symbol-snippet
-        (s_symbolColor, "symbolIcon.colorForeground"), // Color: symbol-color
-        (s_symbolFile, "symbolIcon.fileForeground"), // File: symbol-file
-        (s_goToFile, "symbolIcon.referenceForeground"), // Reference: symbol-reference
-        (s_folder, "symbolIcon.folderForeground"), // Folder: symbol-folder
-        (s_symbolEnumMember, "symbolIcon.enumeratorMemberForeground"), // EnumMember: symbol-enum-member
-        (s_symbolConstant, "symbolIcon.constantForeground"), // Constant: symbol-constant
-        (s_symbolStructure, "symbolIcon.structForeground"), // Struct: symbol-struct
-        (s_symbolEvent, "symbolIcon.eventForeground"), // Event: symbol-event
-        (s_symbolOperator, "symbolIcon.operatorForeground"), // Operator: symbol-operator
-        (s_symbolParameter, "symbolIcon.typeParameterForeground"), // TypeParameter: symbol-type-parameter
+        ([], ColorKeys.Foreground),
+        (s_symbolKey, ColorKeys.SymbolIconTextForeground), // Text: symbol-text
+        (s_symbolMethod, ColorKeys.SymbolIconMethodForeground), // Method: symbol-method
+        (s_symbolMethod, ColorKeys.SymbolIconFunctionForeground), // Function: symbol-function
+        (s_symbolMethod, ColorKeys.SymbolIconConstructorForeground), // Constructor: symbol-constructor
+        (s_symbolField, ColorKeys.SymbolIconFieldForeground), // Field: symbol-field
+        (s_symbolVariable, ColorKeys.SymbolIconVariableForeground), // Variable: symbol-variable
+        (s_symbolClass, ColorKeys.SymbolIconClassForeground), // Class: symbol-class
+        (s_symbolInterface, ColorKeys.SymbolIconInterfaceForeground), // Interface: symbol-interface
+        (s_symbolNamespace, ColorKeys.SymbolIconModuleForeground), // Module: symbol-module
+        (s_symbolProperty, ColorKeys.SymbolIconPropertyForeground), // Property: symbol-property
+        (s_symbolRuler, ColorKeys.SymbolIconUnitForeground), // Unit: symbol-unit
+        (s_symbolEnum, ColorKeys.SymbolIconEnumeratorForeground), // Value: symbol-value
+        (s_symbolEnum, ColorKeys.SymbolIconEnumeratorForeground), // Enum: symbol-enum
+        (s_symbolKeyword, ColorKeys.SymbolIconKeywordForeground), // Keyword: symbol-keyword
+        (s_symbolSnippet, ColorKeys.SymbolIconSnippetForeground), // Snippet: symbol-snippet
+        (s_symbolColor, ColorKeys.SymbolIconColorForeground), // Color: symbol-color
+        (s_symbolFile, ColorKeys.SymbolIconFileForeground), // File: symbol-file
+        (s_goToFile, ColorKeys.SymbolIconReferenceForeground), // Reference: symbol-reference
+        (s_folder, ColorKeys.SymbolIconFolderForeground), // Folder: symbol-folder
+        (s_symbolEnumMember, ColorKeys.SymbolIconEnumeratorMemberForeground), // EnumMember: symbol-enum-member
+        (s_symbolConstant, ColorKeys.SymbolIconConstantForeground), // Constant: symbol-constant
+        (s_symbolStructure, ColorKeys.SymbolIconStructForeground), // Struct: symbol-struct
+        (s_symbolEvent, ColorKeys.SymbolIconEventForeground), // Event: symbol-event
+        (s_symbolOperator, ColorKeys.SymbolIconOperatorForeground), // Operator: symbol-operator
+        (s_symbolParameter, ColorKeys.SymbolIconTypeParameterForeground), // TypeParameter: symbol-type-parameter
     ];
 
     /// <summary>The shapes of the icons, parsed the first time they show, on the UI thread.</summary>
     private static readonly Geometry[]?[] s_geometries = new Geometry[]?[s_kinds.Length];
 
     /// <summary>The color theme's key of the color of <paramref name="kind"/>'s icon, such as <c>symbolIcon.methodForeground</c>.</summary>
-    public static string ColorKey(int kind) => s_kinds[kind].ColorKey;
+    public static ColorKey ColorKey(int kind) => s_kinds[kind].ColorKey;
 
     /// <summary>The shapes of <paramref name="kind"/>'s icon, in a box of 16 by 16. Parses them on first use: call it on the UI thread.</summary>
     public static Geometry[] Shapes(int kind) => s_geometries[kind] ??= [.. s_kinds[kind].Paths.Select(Geometry.Parse)];

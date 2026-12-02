@@ -5,8 +5,7 @@ using Darp.CodeEditor.Loading;
 namespace Darp.CodeEditor.Highlighting;
 
 /// <summary>
-/// The colors of the text area besides the tokens, from a VS Code theme. Colors the theme leaves out take VS Code's
-/// defaults for dark or light themes, as VS Code shows them.
+/// The colors of the text area besides the tokens, from a VS Code color theme by the keys of <see cref="ColorKeys"/>.
 /// </summary>
 /// <param name="Background">The text area's background.</param>
 /// <param name="Foreground">Text without a token color of its own.</param>
@@ -70,68 +69,42 @@ internal sealed record TextAreaColors(
     /// <summary>Reads the colors of <paramref name="theme"/>.</summary>
     public static TextAreaColors From(ColorThemeFile theme)
     {
-        IReadOnlyDictionary<string, Color> colors = theme.Colors;
-        bool dark = IsDark(theme);
-        ImmutableSolidColorBrush? currentLine = Brush("editor.lineHighlightBackground");
-        ImmutableSolidColorBrush wordHighlight =
-            Brush("editor.wordHighlightBackground") ?? Solid(dark ? 0xB8575757u : 0x40575757u);
+        Color? currentLine = theme.Resolve(ColorKeys.EditorLineHighlightBackground);
+        // As in VS Code, the default border shows only around a line without a background of its own.
+        Color currentLineBorder =
+            currentLine is null || theme.Defines(ColorKeys.EditorLineHighlightBorder)
+                ? theme.Resolve(ColorKeys.EditorLineHighlightBorder)
+                : default;
         return new TextAreaColors(
-            Brush("editor.background") ?? Solid(dark ? 0xFF1E1E1E : 0xFFFFFFFF),
-            Brush("editor.foreground") ?? Solid(dark ? 0xFFBBBBBB : 0xFF333333),
-            Brush("editor.selectionBackground") ?? Solid(dark ? 0xFF264F78 : 0xFFADD6FF),
-            Brush("editorCursor.foreground") ?? Solid(dark ? 0xFFAEAFAD : 0xFF000000),
-            Brush("editorLineNumber.foreground") ?? Solid(dark ? 0xFF858585 : 0xFF237893),
+            theme.Brush(ColorKeys.EditorBackground),
+            theme.Brush(ColorKeys.EditorForeground),
+            theme.Brush(ColorKeys.EditorSelectionBackground),
+            theme.Brush(ColorKeys.EditorCursorForeground),
+            theme.Brush(ColorKeys.EditorLineNumberForeground),
             // Transparent rather than none: AvaloniaEdit draws its own colors otherwise.
-            currentLine ?? Solid(0),
-            // As in VS Code, the default border shows only around a line without a background of its own.
-            new ImmutablePen(
-                Brush("editor.lineHighlightBorder")
-                    ?? (currentLine is null ? Solid(dark ? 0xFF282828 : 0xFFEEEEEE) : Solid(0))
-            ),
-            Brush("editorBracketMatch.background") ?? Solid(0x1A006400u),
-            new ImmutablePen(Brush("editorBracketMatch.border") ?? Solid(dark ? 0xFF888888 : 0xFFB9B9B9)),
-            Brush("editorWhitespace.foreground") ?? Solid(dark ? 0x29E3E4E2u : 0x33333333u),
-            Brush("editor.findMatchBackground") ?? Solid(dark ? 0xFF515C6A : 0xFFA8AC94),
-            Pen("editor.findMatchBorder"),
-            Brush("editor.findMatchHighlightBackground") ?? Solid(0x55EA5C00u),
-            Pen("editor.findMatchHighlightBorder"),
-            Brush("editorError.foreground") ?? Solid(dark ? 0xFFF14C4C : 0xFFE51400),
-            Brush("editorWarning.foreground") ?? Solid(dark ? 0xFFCCA700 : 0xFFBF8803),
-            Brush("editorInfo.foreground") ?? Solid(dark ? 0xFF3794FF : 0xFF1A85FF),
-            Brush("editorHint.foreground") ?? Solid(dark ? 0xB3EEEEEEu : 0xFF6C6C6C),
-            Brush("editor.snippetTabstopHighlightBackground") ?? Solid(dark ? 0x4D7C7C7Cu : 0x330A3264u),
-            Pen("editor.snippetTabstopHighlightBorder"),
-            Brush("editor.snippetFinalTabstopHighlightBackground"),
-            new ImmutablePen(
-                Brush("editor.snippetFinalTabstopHighlightBorder") ?? Solid(dark ? 0xFF525252 : 0x800A3264u)
-            ),
-            wordHighlight,
-            Pen("editor.wordHighlightBorder"),
-            Brush("editor.wordHighlightStrongBackground") ?? Solid(dark ? 0xB8004972u : 0x400E639Cu),
-            Pen("editor.wordHighlightStrongBorder"),
-            Brush("editor.wordHighlightTextBackground") ?? wordHighlight,
-            Pen("editor.wordHighlightTextBorder") ?? Pen("editor.wordHighlightBorder")
+            new ImmutableSolidColorBrush(currentLine ?? default),
+            new ImmutablePen(new ImmutableSolidColorBrush(currentLineBorder)),
+            theme.Brush(ColorKeys.EditorBracketMatchBackground),
+            theme.Pen(ColorKeys.EditorBracketMatchBorder),
+            theme.Brush(ColorKeys.EditorWhitespaceForeground),
+            theme.Brush(ColorKeys.EditorFindMatchBackground),
+            theme.Pen(ColorKeys.EditorFindMatchBorder),
+            theme.Brush(ColorKeys.EditorFindMatchHighlightBackground),
+            theme.Pen(ColorKeys.EditorFindMatchHighlightBorder),
+            theme.Brush(ColorKeys.EditorErrorForeground),
+            theme.Brush(ColorKeys.EditorWarningForeground),
+            theme.Brush(ColorKeys.EditorInfoForeground),
+            theme.Brush(ColorKeys.EditorHintForeground),
+            theme.Brush(ColorKeys.EditorSnippetTabstopHighlightBackground),
+            theme.Pen(ColorKeys.EditorSnippetTabstopHighlightBorder),
+            theme.Brush(ColorKeys.EditorSnippetFinalTabstopHighlightBackground),
+            theme.Pen(ColorKeys.EditorSnippetFinalTabstopHighlightBorder),
+            theme.Brush(ColorKeys.EditorWordHighlightBackground),
+            theme.Pen(ColorKeys.EditorWordHighlightBorder),
+            theme.Brush(ColorKeys.EditorWordHighlightStrongBackground),
+            theme.Pen(ColorKeys.EditorWordHighlightStrongBorder),
+            theme.Brush(ColorKeys.EditorWordHighlightTextBackground),
+            theme.Pen(ColorKeys.EditorWordHighlightTextBorder)
         );
-
-        ImmutableSolidColorBrush? Brush(string key) =>
-            colors.TryGetValue(key, out Color color) ? new ImmutableSolidColorBrush(color) : null;
-
-        ImmutablePen? Pen(string key) => Brush(key) is { } brush ? new ImmutablePen(brush) : null;
     }
-
-    /// <summary>
-    /// Whether <paramref name="theme"/> is dark, for VS Code's defaults of the colors it leaves out. VS Code knows a
-    /// theme's kind from its extension; the file tells by its background, else by its <c>type</c>, else by its
-    /// foreground, and a theme that tells nothing is dark, as VS Code's default theme.
-    /// </summary>
-    public static bool IsDark(ColorThemeFile theme) =>
-        theme.Colors.TryGetValue("editor.background", out Color background) ? Luminance(background) < 0.5
-        : theme.DeclaredDark is { } declared ? declared
-        // Dark text is meant for a light background; on VS Code's dark default it would be unreadable.
-        : theme.Colors.TryGetValue("editor.foreground", out Color foreground) ? Luminance(foreground) >= 0.5
-        : true;
-
-    private static ImmutableSolidColorBrush Solid(uint argb) => new(Color.FromUInt32(argb));
-
-    private static double Luminance(Color color) => (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255;
 }
