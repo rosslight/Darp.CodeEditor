@@ -9,7 +9,9 @@ using Avalonia.Styling;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Rendering;
 using Darp.CodeEditor.Scrolling;
+using Darp.CodeEditor.Search;
 using static Darp.CodeEditor.Tests.CompletionTests;
+using static Darp.CodeEditor.Tests.Searches;
 
 namespace Darp.CodeEditor.Tests;
 
@@ -78,6 +80,8 @@ public sealed class ScrollBarTests(UiFixture ui)
             // The search selects the first match and scrolls to it: the slider covers its mark.
             window.Editor.OpenSearch();
             window.Type("needle");
+            // The marks of "needle", not of its first letters, which every line has.
+            await WaitForSearchAsync(window.Editor.GetVisualDescendants().OfType<SearchBar>().Single(), "1 of 3");
 
             await Wait.UntilAsync(() => window.RenderAndFindRows(s_findMatch, LeftLane(bar)).Count > 0);
             ShouldMarkLine(window, bar, s_findMatch, LeftLane(bar), 150);

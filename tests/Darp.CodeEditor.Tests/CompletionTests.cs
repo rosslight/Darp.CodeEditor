@@ -1679,6 +1679,7 @@ public sealed class CompletionTests(UiFixture ui)
                 width: 420,
                 height: 240
             );
+            await WaitForBackgroundAsync(window, Color.Parse("#1E1E1E"));
 
             await OpenAsync(window, text.Length);
 
@@ -3532,7 +3533,7 @@ public sealed class CompletionTests(UiFixture ui)
     }
 
     /// <summary>Waits until the text area shows a color theme's background: its colors are the editor's then.</summary>
-    private static Task WaitForBackgroundAsync(EditorWindow window, Color background) =>
+    internal static Task WaitForBackgroundAsync(EditorWindow window, Color background) =>
         Wait.UntilAsync(() =>
         {
             window.Render();

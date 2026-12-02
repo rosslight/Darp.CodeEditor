@@ -118,14 +118,13 @@ public sealed class SignatureHelpTests(UiFixture ui)
     public Task A_retrigger_character_moves_the_active_parameter_at_once() =>
         _ui.Run(async () =>
         {
+            var time = new ManualTime();
             var fake = new FakeServer();
-            await using var server = new LanguageServer(fake.Options);
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "call");
             using var window = new EditorWindow(new CodeEditor { Document = document });
             await CompletionTests.StartServingAsync(server, document);
-            window.Editor.Selection = new TextSelection(4);
-            window.Type("(");
-            await WaitForSignatureAsync(window, "first", "Calls with two.");
+            await OpenAsync(window, document, time);
 
             window.Type(" ,");
 
