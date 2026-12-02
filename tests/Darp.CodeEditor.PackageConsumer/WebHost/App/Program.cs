@@ -89,6 +89,8 @@ static async Task<string[]> CompleteAsync(string text)
         ["imports"] = new JsonArray("Microsoft.Extensions.Logging"),
         ["languageVersion"] = "latest",
         ["nullable"] = true,
+        ["compilerArguments"] = new JsonArray(),
+        ["appBaseDirectory"] = AppContext.BaseDirectory,
     };
     var document = new JsonObject { ["uri"] = "untitled:a" };
     Stream input = process.StandardInput.BaseStream;
