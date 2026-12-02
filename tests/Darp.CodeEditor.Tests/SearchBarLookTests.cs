@@ -14,6 +14,7 @@ using Darp.CodeEditor.Popups;
 using Darp.CodeEditor.Scrolling;
 using Darp.CodeEditor.Search;
 using static Darp.CodeEditor.Tests.CompletionTests;
+using static Darp.CodeEditor.Tests.Searches;
 
 namespace Darp.CodeEditor.Tests;
 
@@ -117,6 +118,8 @@ public sealed class SearchBarLookTests(UiFixture ui)
 
             // On, a toggle shows inputOption.active*; off, none of it.
             window.Press(Key.C, toggle);
+            // Next Match, under the pointer below, is on only while there are matches: those of the toggle's search.
+            await WaitForSearchAsync(bar, "1 of 2");
             window.RenderAndCountPixels(s_optionBackground, matchCase, tolerance: 0).ShouldBeGreaterThan(0);
             window.RenderAndCountPixels(s_optionBorder, matchCase, tolerance: 0).ShouldBeGreaterThan(0);
             window.RenderAndCountPixels(s_optionForeground, matchCase).ShouldBeGreaterThan(0);
@@ -333,7 +336,7 @@ public sealed class SearchBarLookTests(UiFixture ui)
             editor.OpenSearch(replace: true);
             SearchBar bar = BarOf(window);
             window.Type("one");
-            await Wait.UntilAsync(() => bar.Count == "1 of 2");
+            await WaitForSearchAsync(bar, "1 of 2");
             window.Layout();
 
             Rect area = BoundsInWindow(bar);
@@ -528,7 +531,7 @@ public sealed class SearchBarLookTests(UiFixture ui)
             window.Editor.OpenSearch();
             SearchBar bar = BarOf(window);
             window.Type("needle");
-            await Wait.UntilAsync(() => bar.Count == "1 of 1");
+            await WaitForSearchAsync(bar, "1 of 1");
             window.Layout();
             TextScrollBar horizontal = window
                 .Editor.GetVisualDescendants()
@@ -662,7 +665,7 @@ public sealed class SearchBarLookTests(UiFixture ui)
             window.Editor.OpenSearch();
             SearchBar bar = BarOf(window);
             window.Type("needle");
-            await Wait.UntilAsync(() => bar.Count == "1 of 1");
+            await WaitForSearchAsync(bar, "1 of 1");
             window.Layout();
             double top = LineTop(window, 1);
             top.ShouldBe(BoundsInWindow(bar).Bottom);
@@ -981,7 +984,7 @@ public sealed class SearchBarLookTests(UiFixture ui)
             window.Editor.OpenSearch();
             SearchBar bar = BarOf(window);
             window.Type("needle");
-            await Wait.UntilAsync(() => bar.Count == "1 of 2");
+            await WaitForSearchAsync(bar, "1 of 2");
             ShouldBeClear(41 - 1);
 
             // A match at the top of the view, under the bar, that Find Next selects.

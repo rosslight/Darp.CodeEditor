@@ -175,6 +175,7 @@ public sealed class HoverTests(UiFixture ui)
             var editor = new CodeEditor { Document = document, ColorTheme = CodeEditorColorTheme.DarkPlus };
             using var window = new EditorWindow(editor);
             await Wait.UntilAsync(() => document.Diagnostics.Count == 1);
+            await CompletionTests.WaitForBackgroundAsync(window, Color.Parse("#1E1E1E"));
 
             PopupFrame popup = await HoverAsync(window, 5, "key is a word in", time);
 
@@ -254,6 +255,7 @@ public sealed class HoverTests(UiFixture ui)
                 new ThemeVariantScope { RequestedThemeVariant = ThemeVariant.Dark, Child = editor }
             );
             await Wait.UntilAsync(() => document.Diagnostics.Count == 1);
+            await CompletionTests.WaitForBackgroundAsync(window, Color.Parse("#1E1E1E"));
 
             window.MoveMouse(window.PointAt(5));
             Pass(window, time, Delay);
@@ -449,6 +451,8 @@ public sealed class HoverTests(UiFixture ui)
             var scope = new ThemeVariantScope { RequestedThemeVariant = ThemeVariant.Light, Child = editor };
             using var window = new EditorWindow(editor, scope);
             await Wait.UntilAsync(() => document.Diagnostics.Count == 1);
+            // Light+ and the JSON grammar: the hover's code shows their colors.
+            await CompletionTests.WaitForBackgroundAsync(window, Colors.White);
             await HoverAsync(window, 5, "is a word in", time);
 
             scope.RequestedThemeVariant = ThemeVariant.Dark;

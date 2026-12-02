@@ -33,6 +33,8 @@ public sealed class BracketMatchingTests(UiFixture ui)
         _ui.Run(async () =>
         {
             using EditorWindow window = await ShowColored(marked);
+            // What is a string or a comment: the tokens of every line.
+            await window.TokensKnownAsync();
 
             window.RenderAndCountPixels(s_bracketMatch, new TextRange(open, 1)).ShouldBeGreaterThan(0);
             window.RenderAndCountPixels(s_bracketMatch, new TextRange(close, 1)).ShouldBeGreaterThan(0);
@@ -106,6 +108,9 @@ public sealed class BracketMatchingTests(UiFixture ui)
         (string text, TextSelection selection) = MarkedText.Parse(marked);
         var editor = new CodeEditor
         {
+            // On a test's clock the background takes as long as a line needs, however long its thread pauses: every
+            // line gets the tokens that the tests wait for.
+            GrammarClock = new ManualTime(),
             Document = CodeDocument.Create(CodeLanguage.Json, text),
             ColorTheme = new CodeEditorColorTheme
             {

@@ -111,6 +111,8 @@ public sealed class PopupLookTests(UiFixture ui)
             );
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "");
             using var window = new EditorWindow(new CodeEditor { Document = document });
+            // Light+, which sets the icon's color.
+            await WaitForBackgroundAsync(window, Colors.White);
             await OpenAsync(window, 0);
             CompletionListBox list = List(window).ShouldNotBeNull();
             int White(int index)
