@@ -537,6 +537,111 @@ public sealed class ScriptSessionTests
         (await Should.ThrowAsync<ConnectionLostException>(() => run.Completion)).ShouldBeSameAs(lost);
     }
 
+    [Fact]
+    public async Task The_session_object_ends_a_run_with_its_failures_and_adds_those_it_collected()
+    {
+        var ends = new List<string>();
+        await using var session = await StartEndingSession(ends);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(
+                new CSharpScriptEnvironment<EndingGlobals>(),
+                """
+                Fail("first check");
+                ThrowOnDispose = true;
+                throw new InvalidOperationException("script failed");
+                """
+            ),
+            new RunInput("one", "device"),
+            Token
+        );
+
+        await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+
+        ends.ShouldBe(["failures: [script failed, dispose failed], stop requested: False, globals: disposed"]);
+        run.Completion.Exception.ShouldNotBeNull()
+            .InnerExceptions.Select(e => e.Message)
+            .ShouldBe(["script failed", "dispose failed", "first check"]);
+    }
+
+    [Fact]
+    public async Task A_run_whose_globals_factory_threw_still_ends_in_the_session_object()
+    {
+        var ends = new List<string>();
+        await using var session = await StartEndingSession(ends);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(new CSharpScriptEnvironment<EndingGlobals>(), ""),
+            new RunInput("one", "broken"),
+            Token
+        );
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+
+        failure.Message.ShouldBe("no device");
+        ends.ShouldBe(["failures: [no device], stop requested: False, globals: none"]);
+    }
+
+    [Fact]
+    public async Task A_script_that_catches_its_stop_ends_normally_and_its_end_knows_of_the_stop()
+    {
+        var ends = new List<string>();
+        var ready = Gate();
+        await using var session = await StartEndingSession(
+            ends,
+            line =>
+            {
+                if (line == "ready")
+                    ready.TrySetResult();
+            }
+        );
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(
+                new CSharpScriptEnvironment<EndingGlobals>(),
+                """
+                Console.WriteLine("ready");
+                try { await Task.Delay(-1, Stop); } catch (OperationCanceledException) { }
+                """
+            ),
+            new RunInput("one", "device"),
+            Token
+        );
+        await Wait.ForAsync(ready.Task);
+
+        await Wait.ForAsync(run.StopAsync());
+
+        run.Completion.IsCompletedSuccessfully.ShouldBeTrue();
+        ends.ShouldBe(["failures: [], stop requested: True, globals: disposed"]);
+    }
+
+    [Fact]
+    public async Task A_run_without_input_ends_in_its_kinds_EndRunAsync_without_input()
+    {
+        var ends = new List<string>();
+        await using var session = await StartEndingSession(ends);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(new CSharpScriptEnvironment<ScriptTestGlobals>(), ""),
+            Token
+        );
+
+        await Wait.ForAsync(run.Completion);
+
+        ends.ShouldBe(["failures: 0"]);
+    }
+
+    /// <summary>A session whose object tells the app how each run ended, into <paramref name="ends"/>.</summary>
+    private static Task<CSharpScriptSession<ISessionSide, EndingSession>> StartEndingSession(
+        List<string> ends,
+        Action<string>? output = null
+    ) =>
+        CSharpScriptSession.StartAsync<IAppSide, ISessionSide, EndingSession>(
+            new TestApp(notify: message =>
+            {
+                lock (ends)
+                    ends.Add(message);
+            }),
+            new CSharpScriptSessionOptions { Output = output },
+            Token
+        );
+
     /// <summary>A session whose app never asks the runner whether a run started: only the run's end tells.</summary>
     private static Task<CSharpScriptSession<ISessionSide, Session>> StartWithoutStartReports(
         Action<string>? receive = null

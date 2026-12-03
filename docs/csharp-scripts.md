@@ -58,8 +58,10 @@ otherwise fail on its first call.
 ```
 
 The session object lives in the runner, once per session, and holds what the session's scripts share. It creates the
-globals of each run, once per kind of script. The public members of the globals are what scripts see, so implement
-`Create`, the factories and any disposal explicitly:
+globals of each run, once per kind of script, and can end each run with the factory's `EndRunAsync`, after the globals
+are disposed: it learns the run's failures and whether it was stopped, can release what creating the globals acquired,
+and what it throws joins the run's `Completion`. The public members of the globals are what scripts see, so implement
+`Create`, the factories, `EndRunAsync` and any disposal explicitly:
 
 ```csharp
 --8<-- "csharp-scripts.cs:runner-side"
@@ -192,7 +194,7 @@ Each outcome other than a normal end has its own signal:
 | What happened | What the app gets |
 |---|---|
 | The script doesn't compile | No `compilation.Script`, and the errors in `compilation.Diagnostics` |
-| The script or its globals threw | `CSharpScriptException` from the run |
+| The script, its globals or the session object's `EndRunAsync` threw | `CSharpScriptException` from the run |
 | The session object threw in `Create`, or in a call through `Remote`, also in a callback that a script left | `CSharpScriptException` from `StartAsync` or the call |
 | A session object's method, called through `Remote`, cancelled itself | `OperationCanceledException` from the call |
 | Disposing the session object threw | Nothing thrown: `session.Exited` holds it as `DisposeException` |

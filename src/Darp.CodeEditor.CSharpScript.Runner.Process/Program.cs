@@ -124,16 +124,20 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         }
     }
 
-    /// <summary>The run: its globals, its code, then its stop token and the end of its globals.</summary>
+    /// <summary>
+    /// The run: its globals, its code, then its stop token, the end of its globals, and the session object's end of it.
+    /// </summary>
     private async Task<RunOutcome> ExecuteAsync(RunRequest request, ActiveRun run)
     {
-        var failures = new List<RunFailure>();
+        var failures = new List<Exception>();
         bool started = false;
         bool stopped = false;
+        RunKind? kind = null;
         object? globals = null;
         try
         {
-            globals = CreateGlobals(request, run.Stop.Token);
+            kind = RunKind.Of(request);
+            globals = kind.CreateGlobals(_session, run.Stop.Token);
             // Script assemblies stay loaded for the session, so that callbacks a run left behind keep working.
             Assembly script = AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(request.Image));
             _rpc.Scripts[script] = request.Id;
@@ -154,17 +158,34 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         }
         catch (Exception e)
         {
-            failures.Add(_rpc.Failure(e));
+            failures.Add(e);
         }
-        // Also when reporting the failure throws, so that the app's question gets its answer.
         finally
         {
             run.Startup.TrySetResult(false);
         }
+        bool stopRequested = run.Stop.IsCancellationRequested;
         // A callback on the stop token that throws, and a disposal that throws, are failures of the run as well.
         await AttemptAsync(run.CancelAsync).ConfigureAwait(false);
         await AttemptAsync(() => DisposeObjectAsync(globals)).ConfigureAwait(false);
-        return new RunOutcome(started, stopped, [.. failures]);
+        // The factory was called: the session object ends the run, also one whose factory threw.
+        if (kind is not null)
+        {
+            var outcome = new ScriptRunOutcome([.. failures], stopRequested);
+            try
+            {
+                await kind.EndRunAsync(_session, globals, outcome).ConfigureAwait(false);
+            }
+            catch (AggregateException e)
+            {
+                failures.AddRange(e.Flatten().InnerExceptions);
+            }
+            catch (Exception e)
+            {
+                failures.Add(e);
+            }
+        }
+        return new RunOutcome(started, stopped, [.. failures.Select(_rpc.Failure)]);
 
         async Task AttemptAsync(Func<Task> step)
         {
@@ -174,26 +195,9 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             }
             catch (Exception e)
             {
-                failures.Add(_rpc.Failure(e));
+                failures.Add(e);
             }
         }
-    }
-
-    private object CreateGlobals(RunRequest request, CancellationToken stop)
-    {
-        Type globals = Type.GetType(request.Globals, throwOnError: true)!;
-        Type inputType = Type.GetType(request.InputType, throwOnError: true)!;
-        object? input =
-            inputType == typeof(ValueTuple)
-                ? default(ValueTuple)
-                : typeof(Runner<TApp, TSide, TSession>)
-                    .GetMethod(nameof(ReadInput), BindingFlags.Static | BindingFlags.NonPublic)!
-                    .MakeGenericMethod(inputType)
-                    .Invoke(null, BindingFlags.DoNotWrapExceptions, null, [request.Input], null);
-        return typeof(IScriptGlobalsFactory<,>)
-            .MakeGenericType(globals, inputType)
-            .GetMethod("CreateGlobals")!
-            .Invoke(_session, BindingFlags.DoNotWrapExceptions, null, [input, stop], null)!;
     }
 
     private static T? ReadInput<T>(byte[] bytes)
@@ -205,6 +209,44 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             await asyncDisposable.DisposeAsync().ConfigureAwait(false);
         else if (target is IDisposable disposable)
             disposable.Dispose();
+    }
+
+    /// <summary>A run's kind of script: the session object's factory of its globals, and its input.</summary>
+    private sealed class RunKind
+    {
+        private readonly Type _factory;
+        private readonly object? _input;
+
+        private RunKind(Type factory, object? input)
+        {
+            _factory = factory;
+            _input = input;
+        }
+
+        public static RunKind Of(RunRequest request)
+        {
+            Type globals = Type.GetType(request.Globals, throwOnError: true)!;
+            Type inputType = Type.GetType(request.InputType, throwOnError: true)!;
+            object? input =
+                inputType == typeof(ValueTuple)
+                    ? default(ValueTuple)
+                    : typeof(Runner<TApp, TSide, TSession>)
+                        .GetMethod(nameof(ReadInput), BindingFlags.Static | BindingFlags.NonPublic)!
+                        .MakeGenericMethod(inputType)
+                        .Invoke(null, BindingFlags.DoNotWrapExceptions, null, [request.Input], null);
+            return new RunKind(typeof(IScriptGlobalsFactory<,>).MakeGenericType(globals, inputType), input);
+        }
+
+        public object CreateGlobals(TSession? session, CancellationToken stop) =>
+            _factory
+                .GetMethod(nameof(IScriptGlobalsFactory<object, ValueTuple>.CreateGlobals))!
+                .Invoke(session, BindingFlags.DoNotWrapExceptions, null, [_input, stop], null)!;
+
+        public ValueTask EndRunAsync(TSession? session, object? globals, ScriptRunOutcome outcome) =>
+            (ValueTask)
+                _factory
+                    .GetMethod(nameof(IScriptGlobalsFactory<object, ValueTuple>.EndRunAsync))!
+                    .Invoke(session, BindingFlags.DoNotWrapExceptions, null, [_input, globals, outcome], null)!;
     }
 
     /// <summary>An accepted run: its stop token, whether its script started, and its end.</summary>

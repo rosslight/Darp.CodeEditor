@@ -20,6 +20,11 @@ namespace Darp.CodeEditor.CSharpScript.Runner;
 /// explicitly.
 /// </para>
 /// <para>
+/// <see cref="EndRunAsync"/> ends each run in the session object, once its globals are disposed. It learns how the
+/// run's code ended, so it can log the outcome, release what <see cref="CreateGlobals"/> acquired, also when that
+/// threw, and add failures that the run collected. By default it does nothing.
+/// </para>
+/// <para>
 /// <c>StartScriptAsync</c> requires this interface, so the compiler rejects a script started in a session that can't
 /// create its globals, or with the wrong input. Implement it explicitly: only the session calls it.
 /// </para>
@@ -36,6 +41,17 @@ public interface IScriptGlobalsFactory<TGlobals, TInput>
     /// <param name="input">The run's input.</param>
     /// <param name="stop">The run's stop token, cancelled when the app stops the run or when the run ends.</param>
     TGlobals CreateGlobals(TInput input, CancellationToken stop);
+
+    /// <summary>
+    /// Ends one run in the session object, in the runner: called once for every run whose <see cref="CreateGlobals"/>
+    /// was called, after the run's code ended, its stop token was cancelled and its globals, if any, were disposed,
+    /// and before <c>CSharpScriptRun.Completion</c> completes. What it throws joins Completion, after the run's own
+    /// failures; an <see cref="AggregateException"/> joins as its inner exceptions. A kill or a crash skips it.
+    /// </summary>
+    /// <param name="input">The run's input.</param>
+    /// <param name="globals">The run's globals, disposed; null when creating them threw.</param>
+    /// <param name="outcome">How the run ended.</param>
+    ValueTask EndRunAsync(TInput input, TGlobals? globals, ScriptRunOutcome outcome) => ValueTask.CompletedTask;
 }
 
 /// <summary>
@@ -52,4 +68,20 @@ public interface IScriptGlobalsFactory<TGlobals> : IScriptGlobalsFactory<TGlobal
 
     TGlobals IScriptGlobalsFactory<TGlobals, ValueTuple>.CreateGlobals(ValueTuple input, CancellationToken stop) =>
         CreateGlobals(stop);
+
+    /// <summary>
+    /// Ends one run in the session object, in the runner: called once for every run whose <see cref="CreateGlobals"/>
+    /// was called, after the run's code ended, its stop token was cancelled and its globals, if any, were disposed,
+    /// and before <c>CSharpScriptRun.Completion</c> completes. What it throws joins Completion, after the run's own
+    /// failures; an <see cref="AggregateException"/> joins as its inner exceptions. A kill or a crash skips it.
+    /// </summary>
+    /// <param name="globals">The run's globals, disposed; null when creating them threw.</param>
+    /// <param name="outcome">How the run ended.</param>
+    ValueTask EndRunAsync(TGlobals? globals, ScriptRunOutcome outcome) => ValueTask.CompletedTask;
+
+    ValueTask IScriptGlobalsFactory<TGlobals, ValueTuple>.EndRunAsync(
+        ValueTuple input,
+        TGlobals? globals,
+        ScriptRunOutcome outcome
+    ) => EndRunAsync(globals, outcome);
 }
