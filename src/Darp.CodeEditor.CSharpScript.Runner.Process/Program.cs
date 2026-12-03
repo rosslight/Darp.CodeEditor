@@ -88,6 +88,10 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         return Task.CompletedTask;
     }
 
+    // A run that was joined has ended, and its outcome says whether it started.
+    public Task<bool> StartedAsync(int id) =>
+        _runs.TryGetValue(id, out ActiveRun? run) ? run.Started.Task : Task.FromResult(false);
+
     public async Task<RunOutcome> JoinAsync(int id)
     {
         RunOutcome outcome = await _runs[id].End.ConfigureAwait(false);
@@ -124,6 +128,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
     private async Task<RunOutcome> ExecuteAsync(RunRequest request, ActiveRun run)
     {
         var failures = new List<RunFailure>();
+        bool started = false;
         bool stopped = false;
         object? globals = null;
         try
@@ -136,6 +141,8 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
                 .GetType(request.EntryType, throwOnError: true)!
                 .GetMethod(request.EntryMethod, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
             object?[] submission = [globals, null];
+            started = true;
+            run.Started.SetResult(true);
             await (
                 (Task)entry.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [submission], null)!
             ).ConfigureAwait(false);
@@ -149,10 +156,15 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         {
             failures.Add(_rpc.Failure(e));
         }
+        // Also when reporting the failure throws, so that the app's question gets its answer.
+        finally
+        {
+            run.Started.TrySetResult(false);
+        }
         // A callback on the stop token that throws, and a disposal that throws, are failures of the run as well.
         await AttemptAsync(run.CancelAsync).ConfigureAwait(false);
         await AttemptAsync(() => DisposeObjectAsync(globals)).ConfigureAwait(false);
-        return new RunOutcome(stopped, [.. failures]);
+        return new RunOutcome(started, stopped, [.. failures]);
 
         async Task AttemptAsync(Func<Task> step)
         {
@@ -195,7 +207,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             disposable.Dispose();
     }
 
-    /// <summary>A run that has started: its stop token and its end.</summary>
+    /// <summary>An accepted run: its stop token, whether its script started, and its end.</summary>
     private sealed class ActiveRun
     {
         private readonly Lock _lock = new();
@@ -204,6 +216,9 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         public ActiveRun(Func<ActiveRun, Task<RunOutcome>> body) => End = Task.Run(() => body(this));
 
         public CancellationTokenSource Stop { get; } = new();
+
+        /// <summary>True once the script is invoked; false when the run ends without that.</summary>
+        public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<RunOutcome> End { get; }
 

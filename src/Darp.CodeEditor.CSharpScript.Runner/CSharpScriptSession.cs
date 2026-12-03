@@ -76,7 +76,8 @@ public static class CSharpScriptSession
     /// Starts <paramref name="script"/> in <paramref name="session"/> with <paramref name="input"/>. Returns once the
     /// runner has accepted the run, before the globals are created: creating them is part of the run, so a factory
     /// that hangs can be stopped like the script, and one that throws ends the run's
-    /// <see cref="CSharpScriptRun.Completion"/>.
+    /// <see cref="CSharpScriptRun.Completion"/>. <see cref="CSharpScriptRun.Started"/> completes once the script's code
+    /// starts.
     /// </summary>
     /// <remarks>
     /// An extension method, so that the compiler can check that the session object creates these globals from this
@@ -226,11 +227,21 @@ public sealed class CSharpScriptRun
 {
     private readonly Func<TimeSpan?, Task> _stop;
 
-    internal CSharpScriptRun(Task completion, Func<TimeSpan?, Task> stop)
+    internal CSharpScriptRun(Task started, Task completion, Func<TimeSpan?, Task> stop)
     {
+        Started = started;
         Completion = completion;
         _stop = stop;
     }
+
+    /// <summary>
+    /// Completes once the runner invokes the run's script: its globals exist and its code starts. A short run may have
+    /// ended by the time an <c>await</c> of it resumes. A run that ends before its code starts, such as when creating
+    /// the globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends before the app
+    /// learns that the code started, it fails with <see cref="ConnectionLostException"/>, even if the code had begun.
+    /// Settles no later than <see cref="Completion"/>. Awaiting it is optional: a failure of it is Completion's too.
+    /// </summary>
+    public Task Started { get; }
 
     /// <summary>
     /// Completes when the run has ended: its code has finished and its globals are disposed. It completes normally;

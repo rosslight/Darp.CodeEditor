@@ -916,7 +916,9 @@ methods on the session side, which the app calls before it starts scripts.
 
 **Runs.** `StartScriptAsync` returns once the runner has accepted the run, even if its token was cancelled meanwhile,
 so no run is left without a handle. Creating the globals is part of the run: a factory that hangs is stopped like the
-script, and one that throws ends the run's `Completion`. A run:
+script, and one that throws ends the run's `Completion`. `run.Started` completes once the globals exist and the
+script's code starts; a run that ends before that ends it as it ends `Completion`, and so does a session whose process
+ends before the app learns of the start. A run:
 
 - **brings its own kind of script,** so scripts of one session can see different globals. A kind of script is its
   globals type: an ordinary class, which the environment, the document, the compilation and the compiled script carry
