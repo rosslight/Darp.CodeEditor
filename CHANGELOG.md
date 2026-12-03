@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.6.0...v0.7.0) (2026-12-03)
+
+
+### Features
+
+* report when a C# script run has started ([#100](https://github.com/rosslight/Darp.CodeEditor/issues/100)) ([c1d1dec](https://github.com/rosslight/Darp.CodeEditor/commit/c1d1decb70395eb452ecc588bac24660a8e6917a))
+
+
+### Bug Fixes
+
+* show a type's docs for its constructor that has none ([#98](https://github.com/rosslight/Darp.CodeEditor/issues/98)) ([4d5c207](https://github.com/rosslight/Darp.CodeEditor/commit/4d5c2079941a7f5029726441d2a79008863fb2f6))
+
 ## [0.6.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.5.0...v0.6.0) (2026-12-02)
 
 
