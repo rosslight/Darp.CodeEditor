@@ -129,9 +129,13 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
     /// </summary>
     private async Task<RunOutcome> ExecuteAsync(RunRequest request, ActiveRun run)
     {
+        // Each failure as the app gets it, taken when it is caught: EndRunAsync may throw one again, which resets its
+        // stack.
         var failures = new List<Exception>();
+        var reported = new List<RunFailure>();
         bool started = false;
         bool stopped = false;
+        bool stopRequested = false;
         RunKind? kind = null;
         object? globals = null;
         try
@@ -150,21 +154,22 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             await (
                 (Task)entry.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [submission], null)!
             ).ConfigureAwait(false);
-        }
-        // Only the script's code can end a run as stopped: a factory that throws has failed, whatever it threw.
-        catch (OperationCanceledException) when (globals is not null && run.Stop.IsCancellationRequested)
-        {
-            stopped = true;
+            stopRequested = run.Stop.IsCancellationRequested;
         }
         catch (Exception e)
         {
-            failures.Add(e);
+            // Read once, so that the outcome and the stop agree.
+            stopRequested = run.Stop.IsCancellationRequested;
+            // Only the script's code can end a run as stopped: a factory that throws has failed, whatever it threw.
+            if (e is OperationCanceledException && globals is not null && stopRequested)
+                stopped = true;
+            else
+                Fail(e);
         }
         finally
         {
             run.Startup.TrySetResult(false);
         }
-        bool stopRequested = run.Stop.IsCancellationRequested;
         // A callback on the stop token that throws, and a disposal that throws, are failures of the run as well.
         await AttemptAsync(run.CancelAsync).ConfigureAwait(false);
         await AttemptAsync(() => DisposeObjectAsync(globals)).ConfigureAwait(false);
@@ -176,16 +181,23 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             {
                 await kind.EndRunAsync(_session, globals, outcome).ConfigureAwait(false);
             }
-            catch (AggregateException e)
+            catch (AggregateException e) when (e.Flatten().InnerExceptions is [_, ..] inner)
             {
-                failures.AddRange(e.Flatten().InnerExceptions);
+                foreach (Exception failure in inner)
+                    Fail(failure);
             }
             catch (Exception e)
             {
-                failures.Add(e);
+                Fail(e);
             }
         }
-        return new RunOutcome(started, stopped, [.. failures.Select(_rpc.Failure)]);
+        return new RunOutcome(started, stopped, [.. reported]);
+
+        void Fail(Exception exception)
+        {
+            failures.Add(exception);
+            reported.Add(_rpc.Failure(exception));
+        }
 
         async Task AttemptAsync(Func<Task> step)
         {
@@ -195,7 +207,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             }
             catch (Exception e)
             {
-                failures.Add(e);
+                Fail(e);
             }
         }
     }

@@ -564,6 +564,44 @@ public sealed class ScriptSessionTests
     }
 
     [Fact]
+    public async Task A_failure_that_the_runs_end_throws_again_keeps_its_place_in_the_script()
+    {
+        await using var session = await StartEndingSession([]);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(
+                new CSharpScriptEnvironment<EndingGlobals>(),
+                """
+                var x = 1;
+                throw new InvalidOperationException("line two");
+                """
+            ),
+            new RunInput("one", "rethrow"),
+            Token
+        );
+
+        await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+
+        IReadOnlyList<Exception> failures = run.Completion.Exception.ShouldNotBeNull().InnerExceptions;
+        failures.Count.ShouldBe(2);
+        ((CSharpScriptException)failures[0]).ScriptPosition.ShouldNotBeNull().Line.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task An_empty_AggregateException_from_the_runs_end_fails_the_run()
+    {
+        await using var session = await StartEndingSession([]);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(new CSharpScriptEnvironment<EndingGlobals>(), ""),
+            new RunInput("one", "empty"),
+            Token
+        );
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+
+        failure.ScriptExceptionType.ShouldBe("System.AggregateException");
+    }
+
+    [Fact]
     public async Task A_run_whose_globals_factory_threw_still_ends_in_the_session_object()
     {
         var ends = new List<string>();

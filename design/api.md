@@ -950,7 +950,8 @@ completed `Startup` tells that the runner called the script. A run:
   without input use the overload without an input.
 - **may overlap** with other runs of the session.
 - **lasts as long as its code.** When the code has finished, for any reason, the session cancels the run's stop token,
-  disposes its globals if they are disposable, while the bridge is still up, and then completes `Completion`. Tasks
+  disposes its globals if they are disposable, while the bridge is still up, lets the session object end the run, and
+  then completes `Completion`. Tasks
   that the code started and did not await, such as a timer, are not part of the run: they keep running in the
   session.
 - **ends what it owns when its globals are disposed,** such as sending its queued values. A kill runs no cleanup and
@@ -999,7 +1000,8 @@ await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
 **The end of a session.** `DisposeAsync` goes in this order:
 
 1. New runs throw `ObjectDisposedException`; new calls on `Remote` fail with `ConnectionLostException`.
-2. Every run is stopped, and its end awaited: its code, then its globals.
+2. Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it. The app side
+   still answers meanwhile.
 3. Calls on `Remote` that are already running in the session object finish.
 4. The session object is disposed. The app side still answers meanwhile.
 5. The process ends.

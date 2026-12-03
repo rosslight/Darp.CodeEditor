@@ -5,7 +5,8 @@ namespace ScriptTests.Api;
 
 /// <summary>
 /// A session object that ends each run by telling the app what it learned, as a notification of the run, and adds the
-/// failures that the run's globals collected. A run on the device "broken" fails to create its globals.
+/// failures that the run's globals collected. A run on the device "broken" fails to create its globals; one on
+/// "rethrow" ends by throwing its first failure again, and one on "empty" by throwing an empty AggregateException.
 /// </summary>
 public sealed class EndingSession
     : NoSessionSide,
@@ -40,6 +41,10 @@ public sealed class EndingSession
             $"failures: [{failures}], stop requested: {outcome.StopRequested}, globals: {state}",
             CancellationToken.None
         );
+        if (input.Device == "rethrow")
+            throw outcome.Failures[0];
+        if (input.Device == "empty")
+            throw new AggregateException();
         if (globals?.Failed is [_, ..] failed)
             throw new AggregateException(failed.Select(message => new InvalidOperationException(message)));
     }
