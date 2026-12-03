@@ -249,12 +249,13 @@ public sealed class CSharpScriptRun
     /// <summary>
     /// Completes when the run has ended: its code has finished, its globals are disposed and the session object has
     /// ended it. It completes normally; cancelled, when the script ended with an <see cref="OperationCanceledException"/>,
-    /// from any token, after its stop token was cancelled; with <see cref="CSharpScriptException"/> when creating the
-    /// globals or the script threw, an <see cref="OperationCanceledException"/> before the stop token was cancelled
-    /// included, when disposing the globals threw, or when the session object's <c>EndRunAsync</c> threw; or with
-    /// <see cref="ConnectionLostException"/> when the session's process ended first. When several of them throw, it
-    /// holds each in that order, the script's first: <c>await</c> throws the first, and <c>Completion.Exception</c> has
-    /// all. To only stop waiting, use <c>Completion.WaitAsync</c>.
+    /// from any token, after its stop token was cancelled, and nothing failed; with <see cref="CSharpScriptException"/>
+    /// when creating the globals or the script threw, an <see cref="OperationCanceledException"/> before the stop token
+    /// was cancelled included, when a callback on the stop token threw, when disposing the globals threw, or when the
+    /// session object's <c>EndRunAsync</c> threw; or with <see cref="ConnectionLostException"/> when the session's
+    /// process ended first. A failure wins over a stop. When several throw, it holds each in that order: the factory or
+    /// the script, the stop token's callbacks, the disposal, then <c>EndRunAsync</c>. <c>await</c> throws the first,
+    /// and <c>Completion.Exception</c> has all. To only stop waiting, use <c>Completion.WaitAsync</c>.
     /// </summary>
     public Task Completion { get; }
 

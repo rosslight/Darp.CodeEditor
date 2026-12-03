@@ -46,7 +46,8 @@ public interface IScriptGlobalsFactory<TGlobals, TInput>
     /// Ends one run in the session object, in the runner: called once for every run whose <see cref="CreateGlobals"/>
     /// was called, after the run's code ended, its stop token was cancelled and its globals, if any, were disposed,
     /// and before <c>CSharpScriptRun.Completion</c> completes. What it throws joins Completion, after the run's own
-    /// failures; an <see cref="AggregateException"/> joins as its inner exceptions. A kill or a crash skips it.
+    /// failures; an <see cref="AggregateException"/> joins as its inner exceptions, flattened, or as itself when it has
+    /// none. A kill or a crash skips it.
     /// </summary>
     /// <param name="input">The run's input.</param>
     /// <param name="globals">The run's globals, disposed; null when creating them threw.</param>
@@ -73,7 +74,8 @@ public interface IScriptGlobalsFactory<TGlobals> : IScriptGlobalsFactory<TGlobal
     /// Ends one run in the session object, in the runner: called once for every run whose <see cref="CreateGlobals"/>
     /// was called, after the run's code ended, its stop token was cancelled and its globals, if any, were disposed,
     /// and before <c>CSharpScriptRun.Completion</c> completes. What it throws joins Completion, after the run's own
-    /// failures; an <see cref="AggregateException"/> joins as its inner exceptions. A kill or a crash skips it.
+    /// failures; an <see cref="AggregateException"/> joins as its inner exceptions, flattened, or as itself when it has
+    /// none. A kill or a crash skips it.
     /// </summary>
     /// <param name="globals">The run's globals, disposed; null when creating them threw.</param>
     /// <param name="outcome">How the run ended.</param>

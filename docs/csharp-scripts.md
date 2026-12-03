@@ -59,8 +59,8 @@ otherwise fail on its first call.
 
 The session object lives in the runner, once per session, and holds what the session's scripts share. It creates the
 globals of each run, once per kind of script, and can end each run with the factory's `EndRunAsync`, after the globals
-are disposed: it learns the run's failures and whether it was stopped, can release what creating the globals acquired,
-and what it throws joins the run's `Completion`. The public members of the globals are what scripts see, so implement
+are disposed: it learns the run's failures and whether a stop was requested, can release what creating the globals
+acquired, and what it throws joins the run's `Completion`. The public members of the globals are what scripts see, so implement
 `Create`, the factories, `EndRunAsync` and any disposal explicitly:
 
 ```csharp

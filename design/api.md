@@ -960,8 +960,8 @@ completed `Startup` tells that the runner called the script. A run:
   default. The session calls it for every run whose factory it called, after the globals are disposed, also with null
   globals when the factory threw, and before `Completion` completes. The outcome holds the run's failures, in
   `Completion`'s order, and whether its stop token was cancelled before its code ended. What the hook throws joins
-  `Completion`, an `AggregateException` as its inner exceptions, so failures that the run collected, such as failed
-  assertions, reach the app with the run's own. It returns nothing: results go through the bridge.
+  `Completion`, an `AggregateException` as its flattened inner exceptions, or as itself when it has none, so failures
+  that the run collected, such as failed assertions, reach the app with the run's own. It returns nothing: results go through the bridge.
 
 **Callbacks and the end of a run.** A run ends when its script's code has returned: the session cancels the run's
 stop token and disposes its globals. Script code that the script handed to something longer-lived, such as a callback

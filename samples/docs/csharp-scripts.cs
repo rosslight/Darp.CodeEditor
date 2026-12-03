@@ -54,7 +54,7 @@ public sealed class Session
         ScriptRunOutcome outcome
     )
     {
-        Console.WriteLine($"{input.Name}: {outcome.Failures.Count} failures, stopped: {outcome.StopRequested}");
+        Console.WriteLine($"{input.Name}: {outcome.Failures.Count} failures, stop requested: {outcome.StopRequested}");
         return ValueTask.CompletedTask;
     }
 
