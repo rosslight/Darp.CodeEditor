@@ -18,8 +18,13 @@ internal partial interface IRunnerControl
     /// </summary>
     Task<RunFailure?> InitializeAsync();
 
-    /// <summary>Accepts a run and starts it; returns before the globals are created.</summary>
+    /// <summary>Accepts a run and starts it; returns without waiting for the globals.</summary>
     Task BeginAsync(RunRequest request);
+
+    /// <summary>
+    /// Waits until an accepted run's script starts: true, or false when the run ended without starting or was joined.
+    /// </summary>
+    Task<bool> StartupAsync(int id);
 
     /// <summary>Waits for the end of an accepted run.</summary>
     Task<RunOutcome> JoinAsync(int id);
@@ -45,8 +50,8 @@ internal sealed record RunRequest(
 /// <summary>A failure in the runner; <paramref name="Run"/> is 0 when no frame of a script is on its stack.</summary>
 internal sealed record RunFailure(string Type, string Message, string? Stack, int Run, int Line, int Column);
 
-/// <summary>How a run ended.</summary>
-internal sealed record RunOutcome(bool Stopped, RunFailure[] Failures);
+/// <summary>How a run ended, and whether its script started before.</summary>
+internal sealed record RunOutcome(bool Started, bool Stopped, RunFailure[] Failures);
 
 /// <summary>The bridge's shapes, with the runner's own control contract.</summary>
 internal sealed class BridgeShapes : ITypeShapeProvider

@@ -240,23 +240,36 @@ internal sealed class SessionConnection
     /// <summary>Starts a run in the runner and follows it to its end.</summary>
     private async Task FollowRunAsync(RunRequest request, TaskCompletionSource<CSharpScriptRun> start)
     {
+        var startup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Awaiting Startup is optional, and its failure is Completion's too.
+        _ = startup.Task.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
         try
         {
             await _control.BeginAsync(request).ConfigureAwait(false);
             start.SetResult(
-                new CSharpScriptRun(completion.Task, limit => StopRunAsync(request.Id, completion.Task, limit))
+                new CSharpScriptRun(
+                    startup.Task,
+                    completion.Task,
+                    limit => StopRunAsync(request.Id, completion.Task, limit)
+                )
             );
+            // Asked beside the end, so that the report of the start never holds the end back.
+            _ = ReportStartAsync(request.Id, startup);
             RunOutcome outcome = await _control.JoinAsync(request.Id).ConfigureAwait(false);
+            Exception[] failures = [.. outcome.Failures.Select(_rpc.ExceptionFor)];
             // Under the lock, so that a stop's deadline sees the run either ended or still to kill.
             lock (_lock)
             {
-                if (outcome.Failures.Length > 0)
-                    completion.SetException(outcome.Failures.Select(_rpc.ExceptionFor));
-                else if (outcome.Stopped)
-                    completion.SetCanceled();
-                else
-                    completion.SetResult();
+                if (outcome.Started)
+                    startup.TrySetResult();
+                End(startup, failures, outcome.Stopped);
+                End(completion, failures, outcome.Stopped);
             }
         }
         catch (Exception e)
@@ -264,11 +277,35 @@ internal sealed class SessionConnection
             if (!start.TrySetException(e))
             {
                 lock (_lock)
+                {
+                    startup.TrySetException(e);
                     completion.SetException(e);
+                }
             }
         }
         lock (_lock)
             _runs.Remove(request.Id);
+
+        static void End(TaskCompletionSource task, Exception[] failures, bool stopped)
+        {
+            if (failures.Length > 0)
+                task.TrySetException(failures);
+            else if (stopped)
+                task.TrySetCanceled();
+            else
+                task.TrySetResult();
+        }
+    }
+
+    private async Task ReportStartAsync(int id, TaskCompletionSource startup)
+    {
+        try
+        {
+            if (await _control.StartupAsync(id).ConfigureAwait(false))
+                startup.TrySetResult();
+        }
+        // The run ends with the session then, and its end settles Startup.
+        catch (ConnectionLostException) { }
     }
 
     private async Task StopRunAsync(int id, Task completion, TimeSpan? killSessionAfter)

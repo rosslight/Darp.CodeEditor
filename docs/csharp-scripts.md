@@ -175,6 +175,9 @@ start the script in it:
   doesn't stop a run: a run that the runner has admitted starts, even when the token is cancelled while
   `StartScriptAsync` waits for the runner. `RunToEndAsync`'s token stops the run: it cancels the script's stop token,
   then waits for the end. One Stop button may pass its token to all of them.
+- **Starting:** `StartScriptAsync` returns once the runner has accepted the run, without waiting for its globals.
+  `run.Startup` completes once they exist and the runner calls the script. When the run ends before that, such as when
+  creating the globals throws, it fails as `Completion` does.
 - **Stopping:** with `killSessionAfter`, a script that doesn't stop in time gets the whole session killed. `StopAsync`
   stops a run without a token.
 - **Results:** a script's return value is ignored. Results go through the bridge.

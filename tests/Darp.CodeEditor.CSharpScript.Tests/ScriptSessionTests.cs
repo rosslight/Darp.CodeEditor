@@ -437,12 +437,27 @@ public sealed class ScriptSessionTests
     public async Task A_globals_factory_that_throws_when_stopped_is_a_failure()
     {
         var waiting = Gate();
-        CSharpScriptCompilation<ScriptTestGlobals> compilation = await _server.CompileAsync(
-            new CSharpScriptEnvironment<ScriptTestGlobals>(),
-            "",
-            Token
-        );
-        await using var session = await CSharpScriptSession.StartAsync<IAppSide, ISessionSide, StoppedFactorySession>(
+        await using var session = await StartStoppedFactorySession(waiting);
+        CSharpScriptRun run = await session.StartScriptAsync(await CompileStoppedFactoryScript(), Token);
+        await Wait.ForAsync(waiting.Task);
+
+        await Wait.ForAsync(run.StopAsync());
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() => run.Completion);
+        failure.ScriptExceptionType.ShouldBe("System.OperationCanceledException");
+        (await Should.ThrowAsync<CSharpScriptException>(() => run.Startup)).ShouldBeSameAs(failure);
+    }
+
+    private async Task<CSharpScriptAssembly<ScriptTestGlobals>> CompileStoppedFactoryScript() =>
+        (
+            await _server.CompileAsync(new CSharpScriptEnvironment<ScriptTestGlobals>(), "", Token)
+        ).Script.ShouldNotBeNull();
+
+    /// <summary>A session whose globals factory says "factory waiting", then waits for the run's stop token.</summary>
+    private static Task<CSharpScriptSession<ISessionSide, StoppedFactorySession>> StartStoppedFactorySession(
+        TaskCompletionSource waiting
+    ) =>
+        CSharpScriptSession.StartAsync<IAppSide, ISessionSide, StoppedFactorySession>(
             new TestApp(),
             new CSharpScriptSessionOptions
             {
@@ -454,14 +469,93 @@ public sealed class ScriptSessionTests
             },
             Token
         );
-        CSharpScriptRun run = await session.StartScriptAsync(compilation.Script.ShouldNotBeNull(), Token);
+
+    [Fact]
+    public async Task Startup_completes_while_the_script_runs_and_stays_so_after_a_kill()
+    {
+        CSharpScriptAssembly<ReaderGlobals> script = await CompileAs(
+            ScriptEnvironments.Reader,
+            "await Task.Delay(-1, Stop);"
+        );
+        await using var session = await Start();
+        CSharpScriptRun run = await session.StartScriptAsync(script, Token);
+
+        await Wait.ForAsync(run.Startup);
+        run.Completion.IsCompleted.ShouldBeFalse();
+
+        await Wait.ForAsync(session.KillAsync());
+        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Completion));
+        run.Startup.IsCompletedSuccessfully.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task The_end_of_a_run_settles_Startup_without_its_report()
+    {
+        await using var session = await StartWithoutStartReports();
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(ScriptEnvironments.Reader, "throw new InvalidOperationException();"),
+            Token
+        );
+
+        await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+
+        run.Startup.IsCompletedSuccessfully.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_kill_before_the_app_learns_of_the_start_fails_Startup()
+    {
+        var ready = Gate();
+        await using var session = await StartWithoutStartReports(line =>
+        {
+            if (line == "ready")
+                ready.TrySetResult();
+        });
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await CompileAs(ScriptEnvironments.Reader, "Console.WriteLine(\"ready\"); await Task.Delay(-1, Stop);"),
+            Token
+        );
+        await Wait.ForAsync(ready.Task);
+
+        await Wait.ForAsync(session.KillAsync());
+
+        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Startup));
+        await Should.ThrowAsync<ConnectionLostException>(() => run.Completion);
+    }
+
+    [Fact]
+    public async Task A_kill_while_the_globals_factory_runs_fails_Startup()
+    {
+        var waiting = Gate();
+        await using var session = await StartStoppedFactorySession(waiting);
+        CSharpScriptRun run = await session.StartScriptAsync(await CompileStoppedFactoryScript(), Token);
         await Wait.ForAsync(waiting.Task);
 
-        await Wait.ForAsync(run.StopAsync());
+        await Wait.ForAsync(session.KillAsync());
 
-        var failure = await Should.ThrowAsync<CSharpScriptException>(() => run.Completion);
-        failure.ScriptExceptionType.ShouldBe("System.OperationCanceledException");
+        var lost = await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Startup));
+        (await Should.ThrowAsync<ConnectionLostException>(() => run.Completion)).ShouldBeSameAs(lost);
     }
+
+    /// <summary>A session whose app never asks the runner whether a run started: only the run's end tells.</summary>
+    private static Task<CSharpScriptSession<ISessionSide, Session>> StartWithoutStartReports(
+        Action<string>? receive = null
+    ) =>
+        SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
+            new TestApp(),
+            new CSharpScriptSessionOptions { Output = receive },
+            Token,
+            (output, input) =>
+                new GatedHandler(
+                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                    drop: message =>
+                        message
+                            is JsonRpcRequest
+                            {
+                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StartupAsync)
+                            }
+                )
+        );
 
     [Fact]
     public async Task Disposing_reports_the_session_objects_failure_in_Exited_without_throwing()
@@ -1327,16 +1421,19 @@ public sealed class ScriptSessionTests
         private readonly IJsonRpcMessageHandler _inner;
         private readonly Func<JsonRpcMessage?, Task>? _read;
         private readonly Func<JsonRpcMessage, CancellationToken, Task>? _write;
+        private readonly Func<JsonRpcMessage, bool>? _drop;
 
         public GatedHandler(
             IJsonRpcMessageHandler inner,
             Func<JsonRpcMessage?, Task>? read = null,
-            Func<JsonRpcMessage, CancellationToken, Task>? write = null
+            Func<JsonRpcMessage, CancellationToken, Task>? write = null,
+            Func<JsonRpcMessage, bool>? drop = null
         )
         {
             _inner = inner;
             _read = read;
             _write = write;
+            _drop = drop;
         }
 
         public bool CanRead => _inner.CanRead;
@@ -1362,7 +1459,8 @@ public sealed class ScriptSessionTests
         {
             if (_write is not null)
                 await _write(message, cancellationToken);
-            await _inner.WriteAsync(message, cancellationToken);
+            if (_drop?.Invoke(message) is not true)
+                await _inner.WriteAsync(message, cancellationToken);
         }
     }
 }
