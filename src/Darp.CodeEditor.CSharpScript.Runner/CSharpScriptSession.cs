@@ -76,8 +76,8 @@ public static class CSharpScriptSession
     /// Starts <paramref name="script"/> in <paramref name="session"/> with <paramref name="input"/>. Returns once the
     /// runner has accepted the run, without waiting for its globals: creating them is part of the run, so a factory
     /// that hangs can be stopped like the script, and one that throws ends the run's
-    /// <see cref="CSharpScriptRun.Completion"/>. <see cref="CSharpScriptRun.Started"/> completes once the script's code
-    /// starts.
+    /// <see cref="CSharpScriptRun.Completion"/>. <see cref="CSharpScriptRun.Startup"/> completes once the runner calls
+    /// the script.
     /// </summary>
     /// <remarks>
     /// An extension method, so that the compiler can check that the session object creates these globals from this
@@ -227,22 +227,23 @@ public sealed class CSharpScriptRun
 {
     private readonly Func<TimeSpan?, Task> _stop;
 
-    internal CSharpScriptRun(Task started, Task completion, Func<TimeSpan?, Task> stop)
+    internal CSharpScriptRun(Task startup, Task completion, Func<TimeSpan?, Task> stop)
     {
-        Started = started;
+        Startup = startup;
         Completion = completion;
         _stop = stop;
     }
 
     /// <summary>
-    /// Completes once the runner calls the run's script: its globals exist, and its code runs next. A short run may
-    /// have ended by the time an <c>await</c> of it resumes. A run that ends before that, such as when creating the
+    /// The run's startup: creating its globals, up to the runner's call of its script. Completes once the runner calls
+    /// the script: its globals exist, and its code runs next. A short run may have ended by the time an <c>await</c> of
+    /// it resumes. A run that ends before that, such as when creating the
     /// globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends, it fails with
     /// <see cref="ConnectionLostException"/> unless the runner's report of the start was handled first: after a kill or
-    /// a crash, only a completed Started tells that the runner called the script.
+    /// a crash, only a completed Startup tells that the runner called the script.
     /// Settles no later than <see cref="Completion"/>. Awaiting it is optional: a failure of it is Completion's too.
     /// </summary>
-    public Task Started { get; }
+    public Task Startup { get; }
 
     /// <summary>
     /// Completes when the run has ended: its code has finished and its globals are disposed. It completes normally;

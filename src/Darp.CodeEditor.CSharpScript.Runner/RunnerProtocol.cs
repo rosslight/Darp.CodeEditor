@@ -24,7 +24,7 @@ internal partial interface IRunnerControl
     /// <summary>
     /// Waits until an accepted run's script starts: true, or false when the run ended without starting or was joined.
     /// </summary>
-    Task<bool> StartedAsync(int id);
+    Task<bool> StartupAsync(int id);
 
     /// <summary>Waits for the end of an accepted run.</summary>
     Task<RunOutcome> JoinAsync(int id);

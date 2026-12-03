@@ -89,8 +89,8 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
     }
 
     // A run that was joined has ended, and its outcome says whether it started.
-    public Task<bool> StartedAsync(int id) =>
-        _runs.TryGetValue(id, out ActiveRun? run) ? run.Started.Task : Task.FromResult(false);
+    public Task<bool> StartupAsync(int id) =>
+        _runs.TryGetValue(id, out ActiveRun? run) ? run.Startup.Task : Task.FromResult(false);
 
     public async Task<RunOutcome> JoinAsync(int id)
     {
@@ -142,7 +142,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
                 .GetMethod(request.EntryMethod, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
             object?[] submission = [globals, null];
             started = true;
-            run.Started.SetResult(true);
+            run.Startup.SetResult(true);
             await (
                 (Task)entry.Invoke(null, BindingFlags.DoNotWrapExceptions, null, [submission], null)!
             ).ConfigureAwait(false);
@@ -159,7 +159,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         // Also when reporting the failure throws, so that the app's question gets its answer.
         finally
         {
-            run.Started.TrySetResult(false);
+            run.Startup.TrySetResult(false);
         }
         // A callback on the stop token that throws, and a disposal that throws, are failures of the run as well.
         await AttemptAsync(run.CancelAsync).ConfigureAwait(false);
@@ -218,7 +218,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         public CancellationTokenSource Stop { get; } = new();
 
         /// <summary>True once the script is invoked; false when the run ends without that.</summary>
-        public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> Startup { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<RunOutcome> End { get; }
 

@@ -445,7 +445,7 @@ public sealed class ScriptSessionTests
 
         var failure = await Should.ThrowAsync<CSharpScriptException>(() => run.Completion);
         failure.ScriptExceptionType.ShouldBe("System.OperationCanceledException");
-        (await Should.ThrowAsync<CSharpScriptException>(() => run.Started)).ShouldBeSameAs(failure);
+        (await Should.ThrowAsync<CSharpScriptException>(() => run.Startup)).ShouldBeSameAs(failure);
     }
 
     private async Task<CSharpScriptAssembly<ScriptTestGlobals>> CompileStoppedFactoryScript() =>
@@ -471,7 +471,7 @@ public sealed class ScriptSessionTests
         );
 
     [Fact]
-    public async Task Started_completes_while_the_script_runs_and_stays_so_after_a_kill()
+    public async Task Startup_completes_while_the_script_runs_and_stays_so_after_a_kill()
     {
         CSharpScriptAssembly<ReaderGlobals> script = await CompileAs(
             ScriptEnvironments.Reader,
@@ -480,16 +480,16 @@ public sealed class ScriptSessionTests
         await using var session = await Start();
         CSharpScriptRun run = await session.StartScriptAsync(script, Token);
 
-        await Wait.ForAsync(run.Started);
+        await Wait.ForAsync(run.Startup);
         run.Completion.IsCompleted.ShouldBeFalse();
 
         await Wait.ForAsync(session.KillAsync());
         await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Completion));
-        run.Started.IsCompletedSuccessfully.ShouldBeTrue();
+        run.Startup.IsCompletedSuccessfully.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task The_end_of_a_run_settles_Started_without_its_report()
+    public async Task The_end_of_a_run_settles_Startup_without_its_report()
     {
         await using var session = await StartWithoutStartReports();
         CSharpScriptRun run = await session.StartScriptAsync(
@@ -499,11 +499,11 @@ public sealed class ScriptSessionTests
 
         await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
 
-        run.Started.IsCompletedSuccessfully.ShouldBeTrue();
+        run.Startup.IsCompletedSuccessfully.ShouldBeTrue();
     }
 
     [Fact]
-    public async Task A_kill_before_the_app_learns_of_the_start_fails_Started()
+    public async Task A_kill_before_the_app_learns_of_the_start_fails_Startup()
     {
         var ready = Gate();
         await using var session = await StartWithoutStartReports(line =>
@@ -519,12 +519,12 @@ public sealed class ScriptSessionTests
 
         await Wait.ForAsync(session.KillAsync());
 
-        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Started));
+        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Startup));
         await Should.ThrowAsync<ConnectionLostException>(() => run.Completion);
     }
 
     [Fact]
-    public async Task A_kill_while_the_globals_factory_runs_fails_Started()
+    public async Task A_kill_while_the_globals_factory_runs_fails_Startup()
     {
         var waiting = Gate();
         await using var session = await StartStoppedFactorySession(waiting);
@@ -533,7 +533,7 @@ public sealed class ScriptSessionTests
 
         await Wait.ForAsync(session.KillAsync());
 
-        var lost = await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Started));
+        var lost = await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Startup));
         (await Should.ThrowAsync<ConnectionLostException>(() => run.Completion)).ShouldBeSameAs(lost);
     }
 
@@ -552,7 +552,7 @@ public sealed class ScriptSessionTests
                         message
                             is JsonRpcRequest
                             {
-                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StartedAsync)
+                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StartupAsync)
                             }
                 )
         );
