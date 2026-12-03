@@ -221,6 +221,33 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
         hover.ShouldNotContain("A box.");
     }
 
+    [Theory]
+    [InlineData(
+        """
+            /// <summary>The options of a run.</summary>
+            record Options
+            {
+                public string? Name { get; init; }
+            }
+            var options = new Opt|ions { Name = "a" };
+            """,
+        "The options of a run."
+    )]
+    [InlineData(
+        """
+            /// <summary>A box.</summary>
+            class Box { }
+            var box = new B|ox();
+            """,
+        "A box."
+    )]
+    [InlineData("var time = new Date|Time();", "Represents an instant in time")]
+    public async Task Hover_on_a_constructor_without_docs_shows_its_types_docs(string code, string docs)
+    {
+        using var script = await _fixture.OpenAsync(code);
+        HoverText((await script.HoverAsync()).ShouldNotBeNull()).ShouldContain(docs);
+    }
+
     [Fact]
     public async Task Docs_name_code_as_code_spans_and_label_sections_in_bold()
     {

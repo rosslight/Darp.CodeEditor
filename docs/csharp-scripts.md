@@ -147,7 +147,8 @@ Completion, hover, signature help, diagnostics and semantic colors follow the en
 - **Signature help** shows one signature at a time, in calls and constructors, `this(` and `base(` initializers,
   attributes with their named arguments, indexers, collection initializers and type argument lists.
 - **Docs:** hover shows the symbol as code, then its XML docs: the summary, parameters, type parameters, returns, value,
-  exceptions, remarks, examples with their code blocks, and what to see also, with web pages as links. Hover,
+  exceptions, remarks, examples with their code blocks, and what to see also, with web pages as links. A constructor
+  without docs, such as one the compiler adds, shows its type's. Hover,
   completion's details and signature help show the docs of .NET's members and of the marked references that have them, so set `GenerateDocumentationFile` to `true` in
   the script API's projects. Code in these popups wraps at any character, so long names fit.
 - **Occurrences** of the symbol at the caret are found by symbol, not by name, with writes apart from reads.

@@ -420,6 +420,21 @@ public sealed class ScriptSignatureHelpTests(ScriptServerFixture fixture)
     }
 
     [Fact]
+    public async Task A_constructor_without_docs_shows_its_types_summary()
+    {
+        using var script = await _fixture.OpenAsync(
+            """
+            /// <summary>A box.</summary>
+            class Box { }
+            var box = new Box(|
+            """
+        );
+        SignatureInfo signature = Active((await script.SignatureHelpAsync()).ShouldNotBeNull());
+        signature.Label.ShouldContain("Box()");
+        signature.Documentation.ShouldNotBeNull().Text.ShouldBe("A box.");
+    }
+
+    [Fact]
     public async Task A_dotnet_method_shows_its_xml_docs()
     {
         using var script = await _fixture.OpenAsync("var text = string.Concat(\"a\", |");
