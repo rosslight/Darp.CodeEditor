@@ -235,11 +235,11 @@ public sealed class CSharpScriptRun
     }
 
     /// <summary>
-    /// Completes once the runner invokes the run's script: its globals exist and its code starts. A short run may have
-    /// ended by the time an <c>await</c> of it resumes. A run that ends before its code starts, such as when creating
-    /// the globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends, it fails with
+    /// Completes once the runner calls the run's script: its globals exist, and its code runs next. A short run may
+    /// have ended by the time an <c>await</c> of it resumes. A run that ends before that, such as when creating the
+    /// globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends, it fails with
     /// <see cref="ConnectionLostException"/> unless the runner's report of the start was handled first: after a kill or
-    /// a crash, only a completed Started tells that the code had begun.
+    /// a crash, only a completed Started tells that the runner called the script.
     /// Settles no later than <see cref="Completion"/>. Awaiting it is optional: a failure of it is Completion's too.
     /// </summary>
     public Task Started { get; }
