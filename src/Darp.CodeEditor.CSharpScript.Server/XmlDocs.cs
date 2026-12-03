@@ -53,9 +53,17 @@ internal sealed class XmlDocs
         _position = position;
     }
 
-    /// <summary>The docs of <paramref name="symbol"/>, with references named as the code at <paramref name="position"/> names them.</summary>
-    public static XmlDocs Of(ISymbol symbol, SemanticModel model, int position, CancellationToken cancellationToken) =>
-        Of(symbol, model, position, MaxInherited, cancellationToken);
+    /// <summary>
+    /// The docs of <paramref name="symbol"/>, with references named as the code at <paramref name="position"/> names
+    /// them. A constructor without docs, as one that the compiler declares, has its type's.
+    /// </summary>
+    public static XmlDocs Of(ISymbol symbol, SemanticModel model, int position, CancellationToken cancellationToken)
+    {
+        XmlDocs docs = Of(symbol, model, position, MaxInherited, cancellationToken);
+        return docs._docs is null && symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor
+            ? Of(constructor.ContainingType, model, position, MaxInherited, cancellationToken)
+            : docs;
+    }
 
     private static XmlDocs Of(
         ISymbol symbol,
