@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.7.0...v0.8.0) (2026-12-03)
+
+
+### Features
+
+* let the session object end each C# script run ([#101](https://github.com/rosslight/Darp.CodeEditor/issues/101)) ([410b594](https://github.com/rosslight/Darp.CodeEditor/commit/410b5943946c2eb0299d89f2b2e28bd63249def7))
+
 ## [0.7.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.6.0...v0.7.0) (2026-12-03)
 
 
