@@ -74,7 +74,7 @@ public static class CSharpScriptSession
 
     /// <summary>
     /// Starts <paramref name="script"/> in <paramref name="session"/> with <paramref name="input"/>. Returns once the
-    /// runner has accepted the run, before the globals are created: creating them is part of the run, so a factory
+    /// runner has accepted the run, without waiting for its globals: creating them is part of the run, so a factory
     /// that hangs can be stopped like the script, and one that throws ends the run's
     /// <see cref="CSharpScriptRun.Completion"/>. <see cref="CSharpScriptRun.Started"/> completes once the script's code
     /// starts.
@@ -237,8 +237,9 @@ public sealed class CSharpScriptRun
     /// <summary>
     /// Completes once the runner invokes the run's script: its globals exist and its code starts. A short run may have
     /// ended by the time an <c>await</c> of it resumes. A run that ends before its code starts, such as when creating
-    /// the globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends before the app
-    /// learns that the code started, it fails with <see cref="ConnectionLostException"/>, even if the code had begun.
+    /// the globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends, it fails with
+    /// <see cref="ConnectionLostException"/> unless the runner's report of the start was handled first: after a kill or
+    /// a crash, only a completed Started tells that the code had begun.
     /// Settles no later than <see cref="Completion"/>. Awaiting it is optional: a failure of it is Completion's too.
     /// </summary>
     public Task Started { get; }

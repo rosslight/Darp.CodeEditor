@@ -301,14 +301,8 @@ internal sealed class SessionConnection
     {
         try
         {
-            if (!await _control.StartedAsync(id).ConfigureAwait(false))
-                return;
-            // A report read after the exit came too late: the run's end fails Started as it fails Completion.
-            lock (_lock)
-            {
-                if (!_exit.Task.IsCompleted)
-                    started.TrySetResult();
-            }
+            if (await _control.StartedAsync(id).ConfigureAwait(false))
+                started.TrySetResult();
         }
         // The run ends with the session then, and its end settles Started.
         catch (ConnectionLostException) { }

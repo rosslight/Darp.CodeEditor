@@ -18,7 +18,7 @@ internal partial interface IRunnerControl
     /// </summary>
     Task<RunFailure?> InitializeAsync();
 
-    /// <summary>Accepts a run and starts it; returns before the globals are created.</summary>
+    /// <summary>Accepts a run and starts it; returns without waiting for the globals.</summary>
     Task BeginAsync(RunRequest request);
 
     /// <summary>

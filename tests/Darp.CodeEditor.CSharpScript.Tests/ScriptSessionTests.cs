@@ -503,66 +503,6 @@ public sealed class ScriptSessionTests
     }
 
     [Fact]
-    public async Task A_start_report_read_after_the_exit_leaves_Started_to_the_runs_end()
-    {
-        var held = Gate();
-        var release = Gate();
-        RequestId? report = null;
-        CSharpScriptAssembly<ReaderGlobals> script = await CompileAs(
-            ScriptEnvironments.Reader,
-            "await Task.Delay(-1, Stop);"
-        );
-        await using var session = await SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
-            new TestApp(),
-            new(),
-            Token,
-            (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
-                    read: async message =>
-                    {
-                        if (message is JsonRpcResult result && result.RequestId == report)
-                        {
-                            held.TrySetResult();
-                            await release.Task;
-                        }
-                    },
-                    write: (message, _) =>
-                    {
-                        if (
-                            message is JsonRpcRequest
-                            {
-                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StartedAsync),
-                            } request
-                        )
-                        {
-                            report = request.RequestId;
-                        }
-                        return Task.CompletedTask;
-                    }
-                )
-        );
-        try
-        {
-            CSharpScriptRun run = await session.StartScriptAsync(script, Token);
-            await Wait.ForAsync(held.Task);
-
-            // The kill waits for the connection's end, which is behind the held reply.
-            Task kill = session.KillAsync();
-            await Wait.ForAsync(session.Exited);
-            release.SetResult();
-            await Wait.ForAsync(kill);
-
-            var lost = await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Started));
-            (await Should.ThrowAsync<ConnectionLostException>(() => run.Completion)).ShouldBeSameAs(lost);
-        }
-        finally
-        {
-            release.TrySetResult();
-        }
-    }
-
-    [Fact]
     public async Task A_kill_before_the_app_learns_of_the_start_fails_Started()
     {
         var ready = Gate();
