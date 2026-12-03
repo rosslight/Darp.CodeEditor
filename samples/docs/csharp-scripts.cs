@@ -47,6 +47,17 @@ public sealed class Session
     Globals IScriptGlobalsFactory<Globals, RunInput>.CreateGlobals(RunInput input, CancellationToken stop) =>
         new(_app, input, stop);
 
+    // Optional: the end of each run, once its globals are disposed. What it throws joins the run's Completion.
+    ValueTask IScriptGlobalsFactory<Globals, RunInput>.EndRunAsync(
+        RunInput input,
+        Globals? globals,
+        ScriptRunOutcome outcome
+    )
+    {
+        Console.WriteLine($"{input.Name}: {outcome.Failures.Count} failures, stop requested: {outcome.StopRequested}");
+        return ValueTask.CompletedTask;
+    }
+
     public Task<string> GetStatusAsync(CancellationToken cancellationToken) => Task.FromResult("ready");
 }
 

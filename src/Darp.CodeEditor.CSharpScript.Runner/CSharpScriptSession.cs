@@ -143,7 +143,7 @@ public static class CSharpScriptSession
 /// <list type="number">
 /// <item>New runs throw <see cref="ObjectDisposedException"/>; new calls on <see cref="Remote"/> fail with
 /// <see cref="ConnectionLostException"/>.</item>
-/// <item>Every run is stopped, and its end awaited: its code, then its globals.</item>
+/// <item>Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it.</item>
 /// <item>Calls on <see cref="Remote"/> that are already running in the session object finish.</item>
 /// <item>The session object is disposed. The app side still answers meanwhile.</item>
 /// <item>The process ends.</item>
@@ -213,7 +213,8 @@ public sealed class CSharpScriptSession<TSessionSide, TSessionObject> : IAsyncDi
 /// <para>
 /// A run lasts as long as its code: creating its globals, the script, and disposing the globals. When the script's
 /// code has finished, for any reason, the session cancels the run's stop token, disposes its globals if they are
-/// disposable, while the bridge is still up, and then completes <see cref="Completion"/>.
+/// disposable, while the bridge is still up, lets the session object end the run with its factory's
+/// <c>EndRunAsync</c>, and then completes <see cref="Completion"/>.
 /// </para>
 /// <para>
 /// The globals end what the run owns when they are disposed, such as sending its queued values. Script code that the
@@ -246,13 +247,15 @@ public sealed class CSharpScriptRun
     public Task Startup { get; }
 
     /// <summary>
-    /// Completes when the run has ended: its code has finished and its globals are disposed. It completes normally;
-    /// cancelled, when the script ended with an <see cref="OperationCanceledException"/>, from any token, after its stop
-    /// token was cancelled; with <see cref="CSharpScriptException"/> when creating the globals or the script threw, an
-    /// <see cref="OperationCanceledException"/> before the stop token was cancelled included, or when disposing the
-    /// globals threw; or with <see cref="ConnectionLostException"/> when the session's process ended first. When both
-    /// the script and the disposal throw, it holds both, the script's first: <c>await</c> throws that one, and
-    /// <c>Completion.Exception</c> has both. To only stop waiting, use <c>Completion.WaitAsync</c>.
+    /// Completes when the run has ended: its code has finished, its globals are disposed and the session object has
+    /// ended it. It completes normally; cancelled, when the script ended with an <see cref="OperationCanceledException"/>,
+    /// from any token, after its stop token was cancelled, and nothing failed; with <see cref="CSharpScriptException"/>
+    /// when creating the globals or the script threw, an <see cref="OperationCanceledException"/> before the stop token
+    /// was cancelled included, when a callback on the stop token threw, when disposing the globals threw, or when the
+    /// session object's <c>EndRunAsync</c> threw; or with <see cref="ConnectionLostException"/> when the session's
+    /// process ended first. A failure wins over a stop. When several throw, it holds each in that order: the factory or
+    /// the script, the stop token's callbacks, the disposal, then <c>EndRunAsync</c>. <c>await</c> throws the first,
+    /// and <c>Completion.Exception</c> has all. To only stop waiting, use <c>Completion.WaitAsync</c>.
     /// </summary>
     public Task Completion { get; }
 

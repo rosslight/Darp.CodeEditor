@@ -950,11 +950,18 @@ completed `Startup` tells that the runner called the script. A run:
   without input use the overload without an input.
 - **may overlap** with other runs of the session.
 - **lasts as long as its code.** When the code has finished, for any reason, the session cancels the run's stop token,
-  disposes its globals if they are disposable, while the bridge is still up, and then completes `Completion`. Tasks
+  disposes its globals if they are disposable, while the bridge is still up, lets the session object end the run, and
+  then completes `Completion`. Tasks
   that the code started and did not await, such as a timer, are not part of the run: they keep running in the
   session.
 - **ends what it owns when its globals are disposed,** such as sending its queued values. A kill runs no cleanup and
   delivers nothing still queued.
+- **ends in the session object,** with the factory's `EndRunAsync(input, globals, outcome)`, which does nothing by
+  default. The session calls it for every run whose factory it called, after the globals are disposed, also with null
+  globals when the factory threw, and before `Completion` completes. The outcome holds the run's failures, in
+  `Completion`'s order, and whether its stop token was cancelled before its code ended. What the hook throws joins
+  `Completion`, an `AggregateException` as its flattened inner exceptions, or as itself when it has none, so failures
+  that the run collected, such as failed assertions, reach the app with the run's own. It returns nothing: results go through the bridge.
 
 **Callbacks and the end of a run.** A run ends when its script's code has returned: the session cancels the run's
 stop token and disposes its globals. Script code that the script handed to something longer-lived, such as a callback
@@ -993,7 +1000,8 @@ await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
 **The end of a session.** `DisposeAsync` goes in this order:
 
 1. New runs throw `ObjectDisposedException`; new calls on `Remote` fail with `ConnectionLostException`.
-2. Every run is stopped, and its end awaited: its code, then its globals.
+2. Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it. The app side
+   still answers meanwhile.
 3. Calls on `Remote` that are already running in the session object finish.
 4. The session object is disposed. The app side still answers meanwhile.
 5. The process ends.
