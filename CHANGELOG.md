@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.8.0...v0.9.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* replace StreamJsonRpc with our own RPC layer for script bridges ([#105](https://github.com/rosslight/Darp.CodeEditor/issues/105))
+
+### Features
+
+* replace StreamJsonRpc with our own RPC layer for script bridges ([#105](https://github.com/rosslight/Darp.CodeEditor/issues/105)) ([cbd33f8](https://github.com/rosslight/Darp.CodeEditor/commit/cbd33f8e11833160b5e9bb28d6020bb769825750))
+
 ## [0.8.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.7.0...v0.8.0) (2026-12-03)
 
 
