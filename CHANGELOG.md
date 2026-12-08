@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/rosslight/Darp.CodeEditor/compare/v0.9.0...v0.9.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* keep native symbols and other languages out of a NativeAOT app's script API ([#107](https://github.com/rosslight/Darp.CodeEditor/issues/107)) ([c84c95d](https://github.com/rosslight/Darp.CodeEditor/commit/c84c95df4687e9208fa0bcd8b1aa52326e6c242d))
+
 ## [0.9.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.8.0...v0.9.0) (2026-12-08)
 
 
