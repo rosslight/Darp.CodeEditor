@@ -178,6 +178,11 @@ expect_publish_items out/aot "-p:RuntimeIdentifier=$rid" -p:PublishAot=true -p:S
 if grep -q consumer_native out/aot/helpers/script-references.txt; then
     fail "A native library is listed as a script reference."
 fi
+[[ -f out/aot/helpers/script-api/consumer_native.dll && ! -e out/aot/helpers/script-api/consumer_native.pdb ]] ||
+    fail "The script API lacks the native library of a marked package or has its symbols."
+resources=$(find out/aot/helpers/script-api -name '*.resources.dll' -not -path '*/de/*')
+[[ -d out/aot/helpers/script-api/de && -z $resources ]] ||
+    fail "The script API's resources aren't those of the app's languages."
 "out/probe/PayloadProbe$extension" out/aot/helpers/script-api/CSharpScriptApiRoot.dll
 
 # The script API's own publish must follow neither the app's publish profile, which packaging tools pass as

@@ -284,6 +284,8 @@ These settings shape what a publish ships:
 
 - `CSharpScriptReference="true"` on each project or package reference that scripts use.
 - `RuntimeIdentifier`, `SelfContained` and `PublishAot`, as for any app.
+- `SatelliteResourceLanguages`, as for any app: `helpers/script-api/` ships resources in the same languages, and never
+  the symbols of a package's native libraries, which only a native debugger reads.
 - `PublishReadyToRun`: with a runtime identifier the helpers are compiled ReadyToRun unless it is `false`. `true`
   compiles the app too.
 - `PublishCSharpScriptFrameworkDocs=false` leaves out the shared frameworks' XML docs, which a build reads from the SDK

@@ -355,6 +355,7 @@
     <TargetPlatformVersion>$(TargetPlatformVersion)</TargetPlatformVersion>
     <RuntimeFrameworkVersion>$(RuntimeFrameworkVersion)</RuntimeFrameworkVersion>
     <EnableWindowsTargeting>$(EnableWindowsTargeting)</EnableWindowsTargeting>
+    <SatelliteResourceLanguages>$(SatelliteResourceLanguages.Replace(';', '%3B'))</SatelliteResourceLanguages>
     <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
     <_CSharpScriptIsApiRoot>true</_CSharpScriptIsApiRoot>
     <SelfContained>false</SelfContained>
@@ -439,6 +440,23 @@
       Condition="'@(_CSharpScriptOtherFramework)' != ''"
       Text="A reference marked CSharpScriptReference needs the shared framework @(_CSharpScriptOtherFramework). C# scripts run on the base .NET runtime only: remove the mark or that dependency."
     />
+  </Target>
+
+  <!--
+    In the script API's project: a package's symbols for its native libraries stay out of its publish. Only a native
+    debugger reads them; stack traces get their line numbers from the symbols of managed assemblies.
+  -->
+  <Target
+    Name="_RemoveCSharpScriptNativeSymbols"
+    AfterTargets="ComputeResolvedFilesToPublishList"
+    Condition="'$(_CSharpScriptIsApiRoot)' == 'true'"
+  >
+    <ItemGroup>
+      <ResolvedFileToPublish
+        Remove="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.AssetType)' == 'native' and '%(ResolvedFileToPublish.Extension)' == '.pdb'"
+      />
+    </ItemGroup>
   </Target>
 
   <!--
