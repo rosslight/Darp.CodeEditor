@@ -30,8 +30,6 @@ unzip -p "$work/feed/Darp.CodeEditor.CSharpScript.Runner.$version.nupkg" tools/c
     { echo "The packed runner doesn't pin its interfaces." >&2; exit 1; }
 cd "$work"
 export DarpCodeEditorVersion=$version
-DarpStreamJsonRpcVersion=$(sed -n 's/.*Include="StreamJsonRpc" Version="\([^"]*\)".*/\1/p' "$repo/Directory.Packages.props")
-export DarpStreamJsonRpcVersion
 # A package in two versions, of which only the second needs another package at run time, and one with a native library.
 export ConsumerPackageVersion=1.0.0-${version#*-} ConsumerVersionedNew=2.0.0-${version#*-}
 dotnet pack Native -c Release -o feed "-p:Version=$ConsumerPackageVersion"
@@ -269,7 +267,7 @@ fi
 echo "=== What must fail"
 expect_failure Incompatible/App NU1107
 expect_failure SharedFramework/App Microsoft.AspNetCore.App
-expect_failure NewerBridge/App "NU1605.*Nerdbank.Streams"
+expect_failure NewerBridge/App "NU1605.*Nerdbank.MessagePack"
 
 # The helpers' runtime, ReadyToRun compiler and app host come from the app's restore when its project sets
 # PublishReadyToRun: a build or publish without restore then needs no package from the internet, only those of this

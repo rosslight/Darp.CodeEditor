@@ -1,0 +1,146 @@
+using System.Buffers;
+using Nerdbank.MessagePack;
+using PolyType;
+using PolyType.Abstractions;
+
+namespace Darp.CodeEditor.CSharpScript.Runner;
+
+/// <summary>The methods of a bridge interface, by name, from its shape.</summary>
+internal static class RpcMethods<T>
+    where T : IShapeable<T>
+{
+    public static readonly IReadOnlyDictionary<string, RpcMethod> ByName = T.GetTypeShape()
+        .Methods.Select(m => (RpcMethod)m.Accept(RpcMethod.Builder)!)
+        .ToDictionary(m => m.Name);
+}
+
+/// <summary>
+/// A bridge method, by its shape: how a call writes its arguments and reads its result, and how the other side reads
+/// the arguments and invokes it. The arguments are a MessagePack array, without the token: the side that answers passes
+/// its own.
+/// </summary>
+internal abstract class RpcMethod
+{
+    internal static readonly TypeShapeVisitor Builder = new MethodBuilder();
+
+    private static readonly MessagePackSerializer s_serializer = SessionWire.Serializer;
+
+    private readonly IMethodShape _shape;
+
+    private RpcMethod(IMethodShape shape) => _shape = shape;
+
+    public string Name => _shape.Name;
+
+    /// <summary>Writes a proxy's arguments, which come without the token.</summary>
+    public ReadOnlyMemory<byte> WriteArguments(object?[] arguments)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new MessagePackWriter(buffer);
+        writer.WriteArrayHeader(arguments.Length);
+        int next = 0;
+        foreach (IParameterShape parameter in _shape.Parameters.Where(p => !IsToken(p.ParameterType)))
+            s_serializer.SerializeObject(ref writer, arguments[next++], parameter.ParameterType);
+        writer.Flush();
+        return buffer.WrittenMemory;
+    }
+
+    public TResult ReadResult<TResult>(ReadOnlyMemory<byte> payload) =>
+        s_serializer.Deserialize(payload, (ITypeShape<TResult>)_shape.ReturnType)!;
+
+    /// <summary>Invokes the method on <paramref name="target"/>, and writes its result.</summary>
+    public abstract ValueTask<ReadOnlyMemory<byte>> InvokeAsync(
+        object target,
+        ReadOnlyMemory<byte> arguments,
+        CancellationToken cancellationToken
+    );
+
+    private static bool IsToken(ITypeShape type) => type.Type == typeof(CancellationToken);
+
+    private delegate void ArgumentReader<TArguments>(
+        ref TArguments arguments,
+        ref MessagePackReader reader,
+        CancellationToken cancellationToken
+    );
+
+    private sealed class Method<TTarget, TArguments, TResult> : RpcMethod
+    {
+        private readonly IMethodShape<TTarget, TArguments, TResult> _method;
+        private readonly MethodInvoker<TTarget?, TArguments, TResult> _invoke;
+        private readonly Func<TArguments> _createArguments;
+        private readonly ArgumentReader<TArguments>[] _parameters;
+        private readonly int _arity;
+
+        public Method(IMethodShape<TTarget, TArguments, TResult> method, ArgumentReader<TArguments>[] parameters)
+            : base(method)
+        {
+            _method = method;
+            _invoke = method.GetMethodInvoker();
+            _createArguments = method.GetArgumentStateConstructor();
+            _parameters = parameters;
+            _arity = method.Parameters.Count(p => !IsToken(p.ParameterType));
+        }
+
+        public override async ValueTask<ReadOnlyMemory<byte>> InvokeAsync(
+            object target,
+            ReadOnlyMemory<byte> arguments,
+            CancellationToken cancellationToken
+        )
+        {
+            TArguments state = ReadArguments(arguments, cancellationToken);
+            TTarget? instance = (TTarget)target;
+            TResult result = await _invoke(ref instance, ref state).ConfigureAwait(false);
+            // The token is the method's alone: a result it returned is sent, even after a cancellation.
+            return _method.IsVoidLike ? default : WriteResult(result);
+        }
+
+        private TArguments ReadArguments(ReadOnlyMemory<byte> arguments, CancellationToken cancellationToken)
+        {
+            TArguments state = _createArguments();
+            var reader = new MessagePackReader(arguments);
+            int count = reader.ReadArrayHeader();
+            if (count != _arity)
+                throw new MissingMethodException($"The other side has no method {Name} with {count} arguments.");
+            foreach (ArgumentReader<TArguments> parameter in _parameters)
+                parameter(ref state, ref reader, cancellationToken);
+            return state;
+        }
+
+        private ReadOnlyMemory<byte> WriteResult(TResult result)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            var writer = new MessagePackWriter(buffer);
+            s_serializer.Serialize(ref writer, result, _method.ReturnType);
+            writer.Flush();
+            return buffer.WrittenMemory;
+        }
+    }
+
+    /// <summary>Builds a method from its shape, with a reader for each parameter.</summary>
+    private sealed class MethodBuilder : TypeShapeVisitor
+    {
+        public override object? VisitMethod<TTarget, TArguments, TResult>(
+            IMethodShape<TTarget, TArguments, TResult> method,
+            object? state = null
+        ) =>
+            new Method<TTarget, TArguments, TResult>(
+                method,
+                [.. method.Parameters.Select(p => (ArgumentReader<TArguments>)p.Accept(this)!)]
+            );
+
+        public override object? VisitParameter<TArguments, TParameter>(
+            IParameterShape<TArguments, TParameter> parameter,
+            object? state = null
+        )
+        {
+            Setter<TArguments, TParameter> set = parameter.GetSetter();
+            ITypeShape<TParameter> type = parameter.ParameterType;
+            if (IsToken(type))
+                return new ArgumentReader<TArguments>(
+                    (ref arguments, ref _, token) => set(ref arguments, (TParameter)(object)token)
+                );
+            return new ArgumentReader<TArguments>(
+                (ref arguments, ref reader, _) => set(ref arguments, s_serializer.Deserialize(ref reader, type)!)
+            );
+        }
+    }
+}

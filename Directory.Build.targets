@@ -20,4 +20,13 @@
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
+
+  <!-- A reference to the script bridge's package brings its proxy generator, as the package does. -->
+  <ItemGroup Condition="@(ProjectReference->AnyHaveMetadataValue('Filename', 'Darp.CodeEditor.CSharpScript.Runner.Abstractions'))">
+    <ProjectReference
+      Include="$(MSBuildThisFileDirectory)src\Darp.CodeEditor.CSharpScript.Runner.Generator\Darp.CodeEditor.CSharpScript.Runner.Generator.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+  </ItemGroup>
 </Project>

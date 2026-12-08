@@ -1,14 +1,11 @@
 using Darp.CodeEditor.CSharpScript.Runner;
 using Microsoft.Extensions.Logging;
 using PolyType;
-using StreamJsonRpc;
-
-[assembly: ExportRpcContractProxies]
 
 namespace ConsumerWebHost;
 
 /// <summary>The app's half of the bridge.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IWebHostApp
 {
     /// <summary>Receives what a script wrote.</summary>
@@ -16,7 +13,7 @@ public partial interface IWebHostApp
 }
 
 /// <summary>The session's half of the bridge, which this script API doesn't use.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IWebHostSession;
 
 /// <summary>What scripts see. It builds on a type of the logging abstractions, so loading it needs them.</summary>

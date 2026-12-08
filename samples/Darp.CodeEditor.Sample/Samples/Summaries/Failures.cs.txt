@@ -32,7 +32,7 @@ catch (CSharpScriptException failure)
         : null;
     WriteOutput($"{failure.ScriptExceptionType}: {failure.Message}", link);
 }
-catch (ConnectionLostException) when (session is not null)
+catch (CSharpScriptConnectionLostException) when (session is not null)
 {
     // The session's process ended, and every run in it. Exited says why.
     CSharpScriptSessionExit exit = await session.Exited;

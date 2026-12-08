@@ -1,6 +1,5 @@
 using Darp.CodeEditor.CSharpScript;
 using Darp.CodeEditor.CSharpScript.Runner;
-using StreamJsonRpc;
 using UseCases.ScriptApi;
 using UseCases.Startup;
 
@@ -13,10 +12,11 @@ namespace UseCases.Failures;
 //   OperationCanceledException before the app stopped the run, such as a timeout inside the script. The session
 //   stays usable.
 // - A script that ignores its stop token never ends. The app decides how long to wait, then kills the session: every
-//   script in it ends, and RunToEndAsync throws ConnectionLostException rather than reporting a clean stop.
-// - A crash ends the session the same way. Runs and calls on Remote then fail with StreamJsonRpc's
-//   ConnectionLostException; the session's Exited task says why. Sessions don't restart by themselves: the app
-//   starts a new one.
+//   script in it ends, and RunToEndAsync throws CSharpScriptConnectionLostException rather than reporting a clean
+//   stop.
+// - A crash ends the session the same way. Runs and calls on Remote then fail with
+//   CSharpScriptConnectionLostException; the session's Exited task says why. Sessions don't restart by themselves:
+//   the app starts a new one.
 
 /// <summary>Runs scripts in a session and reports what went wrong.</summary>
 public sealed class GuardedRuns
@@ -56,7 +56,7 @@ public sealed class GuardedRuns
                 $"The script failed: {exception.ScriptExceptionType}: {exception.Message}\n{exception.ScriptStackTrace}"
             );
         }
-        catch (ConnectionLostException)
+        catch (CSharpScriptConnectionLostException)
         {
             CSharpScriptSessionExit exit = await _session.Exited;
             _report(

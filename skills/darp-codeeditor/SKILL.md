@@ -89,9 +89,10 @@ separate process, a session. Guide: <https://rosslight.github.io/Darp.CodeEditor
 Talk to the app and Failures samples of the sample app run scripts:
 <https://github.com/rosslight/Darp.CodeEditor/tree/main/samples/Darp.CodeEditor.Sample>.
 
-- **Projects:** a bridge project with two `[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`
-  interfaces and `[assembly: ExportRpcContractProxies]`; a runner-side project with the session object and the globals,
-  which references `Darp.CodeEditor.CSharpScript.Runner.Abstractions`, not the runner package. The app marks both with
+- **Projects:** a bridge project with two `partial` interfaces marked
+  `[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`, which generates their proxies at
+  build time; a runner-side project with the session object and the globals. Both reference
+  `Darp.CodeEditor.CSharpScript.Runner.Abstractions`, not the runner package. The app marks both with
   `CSharpScriptReference="true"`, and so each `PackageReference` that scripts use directly. With
   `GenerateDocumentationFile` in the script API's projects, hover and completion show their docs.
 - **Session object:** implements the session side, `IScriptSessionObject<TSelf, TAppSide>` and one
@@ -114,8 +115,8 @@ Talk to the app and Failures samples of the sample app run scripts:
   it has one, is in `ScriptSnapshot`: map it with the compiled document's `MapToCurrent` only when that is the
   compilation's `Snapshot`, and select it only while the editor shows that document. A stopped run throws
   `OperationCanceledException`, or completes normally if the script caught it. The session object's disposal failure is
-  `session.Exited`'s `DisposeException`. After `ConnectionLostException`, await `session.Exited` for the reason. A
-  session doesn't restart: stop using it once disposing begins, and start a new one.
+  `session.Exited`'s `DisposeException`. After `CSharpScriptConnectionLostException`, await `session.Exited` for the
+  reason. A session doesn't restart: stop using it once disposing begins, and start a new one.
 - **Publishing:** framework-dependent, `SelfContained=true` or `PublishAot=true`. The helpers run on the installed .NET,
   on `dotnet/`, which a self-contained app is published framework-dependent on, or on a NativeAOT app's `dotnet/` of
   their own. Scripts use the app's DLLs, or a NativeAOT app's `helpers/script-api/`. `PublishTrimmed` or

@@ -8,6 +8,5 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner.Abstractions" Version="$(DarpCodeEditorVersion)" />
-    <PackageReference Include="StreamJsonRpc" Version="$(DarpStreamJsonRpcVersion)" />
   </ItemGroup>
 </Project>

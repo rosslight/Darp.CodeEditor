@@ -19,7 +19,7 @@
       the session object see the same types.
     -->
     <ProjectReference Include="..\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
-    <PackageReference Include="StreamJsonRpc" />
+    <PackageReference Include="Nerdbank.MessagePack" />
   </ItemGroup>
   <!-- NuGet excludes Avalonia's assets from the reference above, but not its source generator. -->
   <Target Name="RemoveAvaloniaGenerators" BeforeTargets="CoreCompile">

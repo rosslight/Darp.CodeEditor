@@ -5,8 +5,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using Darp.CodeEditor.CSharpScript.Runner;
 using PolyType;
-using StreamJsonRpc;
-using StreamJsonRpc.Protocol;
 
 (Stream input, Stream output) = RunnerPipes.TakeConnection();
 
@@ -39,46 +37,56 @@ Environment.Exit(0);
 
 /// <summary>One session in this process: the session object, its runs and the end of the session.</summary>
 internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
-    where TApp : class, IShapeable<TApp>
-    where TSide : class, IShapeable<TSide>
+    where TApp : class, IScriptBridge<TApp>
+    where TSide : class, IScriptBridge<TSide>
     where TSession : class, TSide, IScriptSessionObject<TSession, TApp>
 {
-    private readonly RunnerRpc _rpc;
+    private readonly RpcConnection _rpc;
     private readonly ConcurrentDictionary<int, ActiveRun> _runs = new();
+
+    /// <summary>
+    /// Admits calls into the session object, so that a closing session refuses new ones and waits until those it
+    /// admitted are answered.
+    /// </summary>
+    private readonly CallGate _sessionCalls = new();
+
+    /// <summary>The loaded scripts, with the run whose request brought them.</summary>
+    private readonly ConcurrentDictionary<Assembly, int> _scripts = new();
+
     private TSession? _session;
 
-    private Runner(RunnerRpc rpc) => _rpc = rpc;
+    private Runner(Stream output, Stream input)
+    {
+        _rpc = new RpcConnection(
+            new FramedTransport(output, input),
+            static failure => new ScriptBridgeException(failure.Type, failure.Message, failure.Stack),
+            Failure,
+            ownCancellationFails: false,
+            static () => Task.CompletedTask
+        );
+        _rpc.AddTarget<IRunnerControl>(this, SessionWire.ControlPrefix);
+    }
 
     /// <summary>Serves the connection until it ends.</summary>
     public static async Task ListenAsync(Stream output, Stream input)
     {
-        using var rpc = new RunnerRpc(SessionWire.Handler<TApp, TSide>(output, input));
-        rpc.AllowModificationWhileListening = true;
-        rpc.AddLocalRpcTarget(
-            RpcTargetMetadata.FromShape<IRunnerControl>(),
-            new Runner<TApp, TSide, TSession>(rpc),
-            new JsonRpcTargetOptions
-            {
-                MethodNameTransform = CommonMethodNameTransforms.Prepend(SessionWire.ControlPrefix),
-            }
-        );
-        rpc.StartListening();
-        await rpc.Completion.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var runner = new Runner<TApp, TSide, TSession>(output, input);
+        runner._rpc.Start();
+        await runner._rpc.Ended.ConfigureAwait(false);
     }
 
     public Task<RunFailure?> InitializeAsync()
     {
         try
         {
-            TSession session = TSession.Create(SessionWire.Proxy<TApp>(_rpc));
+            TSession session = TSession.Create(_rpc.Proxy<TApp>());
             _session = session;
-            _rpc.SessionType = session.GetType();
-            _rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<TSide>(), session, null);
+            _rpc.AddTarget<TSide>(session, gate: _sessionCalls);
             return Task.FromResult<RunFailure?>(null);
         }
         catch (Exception e)
         {
-            return Task.FromResult<RunFailure?>(_rpc.Failure(e));
+            return Task.FromResult<RunFailure?>(Failure(e));
         }
     }
 
@@ -108,7 +116,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
 
     public async Task<RunFailure?> CloseAsync()
     {
-        Task calls = _rpc.RefuseCalls();
+        Task calls = _sessionCalls.CloseAsync();
         foreach (ActiveRun run in _runs.Values)
             _ = run.CancelAsync();
         await Task.WhenAll(_runs.Values.Select(r => r.End)).ConfigureAwait(false);
@@ -120,7 +128,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         }
         catch (Exception e)
         {
-            return _rpc.Failure(e);
+            return Failure(e);
         }
     }
 
@@ -144,7 +152,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             globals = kind.CreateGlobals(_session, run.Stop.Token);
             // Script assemblies stay loaded for the session, so that callbacks a run left behind keep working.
             Assembly script = AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(request.Image));
-            _rpc.Scripts[script] = request.Id;
+            _scripts[script] = request.Id;
             MethodInfo entry = script
                 .GetType(request.EntryType, throwOnError: true)!
                 .GetMethod(request.EntryMethod, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -196,7 +204,7 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         void Fail(Exception exception)
         {
             failures.Add(exception);
-            reported.Add(_rpc.Failure(exception));
+            reported.Add(Failure(exception));
         }
 
         async Task AttemptAsync(Func<Task> step)
@@ -210,6 +218,23 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
                 Fail(e);
             }
         }
+    }
+
+    /// <summary>A failure as it crosses to the app, with the innermost frame in a script's own code.</summary>
+    private RunFailure Failure(Exception exception)
+    {
+        StackFrame? frame = new StackTrace(exception, fNeedFileInfo: true)
+            .GetFrames()
+            .FirstOrDefault(f => f.GetFileLineNumber() > 0 && IsScript(f));
+        return RunFailure.Of(
+            exception,
+            frame is null ? 0 : _scripts[frame.GetMethod()!.Module.Assembly],
+            frame?.GetFileLineNumber() ?? 0,
+            Math.Max(1, frame?.GetFileColumnNumber() ?? 0)
+        );
+
+        bool IsScript(StackFrame candidate) =>
+            candidate.GetMethod()?.Module.Assembly is { } assembly && _scripts.ContainsKey(assembly);
     }
 
     private static T? ReadInput<T>(byte[] bytes)
@@ -282,118 +307,5 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
             lock (_lock)
                 return _cancelling ??= Stop.CancelAsync();
         }
-    }
-}
-
-/// <summary>
-/// The runner's end of the connection: it knows calls into the session object from their target, so that a closing
-/// session refuses new ones and waits until the replies of those it admitted are written.
-/// </summary>
-internal sealed class RunnerRpc(IJsonRpcMessageHandler handler) : JsonRpc(handler)
-{
-    private readonly Lock _lock = new();
-    private readonly HashSet<RequestId> _unanswered = [];
-    private int _admitted;
-    private TaskCompletionSource? _closing;
-
-    /// <summary>The session object's type, once it exists.</summary>
-    public Type? SessionType { get; set; }
-
-    /// <summary>The loaded scripts, with the run whose request brought them.</summary>
-    public ConcurrentDictionary<Assembly, int> Scripts { get; } = new();
-
-    /// <summary>Refuses calls into the session object. Completes when those admitted have been answered.</summary>
-    public Task RefuseCalls()
-    {
-        lock (_lock)
-        {
-            _closing ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (_admitted == 0)
-                _closing.TrySetResult();
-            return _closing.Task;
-        }
-    }
-
-    protected override async ValueTask<JsonRpcMessage> DispatchRequestAsync(
-        JsonRpcRequest request,
-        TargetMethod targetMethod,
-        CancellationToken cancellationToken
-    )
-    {
-        if (targetMethod.TargetObjectType != SessionType)
-            return await base.DispatchRequestAsync(request, targetMethod, cancellationToken).ConfigureAwait(false);
-        lock (_lock)
-        {
-            if (_closing is not null)
-            {
-                return new JsonRpcError
-                {
-                    RequestId = request.RequestId,
-                    Error = new JsonRpcError.ErrorDetail
-                    {
-                        Code = SessionWire.SessionClosing,
-                        Message = "The session is closing.",
-                    },
-                };
-            }
-            _admitted++;
-            if (!request.IsNotification)
-                _unanswered.Add(request.RequestId);
-        }
-        try
-        {
-            return await base.DispatchRequestAsync(request, targetMethod, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            // A notification gets no reply to wait for.
-            if (request.IsNotification)
-            {
-                lock (_lock)
-                    CallAnswered();
-            }
-        }
-    }
-
-    protected override void OnResponseSent(JsonRpcMessage response)
-    {
-        base.OnResponseSent(response);
-        lock (_lock)
-        {
-            if (response is IJsonRpcMessageWithId reply && _unanswered.Remove(reply.RequestId))
-                CallAnswered();
-        }
-    }
-
-    private void CallAnswered()
-    {
-        if (--_admitted == 0)
-            _closing?.TrySetResult();
-    }
-
-    /// <summary>A failure as it crosses to the app, with the innermost frame in a script's own code.</summary>
-    public RunFailure Failure(Exception exception)
-    {
-        StackFrame? frame = new StackTrace(exception, fNeedFileInfo: true)
-            .GetFrames()
-            .FirstOrDefault(f => f.GetFileLineNumber() > 0 && IsScript(f));
-        return new RunFailure(
-            exception.GetType().FullName ?? exception.GetType().Name,
-            exception.Message,
-            exception.StackTrace,
-            frame is null ? 0 : Scripts[frame.GetMethod()!.Module.Assembly],
-            frame?.GetFileLineNumber() ?? 0,
-            Math.Max(1, frame?.GetFileColumnNumber() ?? 0)
-        );
-
-        bool IsScript(StackFrame candidate) =>
-            candidate.GetMethod()?.Module.Assembly is { } assembly && Scripts.ContainsKey(assembly);
-    }
-
-    protected override JsonRpcError.ErrorDetail CreateErrorDetails(JsonRpcRequest request, Exception exception)
-    {
-        JsonRpcError.ErrorDetail detail = base.CreateErrorDetails(request, exception);
-        detail.Data = Failure(exception);
-        return detail;
     }
 }

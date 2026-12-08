@@ -4,5 +4,5 @@ namespace ConsumerNewerBridge;
 public static class Newer
 {
     /// <summary>The package's type.</summary>
-    public static readonly System.Type Stream = typeof(Nerdbank.Streams.FullDuplexStream);
+    public static readonly System.Type Serializer = typeof(Nerdbank.MessagePack.MessagePackSerializer);
 }

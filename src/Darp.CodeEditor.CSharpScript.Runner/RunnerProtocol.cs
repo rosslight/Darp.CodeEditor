@@ -1,15 +1,10 @@
-using System.Diagnostics.CodeAnalysis;
 using Nerdbank.MessagePack;
 using PolyType;
-using StreamJsonRpc;
-using StreamJsonRpc.Protocol;
-
-[assembly: ExportRpcContractProxies]
 
 namespace Darp.CodeEditor.CSharpScript.Runner;
 
 /// <summary>What the app asks of the runner itself, beside the script API's own bridge on the same connection.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 internal partial interface IRunnerControl
 {
     /// <summary>
@@ -47,26 +42,34 @@ internal sealed record RunRequest(
     string EntryMethod
 );
 
-/// <summary>A failure in the runner; <paramref name="Run"/> is 0 when no frame of a script is on its stack.</summary>
-internal sealed record RunFailure(string Type, string Message, string? Stack, int Run, int Line, int Column);
+/// <summary>
+/// A failure of a call or a run, as it crosses the connection; <paramref name="Run"/> is 0 when no frame of a script is
+/// on its stack, always in the app.
+/// </summary>
+[GenerateShape]
+internal sealed partial record RunFailure(string Type, string Message, string? Stack, int Run, int Line, int Column)
+{
+    /// <summary>A failure without a place in a script.</summary>
+    public static RunFailure Of(Exception exception) => Of(exception, 0, 0, 0);
+
+    /// <summary>A failure at a place in a script. Never throws: an exception that can't be read is its type alone.</summary>
+    public static RunFailure Of(Exception exception, int run, int line, int column)
+    {
+        string type = exception.GetType().FullName ?? exception.GetType().Name;
+        try
+        {
+            return new(type, exception.Message, exception.StackTrace, run, line, column);
+        }
+        // Its message or its stack threw.
+        catch (Exception)
+        {
+            return new(type, "The exception can't be described.", null, run, line, column);
+        }
+    }
+}
 
 /// <summary>How a run ended, and whether its script started before.</summary>
 internal sealed record RunOutcome(bool Started, bool Stopped, RunFailure[] Failures);
-
-/// <summary>The bridge's shapes, with the runner's own control contract.</summary>
-internal sealed class BridgeShapes : ITypeShapeProvider
-{
-    private readonly ITypeShapeProvider[] _providers;
-
-    public BridgeShapes(params ITypeShapeProvider[] providers) =>
-        _providers = [ControlShapes<IRunnerControl>(), .. providers];
-
-    private static ITypeShapeProvider ControlShapes<T>()
-        where T : IShapeable<T> => T.GetTypeShape().Provider;
-
-    public ITypeShape? GetTypeShape(Type type) =>
-        _providers.Select(p => p.GetTypeShape(type)).FirstOrDefault(s => s is not null);
-}
 
 /// <summary>The session's connection, as both ends set it up.</summary>
 internal static class SessionWire
@@ -74,38 +77,5 @@ internal static class SessionWire
     /// <summary>Control methods carry it, so that they can't collide with a script API's method.</summary>
     internal const string ControlPrefix = "darp/runner/";
 
-    /// <summary>The runner refused a call, because the session is closing.</summary>
-    internal const JsonRpcErrorCode SessionClosing = (JsonRpcErrorCode)(-32042);
-
     internal static readonly MessagePackSerializer Serializer = new();
-
-    internal static IJsonRpcMessageHandler Handler<TApp, TSide>(Stream output, Stream input)
-        where TApp : class, IShapeable<TApp>
-        where TSide : class, IShapeable<TSide> =>
-        new LengthHeaderMessageHandler(
-            output,
-            input,
-            new NerdbankMessagePackFormatter
-            {
-                TypeShapeProvider = new BridgeShapes(TApp.GetTypeShape().Provider, TSide.GetTypeShape().Provider),
-            }
-        );
-
-    /// <summary>A generated proxy of <typeparamref name="T"/>: the only kind that works in a NativeAOT app.</summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only generated proxies are allowed here.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only generated proxies are allowed here.")]
-    internal static T Proxy<T>(JsonRpc rpc)
-        where T : class =>
-        (T)
-            rpc.Attach(
-                typeof(T),
-                new JsonRpcProxyOptions
-                {
-                    ProxySource = JsonRpcProxyOptions.ProxyImplementation.AlwaysSourceGenerated,
-                    MethodNameTransform =
-                        typeof(T) == typeof(IRunnerControl)
-                            ? CommonMethodNameTransforms.Prepend(ControlPrefix)
-                            : static name => name,
-                }
-            );
 }

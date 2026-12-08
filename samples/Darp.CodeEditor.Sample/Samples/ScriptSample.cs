@@ -8,7 +8,6 @@ using Darp.CodeEditor.CSharpScript.Runner;
 using FluentAvalonia.UI.Controls;
 using Sample.ScriptApi;
 using Sample.Shell;
-using StreamJsonRpc;
 using ReportScriptSession = Darp.CodeEditor.CSharpScript.Runner.CSharpScriptSession<
     Sample.ScriptApi.IReportSession,
     Sample.ScriptApi.ReportSession
@@ -124,7 +123,7 @@ public sealed class ScriptSample : SampleBase
             Write(tab, $"{failure.ScriptExceptionType}: {failure.Message}", OutputKind.Error, link);
             Write(tab, $"failed after {Seconds(started):0.0} s", OutputKind.Error);
         }
-        catch (ConnectionLostException) when (session is not null)
+        catch (CSharpScriptConnectionLostException) when (session is not null)
         {
             // The session's process ended, and every run in it; Exited says why.
             CSharpScriptSessionExit exit = await session.Exited;
@@ -160,7 +159,7 @@ public sealed class ScriptSample : SampleBase
 
     /// <summary>
     /// Kills the sample's session, and with it every run in it: the only way to end a script that ignores its stop
-    /// token. The runs end with <see cref="ConnectionLostException"/>.
+    /// token. The runs end with <see cref="CSharpScriptConnectionLostException"/>.
     /// </summary>
     public async Task ForceStopAsync()
     {

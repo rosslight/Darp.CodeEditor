@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
 using Darp.CodeEditor.CSharpScript.Runner;
-using StreamJsonRpc;
 using UseCases.ScriptApi;
 using UseCases.Startup;
 
@@ -72,7 +71,7 @@ public sealed partial class ScriptEditorViewModel : ObservableObject, IAsyncDisp
         {
             WriteLine($"The script failed{Where(exception)}: {exception.ScriptExceptionType}: {exception.Message}");
         }
-        catch (ConnectionLostException)
+        catch (CSharpScriptConnectionLostException)
         {
             if (_session is { } session)
             {

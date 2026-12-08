@@ -1,6 +1,4 @@
 using Darp.CodeEditor.CSharpScript.Runner;
-using PolyType;
-using StreamJsonRpc;
 using UseCases.ScriptApi;
 
 namespace ScriptTests.Api;
@@ -50,22 +48,4 @@ public sealed class StoppedFactorySession
         stop.WaitHandle.WaitOne();
         throw new OperationCanceledException(stop);
     }
-}
-
-/// <summary>A bridge in an assembly without <c>[assembly: ExportRpcContractProxies]</c>.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
-public partial interface IUnexportedSide
-{
-    /// <summary>A call that never happens.</summary>
-    Task PingAsync(CancellationToken cancellationToken);
-}
-
-/// <summary>A session object on that bridge.</summary>
-public sealed class UnexportedSession : IUnexportedSide, IScriptSessionObject<UnexportedSession, IUnexportedSide>
-{
-    static UnexportedSession IScriptSessionObject<UnexportedSession, IUnexportedSide>.Create(IUnexportedSide app) =>
-        new();
-
-    /// <inheritdoc />
-    public Task PingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

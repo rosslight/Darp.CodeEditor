@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the bridge's proxy generator on sources in memory, beside PolyType's generator, as a build does. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.MTP" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="PolyType" GeneratePathProperty="true" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit.v3.aot" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Shouldly" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- What the bridges compile against. -->
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Generator\Darp.CodeEditor.CSharpScript.Runner.Generator.csproj" />
+    <Reference Include="$(PkgPolyType)\analyzers\dotnet\cs\PolyType.SourceGenerator.dll" />
+  </ItemGroup>
+</Project>

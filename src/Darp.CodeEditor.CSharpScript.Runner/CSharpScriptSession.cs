@@ -1,5 +1,4 @@
 using PolyType;
-using StreamJsonRpc;
 
 namespace Darp.CodeEditor.CSharpScript.Runner;
 
@@ -12,11 +11,11 @@ public static class CSharpScriptSession
     /// </summary>
     /// <typeparam name="TAppSide">
     /// The half of the bridge that the app implements and scripts call: an interface of the script API, marked
-    /// <c>[JsonRpcContract]</c> and <c>[GenerateShape]</c>.
+    /// <see cref="ScriptBridgeAttribute"/> and <c>[GenerateShape]</c>.
     /// </typeparam>
     /// <typeparam name="TSessionSide">
     /// The half of the bridge that the session object implements and the app calls: an interface of the script API,
-    /// marked <c>[JsonRpcContract]</c> and <c>[GenerateShape]</c>.
+    /// marked <see cref="ScriptBridgeAttribute"/> and <c>[GenerateShape]</c>.
     /// </typeparam>
     /// <typeparam name="TSessionObject">
     /// The session object's type, from an assembly marked <c>CSharpScriptReference</c>. The runner creates one
@@ -27,9 +26,7 @@ public static class CSharpScriptSession
     /// <param name="appSide">The app's half of the bridge. Calls arrive on any thread, until the session ends.</param>
     /// <param name="cancellationToken">Stops starting. It has no effect once the session is started.</param>
     /// <exception cref="InvalidOperationException">
-    /// The bridge's interfaces have no build-time proxies, because the script API lacks
-    /// <c>[assembly: ExportRpcContractProxies]</c>; checked in every build, so the mistake shows before a NativeAOT
-    /// app fails. Or the process did not start or answer in time; the message includes its standard error.
+    /// The process did not start or answer in time; the message includes its standard error.
     /// </exception>
     /// <exception cref="CSharpScriptException">The session object's <c>Create</c> threw. The process is ended.</exception>
     public static Task<CSharpScriptSession<TSessionSide, TSessionObject>> StartAsync<
@@ -37,8 +34,8 @@ public static class CSharpScriptSession
         TSessionSide,
         TSessionObject
     >(TAppSide appSide, CancellationToken cancellationToken = default)
-        where TAppSide : class, IShapeable<TAppSide>
-        where TSessionSide : class, IShapeable<TSessionSide>
+        where TAppSide : class, IScriptBridge<TAppSide>
+        where TSessionSide : class, IScriptBridge<TSessionSide>
         where TSessionObject : class, TSessionSide, IScriptSessionObject<TSessionObject, TAppSide> =>
         StartAsync<TAppSide, TSessionSide, TSessionObject>(
             appSide,
@@ -55,8 +52,8 @@ public static class CSharpScriptSession
         TSessionSide,
         TSessionObject
     >(TAppSide appSide, CSharpScriptSessionOptions options, CancellationToken cancellationToken = default)
-        where TAppSide : class, IShapeable<TAppSide>
-        where TSessionSide : class, IShapeable<TSessionSide>
+        where TAppSide : class, IScriptBridge<TAppSide>
+        where TSessionSide : class, IScriptBridge<TSessionSide>
         where TSessionObject : class, TSessionSide, IScriptSessionObject<TSessionObject, TAppSide> =>
         SessionConnection.OpenAsync<TAppSide, TSessionSide, TSessionObject>(appSide, options, cancellationToken);
 
@@ -67,7 +64,7 @@ public static class CSharpScriptSession
         CSharpScriptAssembly<TGlobals> script,
         CancellationToken cancellationToken = default
     )
-        where TSessionSide : class, IShapeable<TSessionSide>
+        where TSessionSide : class, IScriptBridge<TSessionSide>
         where TSessionObject : class, TSessionSide, IScriptGlobalsFactory<TGlobals, ValueTuple>
         where TGlobals : class =>
         session.Connection.StartRunAsync(script, typeof(ValueTuple).AssemblyQualifiedName ?? "", [], cancellationToken);
@@ -99,14 +96,14 @@ public static class CSharpScriptSession
     /// that no run is left without a handle. Afterwards, use <see cref="CSharpScriptRun.StopAsync"/>.
     /// </param>
     /// <exception cref="ObjectDisposedException">The session is being disposed.</exception>
-    /// <exception cref="ConnectionLostException">The session's process has ended.</exception>
+    /// <exception cref="CSharpScriptConnectionLostException">The session's process has ended.</exception>
     public static Task<CSharpScriptRun> StartScriptAsync<TSessionSide, TSessionObject, TGlobals, TInput>(
         this CSharpScriptSession<TSessionSide, TSessionObject> session,
         CSharpScriptAssembly<TGlobals> script,
         TInput input,
         CancellationToken cancellationToken = default
     )
-        where TSessionSide : class, IShapeable<TSessionSide>
+        where TSessionSide : class, IScriptBridge<TSessionSide>
         where TSessionObject : class, TSessionSide, IScriptGlobalsFactory<TGlobals, TInput>
         where TGlobals : class
         where TInput : IShapeable<TInput> =>
@@ -141,20 +138,22 @@ public static class CSharpScriptSession
 /// <see cref="Exited"/> says how. Disposing goes in this order:
 /// </para>
 /// <list type="number">
-/// <item>New runs throw <see cref="ObjectDisposedException"/>; new calls on <see cref="Remote"/> fail with
-/// <see cref="ConnectionLostException"/>.</item>
+/// <item>Calls on the app side that are in progress are refused at once: their callers in the runner get
+/// <see cref="CSharpScriptConnectionLostException"/>, their token is cancelled, and nothing waits for them. New runs
+/// throw <see cref="ObjectDisposedException"/>; new calls on <see cref="Remote"/> fail with
+/// <see cref="CSharpScriptConnectionLostException"/>.</item>
 /// <item>Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it.</item>
 /// <item>Calls on <see cref="Remote"/> that are already running in the session object finish.</item>
-/// <item>The session object is disposed. The app side still answers meanwhile.</item>
+/// <item>The session object is disposed. The app side still answers new calls meanwhile.</item>
 /// <item>The process ends.</item>
-/// <item>Calls on the app side that are still running see their token cancelled, and are awaited.</item>
+/// <item>Calls on the app side that are still running see their token cancelled. Nothing waits for them.</item>
 /// </list>
 /// <para>
 /// Steps 2 to 5 have <see cref="CSharpScriptSessionOptions.DisposeTimeout"/>; past it, the process is killed. A kill
 /// skips to step 5. After a kill or a crash the session cannot be used again: running scripts' runs end with
-/// <see cref="ConnectionLostException"/>, and so do calls on <see cref="Remote"/>. The process holds no compiler:
-/// <see cref="CSharpScriptServer"/> compiles. It is a child of the app: it ends when the app ends, even when the app is
-/// killed.
+/// <see cref="CSharpScriptConnectionLostException"/>, and so do calls on <see cref="Remote"/>. The process holds no
+/// compiler: <see cref="CSharpScriptServer"/> compiles. It is a child of the app: it ends when the app ends, even when
+/// the app is killed.
 /// </para>
 /// <para>
 /// A session keeps every script it ran loaded until it ends, so that callbacks a run left in the session object keep
@@ -165,7 +164,7 @@ public static class CSharpScriptSession
 /// <typeparam name="TSessionSide">The half of the bridge that the session object implements.</typeparam>
 /// <typeparam name="TSessionObject">The session object's type, which creates the globals of the session's runs.</typeparam>
 public sealed class CSharpScriptSession<TSessionSide, TSessionObject> : IAsyncDisposable
-    where TSessionSide : class, IShapeable<TSessionSide>
+    where TSessionSide : class, IScriptBridge<TSessionSide>
     where TSessionObject : class, TSessionSide
 {
     internal CSharpScriptSession(SessionConnection connection, TSessionSide remote)
@@ -186,24 +185,26 @@ public sealed class CSharpScriptSession<TSessionSide, TSessionObject> : IAsyncDi
     /// Completes once the process has ended, for any reason, before the session's runs and calls fail because of it:
     /// the session holds those failures back until it knows the exit, and kills a process whose connection broke but
     /// which does not exit. Completes once, with one reason; see <see cref="CSharpScriptSessionExitReason"/>. Never
-    /// faults. After a <see cref="ConnectionLostException"/>, await it to learn why the session ended.
+    /// faults. After a <see cref="CSharpScriptConnectionLostException"/>, await it to learn why the session ended.
     /// </summary>
     public Task<CSharpScriptSessionExit> Exited => Connection.Exited;
 
     /// <summary>
     /// Ends the process at once, and with it every script of the session; managed cleanup in the runner does not run.
-    /// Then cancels the app side's calls that are still running and waits for them. Completes when the process has
-    /// exited and those calls have returned; app code that ignores its token keeps it waiting. Safe to call again,
-    /// and cuts a <see cref="DisposeAsync"/> in progress short.
+    /// Completes once the process has exited. The app side's calls that are still running see their token cancelled.
+    /// It doesn't wait for the app side's methods, so one may await it, and may still be running when it returns. Safe
+    /// to call again, and cuts a <see cref="DisposeAsync"/> in progress short.
     /// </summary>
     public Task KillAsync() => Connection.KillAsync();
 
     /// <summary>
     /// Ends the session in the order described in the remarks, killing the process when the runner takes longer than
-    /// <see cref="CSharpScriptSessionOptions.DisposeTimeout"/>. Afterwards the app may drop its app side. Never throws
-    /// for failures in the runner, so that <c>await using</c> keeps the app's own exception: runs report theirs in
+    /// <see cref="CSharpScriptSessionOptions.DisposeTimeout"/>. Never throws for failures in the runner, so that
+    /// <c>await using</c> keeps the app's own exception: runs report theirs in
     /// <see cref="CSharpScriptRun.Completion"/>, and the session object's is in
-    /// <see cref="CSharpScriptSessionExit.DisposeException"/>. Safe after a kill or a crash, and to call again.
+    /// <see cref="CSharpScriptSessionExit.DisposeException"/>. Safe after a kill or a crash, and to call again. It
+    /// doesn't wait for the app side's methods, so one may await it, and may still be running when it returns. Each call
+    /// refuses the app side's calls in progress, as the first step does.
     /// </summary>
     public ValueTask DisposeAsync() => new(Connection.DisposeAsync());
 }
@@ -238,24 +239,25 @@ public sealed class CSharpScriptRun
     /// <summary>
     /// The run's startup: creating its globals, up to the runner's call of its script. Completes once the runner calls
     /// the script: its globals exist, and its code runs next. A short run may have ended by the time an <c>await</c> of
-    /// it resumes. A run that ends before that, such as when creating the
-    /// globals throws, ends it as it ends <see cref="Completion"/>. When the session's process ends, it fails with
-    /// <see cref="ConnectionLostException"/> unless the runner's report of the start was handled first: after a kill or
-    /// a crash, only a completed Startup tells that the runner called the script.
-    /// Settles no later than <see cref="Completion"/>. Awaiting it is optional: a failure of it is Completion's too.
+    /// it resumes. A run that ends before that, such as when creating the globals throws, ends it as it ends
+    /// <see cref="Completion"/>. When the session's process ends, it fails with
+    /// <see cref="CSharpScriptConnectionLostException"/> unless the runner's report of the start was handled first:
+    /// after a kill or a crash, only a completed Startup tells that the runner called the script. Settles no later than
+    /// <see cref="Completion"/>. Awaiting it is optional: a failure of it is Completion's too.
     /// </summary>
     public Task Startup { get; }
 
     /// <summary>
     /// Completes when the run has ended: its code has finished, its globals are disposed and the session object has
-    /// ended it. It completes normally; cancelled, when the script ended with an <see cref="OperationCanceledException"/>,
-    /// from any token, after its stop token was cancelled, and nothing failed; with <see cref="CSharpScriptException"/>
-    /// when creating the globals or the script threw, an <see cref="OperationCanceledException"/> before the stop token
-    /// was cancelled included, when a callback on the stop token threw, when disposing the globals threw, or when the
-    /// session object's <c>EndRunAsync</c> threw; or with <see cref="ConnectionLostException"/> when the session's
-    /// process ended first. A failure wins over a stop. When several throw, it holds each in that order: the factory or
-    /// the script, the stop token's callbacks, the disposal, then <c>EndRunAsync</c>. <c>await</c> throws the first,
-    /// and <c>Completion.Exception</c> has all. To only stop waiting, use <c>Completion.WaitAsync</c>.
+    /// ended it. It completes normally; cancelled, when the script ended with an
+    /// <see cref="OperationCanceledException"/>, from any token, after its stop token was cancelled, and nothing
+    /// failed; with <see cref="CSharpScriptException"/> when creating the globals or the script threw, an
+    /// <see cref="OperationCanceledException"/> before the stop token was cancelled included, when a callback on the
+    /// stop token threw, when disposing the globals threw, or when the session object's <c>EndRunAsync</c> threw; or
+    /// with <see cref="CSharpScriptConnectionLostException"/> when the session's process ended first. A failure wins
+    /// over a stop. When several throw, it holds each in that order: the factory or the script, the stop token's
+    /// callbacks, the disposal, then <c>EndRunAsync</c>. <c>await</c> throws the first, and <c>Completion.Exception</c>
+    /// has all. To only stop waiting, use <c>Completion.WaitAsync</c>.
     /// </summary>
     public Task Completion { get; }
 
@@ -275,9 +277,10 @@ public sealed class CSharpScriptRun
     /// <summary>
     /// Waits until the run has ended, and stops it when <paramref name="stopToken"/> is cancelled first, as
     /// <see cref="StopAsync"/> does. Throws what <see cref="Completion"/> throws, also after stopping:
-    /// <see cref="OperationCanceledException"/> when the script stopped, <see cref="ConnectionLostException"/> when the
-    /// session was killed, <see cref="CSharpScriptException"/> when the script failed while stopping, and nothing when
-    /// it caught its cancellation and returned.
+    /// <see cref="OperationCanceledException"/> when the script stopped,
+    /// <see cref="CSharpScriptConnectionLostException"/> when the session was killed,
+    /// <see cref="CSharpScriptException"/> when the script failed while stopping, and nothing when it caught its
+    /// cancellation and returned.
     /// </summary>
     /// <param name="stopToken">Stops the run. To only stop waiting, use <c>Completion.WaitAsync</c> instead.</param>
     /// <param name="killSessionAfter">
@@ -405,15 +408,10 @@ public enum CSharpScriptSessionExitReason
 /// <summary>
 /// Code in the runner threw: a script, its globals, or the session object during a call from the app.
 /// </summary>
-/// <remarks>
-/// The session's connection turns such failures into this exception through StreamJsonRpc's error hook. It derives
-/// from <see cref="RemoteInvocationException"/>, which StreamJsonRpc's proxies throw for failed calls, so code that
-/// catches that keeps working.
-/// </remarks>
-public sealed class CSharpScriptException : RemoteInvocationException
+public sealed class CSharpScriptException : Exception
 {
     internal CSharpScriptException(RunFailure failure, TextSnapshot? snapshot)
-        : base(failure.Message, (int)StreamJsonRpc.Protocol.JsonRpcErrorCode.InvocationError, (object?)null)
+        : base(failure.Message)
     {
         ScriptExceptionType = failure.Type;
         ScriptStackTrace = failure.Stack;
@@ -441,4 +439,14 @@ public sealed class CSharpScriptException : RemoteInvocationException
     /// <see cref="CodeDocument.MapToCurrent"/>. Set exactly when <see cref="ScriptPosition"/> is.
     /// </summary>
     public TextSnapshot? ScriptSnapshot { get; }
+}
+
+/// <summary>
+/// A session can't take a run or a call: its process has ended, or it is being disposed. Await
+/// <see cref="CSharpScriptSession{TSessionSide, TSessionObject}.Exited"/> to learn why the session ended.
+/// </summary>
+public sealed class CSharpScriptConnectionLostException : Exception
+{
+    internal CSharpScriptConnectionLostException(string message, Exception? innerException = null)
+        : base(message, innerException) { }
 }

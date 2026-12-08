@@ -21,11 +21,8 @@
     />
   </ItemGroup>
   <ItemGroup>
-    <!--
-      Part of the public API: the bridge's interfaces are StreamJsonRpc contracts, their failures are its exceptions,
-      and PolyType shapes describe them for NativeAOT.
-    -->
-    <PackageReference Include="StreamJsonRpc" />
+    <!-- The connection's format. PolyType, whose shapes describe the bridge, comes with the abstractions. -->
+    <PackageReference Include="Nerdbank.MessagePack" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darp.CodeEditor.CSharpScript.Runner.Process" />
