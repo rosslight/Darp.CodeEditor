@@ -10,6 +10,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <!-- prove.sh gives it a name with dots once. -->
     <AssemblyName Condition="'$(ConsumerName)' != ''">$(ConsumerName)</AssemblyName>
+    <!-- Two languages, which the script API's publish under NativeAOT takes from the app. -->
+    <SatelliteResourceLanguages>en;de</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Darp.CodeEditor.CSharpScript" Version="$(DarpCodeEditorVersion)" />
