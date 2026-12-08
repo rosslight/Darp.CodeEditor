@@ -1,13 +1,14 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 using Darp.CodeEditor.CSharpScript.Runner;
 using Darp.CodeEditor.Lsp;
 using Darp.CodeEditor.Tests;
 using Microsoft.Extensions.Logging;
+using PolyType;
+using PolyType.Abstractions;
 using ScriptTests.Api;
-using StreamJsonRpc;
-using StreamJsonRpc.Protocol;
-using StreamJsonRpc.Reflection;
 using UseCases.Communication;
 using UseCases.Failures;
 using UseCases.Headless;
@@ -280,20 +281,46 @@ public sealed class ScriptSessionTests
     }
 
     [Fact]
-    public async Task A_bridge_without_generated_proxies_fails_before_a_process_starts()
+    public async Task A_bridge_whose_shape_cant_be_read_fails_before_a_process_starts()
     {
-        var failure = await Should.ThrowAsync<InvalidOperationException>(() =>
-            CSharpScriptSession.StartAsync<IUnexportedSide, IUnexportedSide, UnexportedSession>(
-                new UnexportedApp(),
-                Token
+        bool started = false;
+        await Should.ThrowAsync<TypeInitializationException>(() =>
+            SessionConnection.OpenAsync<IUnreadableApp, ISessionSide, Session>(
+                new UnreadableApp(),
+                new(),
+                Token,
+                (output, input) =>
+                {
+                    started = true;
+                    return new FramedTransport(output, input);
+                }
             )
         );
-        failure.Message.ShouldContain("ExportRpcContractProxies");
+        started.ShouldBeFalse();
     }
 
-    private sealed class UnexportedApp : IUnexportedSide
+    private sealed class UnreadableApp : IUnreadableApp;
+
+    [Fact]
+    public async Task A_session_that_ended_has_closed_its_pipes()
     {
-        public Task PingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        Stream? input = null;
+        Stream? output = null;
+        await using var session = await SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
+            new TestApp(),
+            new(),
+            Token,
+            (toRunner, fromRunner) =>
+            {
+                (output, input) = (toRunner, fromRunner);
+                return new FramedTransport(toRunner, fromRunner);
+            }
+        );
+
+        await Wait.ForAsync(session.KillAsync());
+
+        Should.Throw<ObjectDisposedException>(() => input.ShouldNotBeNull().ReadByte());
+        Should.Throw<ObjectDisposedException>(() => output.ShouldNotBeNull().WriteByte(0));
     }
 
     [Fact]
@@ -323,6 +350,29 @@ public sealed class ScriptSessionTests
         failure.ScriptPosition.ShouldNotBeNull().Line.ShouldBe(2);
         failure.ScriptSnapshot.ShouldBeSameAs(failing.Snapshot);
         (await session.Remote.GetStatusAsync(Token)).ShouldContain("no calculation");
+    }
+
+    [Fact]
+    public async Task A_script_exception_whose_message_throws_fails_its_run_and_the_session_still_ends()
+    {
+        await using var session = await Start();
+        CSharpScriptAssembly<ScriptGlobals> failing = await Compile(
+            """
+            throw new UnreadableException();
+
+            class UnreadableException : Exception
+            {
+                public override string Message => throw new InvalidOperationException("The message can't be read.");
+            }
+            """
+        );
+        CSharpScriptRun run = await session.StartScriptAsync(failing, new RunInput("one", "device"), Token);
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
+        await Wait.ForAsync(session.DisposeAsync().AsTask());
+
+        (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
+        failure.ScriptExceptionType.ShouldEndWith("UnreadableException");
     }
 
     [Fact]
@@ -369,7 +419,7 @@ public sealed class ScriptSessionTests
         }
         else
         {
-            await Should.ThrowAsync<ConnectionLostException>(() => run.Completion);
+            await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => run.Completion);
             session.Exited.IsCompletedSuccessfully.ShouldBeTrue();
             (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.StopTimedOut);
         }
@@ -393,15 +443,13 @@ public sealed class ScriptSessionTests
             new CSharpScriptSessionOptions { TimeProvider = clock },
             Token,
             (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                new GatedTransport(
+                    new FramedTransport(output, input),
                     write: async (message, _) =>
                     {
                         if (
-                            message is JsonRpcRequest
-                            {
-                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StopAsync)
-                            }
+                            message is
+                            { Kind: RpcKind.Call, Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StopAsync) }
                         )
                         {
                             stopWriting.TrySetResult();
@@ -484,7 +532,7 @@ public sealed class ScriptSessionTests
         run.Completion.IsCompleted.ShouldBeFalse();
 
         await Wait.ForAsync(session.KillAsync());
-        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Completion));
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(run.Completion));
         run.Startup.IsCompletedSuccessfully.ShouldBeTrue();
     }
 
@@ -519,8 +567,8 @@ public sealed class ScriptSessionTests
 
         await Wait.ForAsync(session.KillAsync());
 
-        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Startup));
-        await Should.ThrowAsync<ConnectionLostException>(() => run.Completion);
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(run.Startup));
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => run.Completion);
     }
 
     [Fact]
@@ -533,8 +581,8 @@ public sealed class ScriptSessionTests
 
         await Wait.ForAsync(session.KillAsync());
 
-        var lost = await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Startup));
-        (await Should.ThrowAsync<ConnectionLostException>(() => run.Completion)).ShouldBeSameAs(lost);
+        var lost = await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(run.Startup));
+        (await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => run.Completion)).ShouldBeSameAs(lost);
     }
 
     [Fact]
@@ -689,13 +737,13 @@ public sealed class ScriptSessionTests
             new CSharpScriptSessionOptions { Output = receive },
             Token,
             (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                new GatedTransport(
+                    new FramedTransport(output, input),
                     drop: message =>
                         message
-                            is JsonRpcRequest
-                            {
-                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StartupAsync)
+                            is {
+                                Kind: RpcKind.Call,
+                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.StartupAsync),
                             }
                 )
         );
@@ -712,7 +760,24 @@ public sealed class ScriptSessionTests
         await Should.ThrowAsync<ObjectDisposedException>(async () =>
             await session.StartScriptAsync(await Compile(""), new RunInput("late", "device"), Token)
         );
-        await Should.ThrowAsync<ConnectionLostException>(() => session.Remote.GetStatusAsync(Token));
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => session.Remote.GetStatusAsync(Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_session_whose_process_has_ended_says_so_to_new_calls_also_once_disposed(bool killFirst)
+    {
+        await using var session = await Start();
+        if (killFirst)
+            await Wait.ForAsync(session.KillAsync());
+
+        await Wait.ForAsync(session.DisposeAsync().AsTask());
+
+        var lost = await Should.ThrowAsync<CSharpScriptConnectionLostException>(() =>
+            session.Remote.GetStatusAsync(Token)
+        );
+        lost.Message.ShouldBe("The process has ended.");
     }
 
     [Fact]
@@ -736,38 +801,242 @@ public sealed class ScriptSessionTests
     }
 
     [Fact]
-    public async Task New_calls_are_refused_while_disposal_waits_for_an_app_call()
+    public async Task A_disposal_that_times_out_leaves_no_failure_unobserved()
+    {
+        var last = new InvalidOperationException("The last failure that nothing observed.");
+        var unobserved = new ConcurrentQueue<Exception>();
+        EventHandler<UnobservedTaskExceptionEventArgs> report = (_, e) =>
+        {
+            foreach (Exception failure in e.Exception.InnerExceptions)
+                unobserved.Enqueue(failure);
+        };
+        TaskScheduler.UnobservedTaskException += report;
+        try
+        {
+            await using var session = await Start(options: new() { DisposeTimeout = TimeSpan.Zero });
+            // It ignores its stop token, so the runner never answers the disposal.
+            CSharpScriptRun run = await session.StartScriptAsync(
+                await Compile("await Task.Delay(-1);"),
+                new RunInput("one", "device"),
+                Token
+            );
+            await Wait.ForAsync(session.DisposeAsync().AsTask());
+            (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.DisposeTimedOut);
+            await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => run.Completion);
+
+            // Finalizers report the faults that nothing observed: once this one is reported, so is the session's.
+            Abandon(last);
+            await Wait.UntilAsync(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                return unobserved.Contains(last);
+            });
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= report;
+        }
+        unobserved.ShouldNotContain(failure =>
+            failure.StackTrace != null && failure.StackTrace.Contains("ShutdownAsync")
+        );
+    }
+
+    [Fact]
+    public async Task A_start_cancelled_while_the_runner_initializes_leaves_no_failure_unobserved()
+    {
+        var last = new InvalidOperationException("The last failure that nothing observed.");
+        // The reason that the connection ends with, which the calls that fail for it carry.
+        var endOfOutput = new IOException("The runner's output ended.");
+        var unobserved = new ConcurrentQueue<Exception>();
+        EventHandler<UnobservedTaskExceptionEventArgs> report = (_, e) =>
+        {
+            foreach (Exception failure in e.Exception.InnerExceptions)
+                unobserved.Enqueue(failure);
+        };
+        TaskScheduler.UnobservedTaskException += report;
+        try
+        {
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            // The start's task isn't kept: through its cancellation, it would keep what it abandoned from being collected.
+            await Should.ThrowAsync<OperationCanceledException>(() =>
+                Wait.ForAsync(
+                    SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
+                        new TestApp(),
+                        new(),
+                        cancel.Token,
+                        (output, input) =>
+                            new GatedTransport(
+                                new FramedTransport(output, input),
+                                read: message => message is null ? Task.FromException(endOfOutput) : Task.CompletedTask,
+                                write: async (message, token) =>
+                                {
+                                    if (
+                                        message.Method
+                                        == SessionWire.ControlPrefix + nameof(IRunnerControl.InitializeAsync)
+                                    )
+                                    {
+                                        await cancel.CancelAsync();
+                                        await Task.Delay(Timeout.Infinite, token);
+                                    }
+                                }
+                            )
+                    )
+                )
+            );
+
+            // Finalizers report the faults that nothing observed: once this one is reported, so is the start's.
+            Abandon(last);
+            await Wait.UntilAsync(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                return unobserved.Contains(last);
+            });
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= report;
+        }
+        unobserved.ShouldNotContain(failure => failure.InnerException == endOfOutput);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Abandon(Exception failure) => _ = Task.FromException(failure);
+
+    [Fact]
+    public async Task Disposal_refuses_the_app_calls_in_progress_at_once_and_new_calls_on_Remote()
     {
         var entered = Gate();
+        var cancelled = Gate();
         var release = Gate();
+        var closed = Gate();
+        var finishClose = Gate();
+        long closeId = 0;
         var app = new TestApp(
-            receive: (_, _) =>
+            ask: async (_, token) =>
             {
                 entered.TrySetResult();
-                return release.Task;
+                using CancellationTokenRegistration registration = token.Register(() => cancelled.TrySetResult());
+                await release.Task;
+                return "late";
             }
         );
-        CSharpScriptAssembly<ReaderGlobals> script = await CompileAs(ScriptEnvironments.Reader, "await SendAsync(1);");
-        await using var session = await Start(app);
+        await using var session = await SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
+            app,
+            new(),
+            Token,
+            (output, input) =>
+                new GatedTransport(
+                    new FramedTransport(output, input),
+                    // The runner's answer to closing waits, and with it the disposal.
+                    read: async message =>
+                    {
+                        if (message is { Kind: RpcKind.Result, Id: var id } && id == Interlocked.Read(ref closeId))
+                        {
+                            closed.TrySetResult();
+                            await finishClose.Task;
+                        }
+                    },
+                    write: (message, _) =>
+                    {
+                        if (
+                            message is
+                            {
+                                Kind: RpcKind.Call,
+                                Method: SessionWire.ControlPrefix + nameof(IRunnerControl.CloseAsync)
+                            }
+                        )
+                            Interlocked.Exchange(ref closeId, message.Id);
+                        return Task.CompletedTask;
+                    }
+                )
+        );
         ISessionSide remote = session.Remote;
-        CSharpScriptRun run = await session.StartScriptAsync(script, Token);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await Compile("""await AskAsync("waiting");"""),
+            new RunInput("one", "device"),
+            Token
+        );
         await Wait.ForAsync(entered.Task);
 
         Task disposal = session.DisposeAsync().AsTask();
         try
         {
-            await Should.ThrowAsync<ConnectionLostException>(() => remote.GetStatusAsync(Token));
+            await Wait.ForAsync(cancelled.Task);
+            await Wait.ForAsync(closed.Task);
+            await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => remote.GetStatusAsync(Token));
             session.Exited.IsCompleted.ShouldBeFalse();
             disposal.IsCompleted.ShouldBeFalse();
+
+            finishClose.SetResult();
+            await Wait.ForAsync(disposal);
+            var failure = await Should.ThrowAsync<CSharpScriptException>(() => run.Completion);
+            failure.ScriptExceptionType.ShouldBe(typeof(CSharpScriptConnectionLostException).FullName);
+            failure.Message.ShouldBe("The session is closing.");
+            (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
         }
         finally
         {
-            release.SetResult();
+            finishClose.TrySetResult();
+            release.TrySetResult();
         }
+    }
 
-        await Wait.ForAsync(run.Completion);
-        await Wait.ForAsync(disposal);
-        (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
+    [Fact]
+    public async Task Disposal_waits_for_no_app_call_that_arrives_during_it_and_ignores_its_token()
+    {
+        var held = Gate();
+        var dispatch = Gate();
+        var entered = Gate();
+        var cancelled = Gate();
+        var release = Gate();
+        var app = new TestApp(
+            ask: async (_, token) =>
+            {
+                entered.TrySetResult();
+                using CancellationTokenRegistration registration = token.Register(() => cancelled.TrySetResult());
+                await release.Task;
+                return "";
+            }
+        );
+        CSharpScriptAssembly<ScriptGlobals> script = await Compile(
+            """_ = AskAsync("late"); await Task.Delay(-1, Stop);"""
+        );
+        await using var session = await SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
+            app,
+            new(),
+            Token,
+            (output, input) =>
+                new GatedTransport(
+                    new FramedTransport(output, input),
+                    // The call reaches the app side only once disposal has begun.
+                    read: async message =>
+                    {
+                        if (message is { Kind: RpcKind.Call, Method: nameof(IAppSide.AskAsync) })
+                        {
+                            held.TrySetResult();
+                            await dispatch.Task;
+                        }
+                    }
+                )
+        );
+        _ = session.StartScriptAsync(script, new RunInput("one", "device"), Token);
+        await Wait.ForAsync(held.Task);
+
+        Task disposal = session.DisposeAsync().AsTask();
+        dispatch.SetResult();
+        try
+        {
+            await Wait.ForAsync(entered.Task);
+            await Wait.ForAsync(disposal);
+            await Wait.ForAsync(cancelled.Task);
+            (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
     }
 
     [Fact]
@@ -789,9 +1058,15 @@ public sealed class ScriptSessionTests
             }
         );
         // The app's own gate would refuse the call first: this connection has none, like a call already on the wire.
-        using var rpc = new SessionRpc(SessionWire.Handler<IAppSide, ISessionSide>(process.Input, process.Output));
-        IRunnerControl control = SessionWire.Proxy<IRunnerControl>(rpc);
-        ISessionSide remote = SessionWire.Proxy<ISessionSide>(rpc);
+        var rpc = new RpcConnection(
+            new FramedTransport(process.Input, process.Output),
+            failure => new CSharpScriptException(failure, null),
+            RunFailure.Of,
+            ownCancellationFails: true,
+            () => Task.CompletedTask
+        );
+        IRunnerControl control = rpc.Proxy<IRunnerControl>(SessionWire.ControlPrefix);
+        ISessionSide remote = rpc.Proxy<ISessionSide>();
         var app = new TestApp(
             receive: (_, _) =>
             {
@@ -799,8 +1074,8 @@ public sealed class ScriptSessionTests
                 return release.Task;
             }
         );
-        rpc.AddLocalRpcTarget(RpcTargetMetadata.FromShape<IAppSide>(), app, null);
-        rpc.StartListening();
+        rpc.AddTarget<IAppSide>(app);
+        rpc.Start();
         (await Wait.ForAsync(control.InitializeAsync())).ShouldBeNull();
         await control.BeginAsync(
             new RunRequest(
@@ -819,7 +1094,7 @@ public sealed class ScriptSessionTests
         try
         {
             await Wait.ForAsync(closing.Task);
-            await Should.ThrowAsync<ConnectionLostException>(() => remote.GetStatusAsync(Token));
+            await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => remote.GetStatusAsync(Token));
             close.IsCompleted.ShouldBeFalse();
         }
         finally
@@ -842,11 +1117,11 @@ public sealed class ScriptSessionTests
             new(),
             Token,
             (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                new GatedTransport(
+                    new FramedTransport(output, input),
                     read: async message =>
                     {
-                        if (message is JsonRpcResult { RequestId: var id } && id == s_gatedReply)
+                        if (message is { Kind: RpcKind.Result, Id: var id } && id == s_gatedReply)
                         {
                             replyWaiting.TrySetResult();
                             await readReply.Task;
@@ -854,8 +1129,8 @@ public sealed class ScriptSessionTests
                     },
                     write: (message, _) =>
                     {
-                        if (message is JsonRpcRequest { Method: nameof(ISessionSide.CalculateManyAsync) } call)
-                            s_gatedReply = call.RequestId;
+                        if (message is { Kind: RpcKind.Call, Method: nameof(ISessionSide.CalculateManyAsync) })
+                            s_gatedReply = message.Id;
                         return Task.CompletedTask;
                     }
                 )
@@ -874,7 +1149,7 @@ public sealed class ScriptSessionTests
         (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
     }
 
-    private static RequestId s_gatedReply;
+    private static long s_gatedReply;
 
     [Theory]
     [InlineData(false)]
@@ -889,8 +1164,8 @@ public sealed class ScriptSessionTests
             new(),
             Token,
             (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                new GatedTransport(
+                    new FramedTransport(output, input),
                     read: async message =>
                     {
                         if (message is null)
@@ -902,7 +1177,7 @@ public sealed class ScriptSessionTests
                     },
                     write: async (message, token) =>
                     {
-                        if (message is JsonRpcRequest { Method: nameof(ISessionSide.GetStatusAsync) })
+                        if (message is { Kind: RpcKind.Call, Method: nameof(ISessionSide.GetStatusAsync) })
                         {
                             writing.TrySetResult();
                             await endOfStream.Task;
@@ -925,7 +1200,7 @@ public sealed class ScriptSessionTests
         Task kill = session.KillAsync();
         try
         {
-            var error = await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(call));
+            var error = await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(call));
             if (!endOfStreamFirst)
                 error.InnerException.ShouldBeOfType<IOException>();
             session.Exited.IsCompletedSuccessfully.ShouldBeTrue();
@@ -939,16 +1214,64 @@ public sealed class ScriptSessionTests
     }
 
     [Fact]
-    public async Task A_kill_waits_for_an_app_call_that_was_already_on_the_pipe()
+    public async Task A_call_after_Exited_fails_as_lost_without_writing_its_arguments()
+    {
+        var endOfStream = Gate();
+        var finishRead = Gate();
+        int written = 0;
+        await using var session = await SessionConnection.OpenAsync<IAppSide, ISessionSide, Session>(
+            new TestApp(),
+            new(),
+            Token,
+            (output, input) =>
+                new GatedTransport(
+                    new FramedTransport(output, input),
+                    // The connection learns of the end only after the test's call.
+                    read: async message =>
+                    {
+                        if (message is null)
+                        {
+                            endOfStream.TrySetResult();
+                            await finishRead.Task;
+                        }
+                    },
+                    write: (message, _) =>
+                    {
+                        if (message is { Kind: RpcKind.Call, Method: nameof(ISessionSide.CalculateManyAsync) })
+                            Interlocked.Increment(ref written);
+                        return Task.CompletedTask;
+                    }
+                )
+        );
+        Task kill = session.KillAsync();
+        try
+        {
+            await Wait.ForAsync(session.Exited);
+            await Wait.ForAsync(endOfStream.Task);
+
+            await Should.ThrowAsync<CSharpScriptConnectionLostException>(() =>
+                Wait.ForAsync(session.Remote.CalculateManyAsync([1.0], Token))
+            );
+            Volatile.Read(ref written).ShouldBe(0);
+        }
+        finally
+        {
+            finishRead.TrySetResult();
+        }
+        await Wait.ForAsync(kill);
+    }
+
+    [Fact]
+    public async Task A_kill_cancels_an_app_call_that_was_already_on_the_pipe_without_waiting_for_it()
     {
         var buffered = Gate();
         var dispatch = Gate();
-        var entered = Gate();
+        var cancelled = Gate();
         var release = Gate();
         var app = new TestApp(
-            ask: async (_, _) =>
+            ask: async (_, token) =>
             {
-                entered.TrySetResult();
+                using CancellationTokenRegistration registration = token.Register(() => cancelled.TrySetResult());
                 await release.Task;
                 return "";
             }
@@ -959,11 +1282,11 @@ public sealed class ScriptSessionTests
             new(),
             Token,
             (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                new GatedTransport(
+                    new FramedTransport(output, input),
                     read: async message =>
                     {
-                        if (message is JsonRpcRequest { Method: nameof(IAppSide.AskAsync) })
+                        if (message is { Kind: RpcKind.Call, Method: nameof(IAppSide.AskAsync) })
                         {
                             buffered.TrySetResult();
                             await dispatch.Task;
@@ -978,18 +1301,16 @@ public sealed class ScriptSessionTests
         try
         {
             await Wait.ForAsync(session.Exited);
-            kill.IsCompleted.ShouldBeFalse();
             dispatch.TrySetResult();
-            await Wait.ForAsync(entered.Task);
-            kill.IsCompleted.ShouldBeFalse();
+            await Wait.ForAsync(cancelled.Task);
+            await Wait.ForAsync(kill);
         }
         finally
         {
             dispatch.TrySetResult();
             release.TrySetResult();
         }
-        await Wait.ForAsync(kill);
-        await Should.ThrowAsync<ConnectionLostException>(async () => await (await start).Completion);
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(async () => await (await start).Completion);
     }
 
     [Fact]
@@ -1006,9 +1327,9 @@ public sealed class ScriptSessionTests
                 return "";
             }
         );
-        // It ignores its stop token, so disposing can't get past this run.
+        // It ignores the refusal of its call and its stop token, so disposing can't get past this run.
         CSharpScriptAssembly<ScriptGlobals> script = await Compile(
-            """await AskAsync("waiting"); await Task.Delay(-1);"""
+            """try { await AskAsync("waiting"); } catch (Exception) { } await Task.Delay(-1);"""
         );
         await using var session = await Start(app);
         CSharpScriptRun run = await session.StartScriptAsync(script, new RunInput("one", "device"), Token);
@@ -1020,7 +1341,7 @@ public sealed class ScriptSessionTests
 
         await Wait.ForAsync(disposal);
         (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Killed);
-        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Completion));
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(run.Completion));
     }
 
     [Fact]
@@ -1049,15 +1370,190 @@ public sealed class ScriptSessionTests
 
         await Wait.ForAsync(session.KillAsync());
 
-        await Should.ThrowAsync<ConnectionLostException>(() => Wait.ForAsync(run.Completion));
-        await Should.ThrowAsync<ConnectionLostException>(() => remote.GetStatusAsync(Token));
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(run.Completion));
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => remote.GetStatusAsync(Token));
         (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Killed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_app_calls_cancellation_callback_may_wait_for_the_end_of_the_session(bool dispose)
+    {
+        var asked = Gate();
+        var waiting = Gate();
+        var release = Gate();
+        var started = new TaskCompletionSource<CSharpScriptSession<ISessionSide, Session>>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var app = new TestApp(
+            ask: (_, token) =>
+            {
+                var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                token.Register(() =>
+                {
+                    answer.SetResult("cancelled");
+                    // The call has returned; its callback goes on to wait for the end that cancelled it.
+                    Task end = End(started.Task.Result);
+                    waiting.TrySetResult();
+                    Task.WaitAny(end, release.Task);
+                });
+                asked.TrySetResult();
+                return answer.Task;
+            }
+        );
+        await using var session = await Start(app);
+        started.SetResult(session);
+        await session.StartScriptAsync(
+            await Compile("""await AskAsync("waiting");"""),
+            new RunInput("one", "device"),
+            Token
+        );
+        await Wait.ForAsync(asked.Task);
+
+        try
+        {
+            Task end = End(session);
+            await Wait.ForAsync(waiting.Task);
+            await Wait.ForAsync(end);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        (await session.Exited).Reason.ShouldBe(
+            dispose ? CSharpScriptSessionExitReason.Disposed : CSharpScriptSessionExitReason.Killed
+        );
+
+        Task End(CSharpScriptSession<ISessionSide, Session> ending) =>
+            dispose ? ending.DisposeAsync().AsTask() : ending.KillAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_app_side_method_may_await_the_end_of_its_own_session(bool dispose)
+    {
+        var returned = Gate();
+        var started = new TaskCompletionSource<CSharpScriptSession<ISessionSide, Session>>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var app = new TestApp(
+            ask: async (_, _) =>
+            {
+                CSharpScriptSession<ISessionSide, Session> own = await started.Task;
+                await (dispose ? own.DisposeAsync().AsTask() : own.KillAsync());
+                returned.SetResult();
+                return "";
+            }
+        );
+        // Not disposed here: the app side ends it, and a session that can't end would hang the test.
+        var session = await Start(app);
+        started.SetResult(session);
+        await session.StartScriptAsync(
+            await Compile("""await AskAsync("end the session");"""),
+            new RunInput("one", "device"),
+            Token
+        );
+
+        await Wait.ForAsync(returned.Task);
+
+        (await session.Exited).Reason.ShouldBe(
+            dispose ? CSharpScriptSessionExitReason.Disposed : CSharpScriptSessionExitReason.Killed
+        );
+    }
+
+    [Fact]
+    public async Task An_app_side_method_may_start_the_disposal_of_its_session_and_keep_working()
+    {
+        var disposing = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = Gate();
+        var returned = Gate();
+        var started = new TaskCompletionSource<CSharpScriptSession<ISessionSide, Session>>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var app = new TestApp(
+            ask: async (_, _) =>
+            {
+                CSharpScriptSession<ISessionSide, Session> own = await started.Task;
+                disposing.SetResult(Task.Run(() => own.DisposeAsync().AsTask()));
+                await release.Task;
+                returned.SetResult();
+                return "saved";
+            }
+        );
+        await using var session = await Start(app);
+        started.SetResult(session);
+        CSharpScriptRun run = await session.StartScriptAsync(
+            await Compile("""await AskAsync("save");"""),
+            new RunInput("one", "device"),
+            Token
+        );
+
+        try
+        {
+            await Wait.ForAsync(await Wait.ForAsync(disposing.Task));
+            (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
+            var failure = await Should.ThrowAsync<CSharpScriptException>(() => run.Completion);
+            failure.ScriptExceptionType.ShouldBe(typeof(CSharpScriptConnectionLostException).FullName);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await Wait.ForAsync(returned.Task);
+    }
+
+    [Fact]
+    public async Task Disposal_from_another_sessions_callback_ends_without_waiting_for_that_callback()
+    {
+        var sessionA = new TaskCompletionSource<CSharpScriptSession<ISessionSide, Session>>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var disposingA = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseB = Gate();
+        CSharpScriptAssembly<ScriptGlobals> ask = await Compile("""await AskAsync("question");""");
+        await using var b = await Start(
+            new TestApp(
+                ask: async (_, _) =>
+                {
+                    disposingA.SetResult((await sessionA.Task).DisposeAsync().AsTask());
+                    await releaseB.Task;
+                    return "B";
+                }
+            )
+        );
+        await using var a = await Start(
+            new TestApp(
+                ask: async (_, _) =>
+                {
+                    CSharpScriptRun inB = await b.StartScriptAsync(ask, new RunInput("B", "device"));
+                    await inB.Completion;
+                    return "A";
+                }
+            )
+        );
+        sessionA.SetResult(a);
+        CSharpScriptRun runA = await a.StartScriptAsync(ask, new RunInput("A", "device"), Token);
+
+        try
+        {
+            Task disposal = await Wait.ForAsync(disposingA.Task);
+            (await Wait.ForAsync(a.Exited)).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
+            await Wait.ForAsync(disposal);
+            var failure = await Should.ThrowAsync<CSharpScriptException>(() => runA.Completion);
+            failure.ScriptExceptionType.ShouldBe(typeof(CSharpScriptConnectionLostException).FullName);
+        }
+        finally
+        {
+            releaseB.TrySetResult();
+        }
     }
 
     [Fact]
     public async Task Disposal_lets_a_caller_cancel_a_call_that_is_still_outstanding()
     {
-        var request = new TaskCompletionSource<RequestId>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
         var gotReply = Gate();
         var release = Gate();
         var cancelled = Gate();
@@ -1066,14 +1562,14 @@ public sealed class ScriptSessionTests
             new(),
             Token,
             (output, input) =>
-                new GatedHandler(
-                    SessionWire.Handler<IAppSide, ISessionSide>(output, input),
+                new GatedTransport(
+                    new FramedTransport(output, input),
                     read: async message =>
                     {
                         if (
-                            message is JsonRpcResult result
+                            message is { Kind: RpcKind.Result }
                             && request.Task.IsCompletedSuccessfully
-                            && result.RequestId == await request.Task
+                            && message.Id == await request.Task
                         )
                         {
                             gotReply.TrySetResult();
@@ -1082,9 +1578,9 @@ public sealed class ScriptSessionTests
                     },
                     write: (message, _) =>
                     {
-                        if (message is JsonRpcRequest { Method: nameof(ISessionSide.GetStatusAsync) } status)
-                            request.TrySetResult(status.RequestId);
-                        if (message is JsonRpcRequest { Method: "$/cancelRequest" })
+                        if (message is { Kind: RpcKind.Call, Method: nameof(ISessionSide.GetStatusAsync) })
+                            request.TrySetResult(message.Id);
+                        if (message is { Kind: RpcKind.Cancel })
                             cancelled.TrySetResult();
                         return Task.CompletedTask;
                     }
@@ -1125,7 +1621,7 @@ public sealed class ScriptSessionTests
             Token
         );
         var failure = await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(run.Completion));
-        failure.ScriptExceptionType.ShouldBe(typeof(RemoteInvocationException).FullName);
+        failure.ScriptExceptionType.ShouldBe(typeof(ScriptBridgeException).FullName);
     }
 
     [Fact]
@@ -1338,7 +1834,7 @@ public sealed class ScriptSessionTests
         await using var session = await Start();
 
         // The crash can come before the runner confirms the start, which then fails as any call does.
-        await Should.ThrowAsync<ConnectionLostException>(async () =>
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(async () =>
         {
             CSharpScriptRun run = await session.StartScriptAsync(script, Token);
             await Wait.ForAsync(run.Completion);
@@ -1557,53 +2053,14 @@ public sealed class ScriptSessionTests
         public Task ReceiveAsync(string runId, double[] values, CancellationToken cancellationToken) =>
             _receive?.Invoke(runId, values) ?? Task.CompletedTask;
     }
+}
 
-    /// <summary>Stops a message on its way, so that a test can force the order of two events on the pipe.</summary>
-    private sealed class GatedHandler : IJsonRpcMessageHandler, IJsonRpcMessageBufferManager, IDisposable
-    {
-        private readonly IJsonRpcMessageHandler _inner;
-        private readonly Func<JsonRpcMessage?, Task>? _read;
-        private readonly Func<JsonRpcMessage, CancellationToken, Task>? _write;
-        private readonly Func<JsonRpcMessage, bool>? _drop;
+/// <summary>An app side whose shape the connection can't read: no generator wrote one.</summary>
+internal interface IUnreadableApp : IScriptBridge<IUnreadableApp>
+{
+    static ITypeShape<IUnreadableApp> IShapeable<IUnreadableApp>.GetTypeShape() =>
+        throw new NotSupportedException("The bridge has no shape.");
 
-        public GatedHandler(
-            IJsonRpcMessageHandler inner,
-            Func<JsonRpcMessage?, Task>? read = null,
-            Func<JsonRpcMessage, CancellationToken, Task>? write = null,
-            Func<JsonRpcMessage, bool>? drop = null
-        )
-        {
-            _inner = inner;
-            _read = read;
-            _write = write;
-            _drop = drop;
-        }
-
-        public bool CanRead => _inner.CanRead;
-
-        public bool CanWrite => _inner.CanWrite;
-
-        public IJsonRpcMessageFormatter Formatter => _inner.Formatter;
-
-        public void Dispose() => ((IDisposable)_inner).Dispose();
-
-        public void DeserializationComplete(JsonRpcMessage message) =>
-            ((IJsonRpcMessageBufferManager)_inner).DeserializationComplete(message);
-
-        public async ValueTask<JsonRpcMessage?> ReadAsync(CancellationToken cancellationToken)
-        {
-            JsonRpcMessage? message = await _inner.ReadAsync(cancellationToken);
-            if (_read is not null)
-                await _read(message);
-            return message;
-        }
-
-        public async ValueTask WriteAsync(JsonRpcMessage message, CancellationToken cancellationToken)
-        {
-            if (_write is not null)
-                await _write(message, cancellationToken);
-            if (_drop?.Invoke(message) is not true)
-                await _inner.WriteAsync(message, cancellationToken);
-        }
-    }
+    static IUnreadableApp IScriptBridge<IUnreadableApp>.CreateProxy(IScriptBridgeChannel channel) =>
+        throw new NotSupportedException("The bridge has no proxy.");
 }

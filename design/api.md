@@ -51,10 +51,9 @@ if (compilation.Succeeded)
   - The standard `RuntimeIdentifier`, `SelfContained`, `PublishAot` and `PublishReadyToRun`: they decide which .NET the C# helpers run on (section 6). With a runtime identifier the helpers are compiled with ReadyToRun unless `PublishReadyToRun=false`, which saves about 40 MB and starts them slower.
   - `PublishTrimmed` or `PublishSingleFile` without `PublishAot`: the publish leaves C# scripts out and warns with `DARPCS001`, which `NoWarn` silences.
   - `PublishCSharpScriptFrameworkDocs=false`: publishing leaves out the shared frameworks' XML docs, about 30 MB, which it otherwise puts in `helpers/framework-docs/`. Scripts then show docs only for the marked references that the app ships.
-- **StreamJsonRpc and PolyType** (#89), for the script API:
-  - its attributes: `[JsonRpcContract]` and `[GenerateShape]` on the two interfaces of a session's bridge, `[GenerateShape]` on the data they exchange, and `[assembly: ExportRpcContractProxies]` (section 7 has the checklist);
-  - the `IShapeable<T>` constraints on `CSharpScriptSession.StartAsync` and on a run's input. With them, NativeAOT apps call the bridge and copy the input without reflection, and the compiler rejects types without a shape;
-  - its exceptions for calls that fail, such as `ConnectionLostException`.
+- **PolyType** (#89), for the script API:
+  - its `[GenerateShape]` on the two interfaces of a session's bridge, beside this library's `[ScriptBridge]`, and on the data they exchange (section 7 has the checklist);
+  - its `IShapeable<T>`: the constraint on a run's input, and the base of `IScriptBridge<T>`, which `[ScriptBridge]` implements and `CSharpScriptSession.StartAsync` requires of both interfaces. With them, NativeAOT apps call the bridge and copy the input without reflection, and the compiler rejects types without a shape or a proxy.
 - **The resource key `CodeEditorColorTheme`**: the color theme of editors that don't set `ColorTheme` (section 2).
 
 **Languages.** A `CodeLanguage` says what kind of text a document holds: a TextMate grammar for colors and VS Code's
@@ -320,7 +319,7 @@ app starts.
 | `CodeEditor` | the view | | the visual tree; out of it, the editor drops its subscriptions, requests and rendering resources |
 | `CodeEditorViewState` | `SaveViewState` | the app, until it restores it | nothing to dispose |
 | `CSharpScriptSession` | the app, once per isolation boundary | the scripts it runs | `DisposeAsync`, or `KillAsync` |
-| The app side of a session's bridge | the app | the session's scripts | the app, once `DisposeAsync` or `KillAsync` has returned |
+| The app side of a session's bridge | the app | the session's scripts | the app, once `DisposeAsync` or `KillAsync` has returned and its methods have returned: neither waits for them |
 | The session object | the session, in its process | the app, through `Remote`, and the session's scripts | the session's `DisposeAsync`; lost on a kill or crash |
 | A run's globals | the session object's factory, per run | that run's script | the end of the run: the session disposes them before `Completion` |
 | A run's input | the app | that run's globals | the run; it is copied into the runner |
@@ -836,7 +835,7 @@ app's script environments.
 
 A **session** is one runner process, with a bridge between the app and its scripts, and one session object that the
 session's scripts share. The script API defines the bridge as two interfaces, one per direction, both
-`[JsonRpcContract]` and `[GenerateShape]`:
+`[ScriptBridge]` and `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`:
 
 - **The app side** (`IAppSide` in the use cases): the app implements it; scripts call it.
 - **The session side** (`ISessionSide`): the session object implements it in the runner; the app calls it through
@@ -891,10 +890,11 @@ once, so their types are the same on both sides. Two limits come with it:
 
 **Writing a script API.** The checklist, which the use cases' sample follows:
 
-1. A bridge project, analysed for NativeAOT, referencing StreamJsonRpc: the app side and the session side as
-   `partial` interfaces with `[JsonRpcContract]` and `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`,
-   their data as `[GenerateShape]` records, and `[assembly: ExportRpcContractProxies]`. Without that last line, a JIT
-   app works and a NativeAOT app fails on its first call; `StartAsync` therefore checks for it in every build.
+1. A bridge project, analysed for NativeAOT, referencing `Darp.CodeEditor.CSharpScript.Runner.Abstractions`: the app
+   side and the session side as `partial` interfaces with `[ScriptBridge]` and
+   `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`, and their data as `[GenerateShape]` records.
+   `[ScriptBridge]` generates each interface's proxy at build time. Its methods return `Task`, `Task<T>`, `ValueTask`
+   or `ValueTask<T>`, or `void` for a notification; the build fails with `DARPCS101` for a member a proxy can't carry.
 2. A runner-side project, not analysed for NativeAOT, referencing the bridge and
    `Darp.CodeEditor.CSharpScript.Runner.Abstractions`: the session type with `IScriptSessionObject`, a private
    constructor and a static `Create`, and one `IScriptGlobalsFactory` per kind of script it runs; the globals types as
@@ -903,7 +903,7 @@ once, so their types are the same on both sides. Two limits come with it:
    the session object keeps must not use a run's globals. Keep the factories cheap: acquire devices in the session's
    setup or later in the run, so that a factory that throws leaves nothing open. Report expected failures of the app
    side, such as a declined prompt, as result records: a script sees an app-side exception only as
-   `RemoteInvocationException` with its message. A script API without reflection-heavy drivers may be a single project.
+   `ScriptBridgeException`, with its type, message and stack trace. A script API without reflection-heavy drivers may be a single project.
 3. In the app, both projects referenced with `CSharpScriptReference="true"`, an environment per kind of script,
    `new CSharpScriptEnvironment<TGlobals> { … }`, and a one-line wrapper around `StartAsync`, like the use cases'
    `Scripting.StartSessionAsync`: C# can't infer its three type arguments.
@@ -918,7 +918,7 @@ methods on the session side, which the app calls before it starts scripts.
 so no run is left without a handle. Creating the globals is part of the run: a factory that hangs is stopped like the
 script, and one that throws ends the run's `Completion`. `run.Startup` completes once the globals exist and the
 runner calls the script; a run that ends before that ends it as it ends `Completion`. A process that ends fails it with
-`ConnectionLostException` unless the report of the start was handled first, so after a kill or a crash only a
+`CSharpScriptConnectionLostException` unless the report of the start was handled first, so after a kill or a crash only a
 completed `Startup` tells that the runner called the script. A run:
 
 - **brings its own kind of script,** so scripts of one session can see different globals. A kind of script is its
@@ -984,7 +984,7 @@ once the script has registered.
 **Stopping.** `run.StopAsync()` cancels the run's stop token and waits for its end; it does not throw for how the run
 ended, so the app observes `Completion` for that. `run.RunToEndAsync(stopToken)` waits for the end, stops the run when
 its token is cancelled, and throws what `Completion` throws, also after stopping: `OperationCanceledException` when
-the script stopped, `ConnectionLostException` when the session was killed, `CSharpScriptException` when the script
+the script stopped, `CSharpScriptConnectionLostException` when the session was killed, `CSharpScriptException` when the script
 failed while stopping. So a page that catches the cancellation for its Stop button still sees a kill, and drops the
 dead session. A run counts as stopped when its code ends with an `OperationCanceledException` after its stop token was
 cancelled, also one from a token that the script linked to it, such as a timeout. To only stop waiting, without
@@ -999,32 +999,34 @@ await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
 
 **The end of a session.** `DisposeAsync` goes in this order:
 
-1. New runs throw `ObjectDisposedException`; new calls on `Remote` fail with `ConnectionLostException`.
+1. Calls on the app side that are in progress are refused at once: their callers get
+   `CSharpScriptConnectionLostException`, their token is cancelled, and nothing waits for them. New runs throw
+   `ObjectDisposedException`; new calls on `Remote` fail with `CSharpScriptConnectionLostException`.
 2. Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it. The app side
-   still answers meanwhile.
+   still answers new calls meanwhile.
 3. Calls on `Remote` that are already running in the session object finish.
-4. The session object is disposed. The app side still answers meanwhile.
+4. The session object is disposed. The app side still answers new calls meanwhile.
 5. The process ends.
-6. Calls on the app side that are still running see their token cancelled, and are awaited.
+6. Calls on the app side that are still running see their token cancelled. Nothing waits for them.
 
 Steps 2 to 5 have `CSharpScriptSessionOptions.DisposeTimeout`, 5 s by default; past it, the process is killed.
-`KillAsync` ends the process at once, then does step 6, and cuts a `DisposeAsync` in progress short. Both return only
-after the app side's calls have returned, so the app may drop its app side then; app code that ignores its token
-keeps them waiting. `DisposeAsync` never throws for failures in the runner, so `await using` keeps the app's own
+`KillAsync` ends the process at once, cancels the app side's calls, and cuts a `DisposeAsync` in progress short. Each
+call of `DisposeAsync` takes step 1. Neither waits for the app side's methods, so one may await either, and may still be
+running after either has returned.
+`DisposeAsync` never throws for failures in the runner, so `await using` keeps the app's own
 exception: runs report theirs in `Completion`, and the session object's own is `Exited`'s `DisposeException`. It is
 safe after a kill or a crash, and to call twice. A session keeps every script it ran loaded until it ends, so that
 callbacks a run left in the session object keep working. A session that runs edited scripts again and again grows
 with each, so an app that keeps one open through a long editing session replaces it at an idle moment.
 
 **When a session has ended,** `session.Exited` completes with the reason (`Disposed`, `Killed`, `StopTimedOut`,
-`Crashed` or `DisposeTimedOut`), the exit code and the end of the process's standard error. It completes once, with
-one reason: when several causes meet, such as a kill during disposal, the first cause the session acted on wins, and a
-process that ended by itself before any of them is `Crashed`, also while it was being disposed. It completes before
-the session's runs and calls fail because of it: StreamJsonRpc notices a broken pipe before the operating system
-reports the exit, so the session holds those failures back until it knows the exit, and kills a process whose
-connection broke but which does not exit. So code that catches `ConnectionLostException` awaits `Exited` to learn
-why. A session cannot be used
-again after a kill or a crash, and does not restart by itself: an app that keeps a session checks
+`Crashed` or `DisposeTimedOut`), the exit code and the end of the process's standard error. It completes once, with one
+reason: when several causes meet, such as a kill during disposal, the first cause the session acted on wins, and a
+process that ended by itself before any of them is `Crashed`, also while it was being disposed. It completes before the
+session's runs and calls fail because of it: the connection notices a broken pipe before the operating system reports
+the exit, so the session holds those failures back until it knows the exit, and kills a process whose connection broke
+but which does not exit. So code that catches `CSharpScriptConnectionLostException` awaits `Exited` to learn why. A
+session cannot be used again after a kill or a crash, and does not restart by itself: an app that keeps a session checks
 `session.Exited.IsCompleted` before it starts a run, and starts a new session then.
 
 **Children of the app.** The C# server and every session's process end when the app ends, even when the app is
@@ -1055,8 +1057,7 @@ runner process isolates accidents, not hostile code.
 take arrays, filled by helpers that collect single values. In a spike, `double[]` batches of 1,024 through a session
 method reached about 12 million items per second, and a sender like the sample's, which collects the next batch
 while one is on its way, about 7 million single values per second, with a lone value arriving in about 25 µs.
-Streams (`IAsyncEnumerable`) were slower, and one stream in plus one out in a single call failed with StreamJsonRpc
-2.26.
+Streams (`IAsyncEnumerable`) were slower; a bridge method takes and returns neither.
 
 **Failures.**
 
@@ -1066,31 +1067,32 @@ Streams (`IAsyncEnumerable`) were slower, and one stream in plus one out in a si
 | The script ends with `OperationCanceledException` after its stop token was cancelled, from any token | cancelled |
 | The script throws, also `OperationCanceledException` before its stop token was cancelled | `CSharpScriptException` |
 | Disposing the globals throws | `CSharpScriptException`; when the script failed too, `Completion` holds both, the script's first |
-| The process ends while the run lasts | `ConnectionLostException` |
+| The process ends while the run lasts | `CSharpScriptConnectionLostException` |
 
 | Where | Failure | Result |
 |---|---|---|
-| `StartAsync` | the bridge has no build-time proxies | `InvalidOperationException`, in every build |
 | `StartAsync` | the session type's `Create` throws | `CSharpScriptException`, and the process is ended |
 | `StartAsync` | the process does not start or answer | `InvalidOperationException`, with its standard error |
 | `run.Completion` | the globals' factory throws, also `OperationCanceledException` after a stop | `CSharpScriptException` |
 | `Remote` | the session object throws | `CSharpScriptException` |
 | `Remote` | a session object's method throws `OperationCanceledException` by itself, without the caller's token | the call is cancelled: `OperationCanceledException`, without the original details |
-| `Remote` | the process has ended, or the session is being disposed | `ConnectionLostException` |
+| `Remote` | the process has ended, or the session is being disposed | `CSharpScriptConnectionLostException` |
 | `DisposeAsync` | the session object's disposal throws | nothing thrown; `Exited`'s `DisposeException` has it |
-| the session | code that a script left running, such as a timer, throws | the process ends, as any .NET app does: `Exited` says `Crashed`, and the session's runs end with `ConnectionLostException` |
+| the session | code that a script left running, such as a timer, throws | the process ends, as any .NET app does: `Exited` says `Crashed`, and the session's runs end with `CSharpScriptConnectionLostException` |
 
 What scripts see when they call the app side:
 
 | Failure | In the script |
 |---|---|
-| The app side throws | `RemoteInvocationException`, with the app's message |
-| The run is stopped while the script waits, also by disposing the session | `OperationCanceledException`; the app side's token is cancelled |
+| The app side throws | `ScriptBridgeException`, with the app's exception type, message and stack trace |
+| The run is stopped while the script waits | `OperationCanceledException`; the app side's token is cancelled |
+| Disposing the session begins while the script waits | `CSharpScriptConnectionLostException`, at once; the app side's token is cancelled |
 | The session is killed while the script waits | nothing: the script ends with the process |
 
-`CSharpScriptException` derives from StreamJsonRpc's `RemoteInvocationException`; its `ScriptPosition` is the innermost
-frame in a script's own code, and `ScriptSnapshot` the compiled text it points into, for jumping to it. The session's connection maps failures in the runner to it through
-StreamJsonRpc's error hook, and maps a refused call to `ConnectionLostException` by throwing from that hook.
+`CSharpScriptException`'s `ScriptPosition` is the innermost frame in a script's own code, and `ScriptSnapshot` the
+compiled text it points into, for jumping to it. The session's connection carries a failure in the runner as its type,
+message, stack trace and script position, and fails a call that a closing session refuses with
+`CSharpScriptConnectionLostException`.
 
 ## 8. Not public, on purpose
 
@@ -1143,10 +1145,10 @@ generated proxies, and a JIT runner with precompiled classes standing in for scr
 - one connection per session, with several runs, plain `[JsonRpcContract]` interfaces, and calls in both directions
   while the other side waits;
 - the end-of-session order of section 7: refusing calls in the runner's dispatch while cleanup still talks to the app,
-  mapping the refusal to `ConnectionLostException`, finishing admitted calls, disposing the session object while the
+  mapping the refusal to `CSharpScriptConnectionLostException`, finishing admitted calls, disposing the session object while the
   app answers, and then cancelling and awaiting app-side calls. That needs StreamJsonRpc's
   `CancelLocallyInvokedMethodsWhenConnectionIsClosed`, and awaiting its dispatch, not only its connection;
-- a kill, also in the middle of disposing: pending calls fail with `ConnectionLostException` within about 3 ms;
+- a kill, also in the middle of disposing: pending calls fail with `CSharpScriptConnectionLostException` within about 3 ms;
 - a run's values reaching the app before its `Completion`: 300 of 300 runs, every value checked;
 - creating the globals in the runner from the types' names: about 15 ns per run once cached, measured with a static
   `Create` on the globals;

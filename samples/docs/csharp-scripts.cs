@@ -1,27 +1,24 @@
 #:project ../../src/Darp.CodeEditor.CSharpScript.Runner/Darp.CodeEditor.CSharpScript.Runner.csproj
-#:package StreamJsonRpc
+#:project ../../src/Darp.CodeEditor.CSharpScript.Runner.Abstractions/Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj
 
 using System.Diagnostics;
 using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
 using Darp.CodeEditor.CSharpScript.Runner;
 using PolyType;
-using StreamJsonRpc;
-
-[assembly: ExportRpcContractProxies]
 
 // The parts of a script API in one file, so that CI compiles them. A real app keeps them in the projects that the guide
 // names and marks those with CSharpScriptReference; only then can its scripts run.
 Console.WriteLine("Compile-only: the C# script samples of samples/Darp.CodeEditor.Sample run scripts.");
 
 // --8<-- [start:bridge]
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IAppSide
 {
     Task<string> AskAsync(string question, CancellationToken cancellationToken);
 }
 
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface ISessionSide
 {
     Task<string> GetStatusAsync(CancellationToken cancellationToken);
@@ -192,7 +189,7 @@ public static class Examples
             if (failure is { ScriptSnapshot: { } text, ScriptPosition: { } position } && text == compilation?.Snapshot)
                 Select(editor, document, text, new TextRange(text.GetOffset(position), 0));
         }
-        catch (ConnectionLostException)
+        catch (CSharpScriptConnectionLostException)
         {
             CSharpScriptSessionExit exit = await session.Exited;
             Console.WriteLine($"The session ended ({exit.Reason}):\n{exit.StandardError}");

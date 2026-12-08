@@ -7,15 +7,9 @@ Darp.CodeEditor.CSharpScript.Runner ships files from other projects. Their licen
 The runner process bundles these libraries, each under the MIT license below. The notices a library carries for code
 it took from others are in this package under `licenses/<library>/`.
 
-- MessagePack, MessagePack.Annotations: Copyright (c) Yoshifumi Kawai and contributors
-- Microsoft.NET.StringTools: Copyright (c) Microsoft Corporation
-- Microsoft.VisualStudio.Threading.Only: Copyright (c) Microsoft Corporation
 - Microsoft.VisualStudio.Validation: Copyright (c) Microsoft Corporation
 - Nerdbank.MessagePack: Copyright (c) Andrew Arnott
-- Nerdbank.Streams: Copyright (c) Andrew Arnott
-- Newtonsoft.Json: Copyright (c) 2007 James Newton-King
 - PolyType: Copyright (c) 2023 Eirik Tsarpalis
-- StreamJsonRpc: Copyright (c) Microsoft Corporation
 
 ```
 MIT License

@@ -1,14 +1,12 @@
+using Darp.CodeEditor.CSharpScript.Runner;
 using PolyType;
-using StreamJsonRpc;
-
-// NativeAOT apps cannot generate proxies at run time, so StreamJsonRpc generates them at build time.
-[assembly: ExportRpcContractProxies]
 
 namespace UseCases.ScriptApi;
 
 // The bridge of the use cases' script API: what crosses between the app and a session. Two interfaces, one per
 // direction, and the data they exchange. They are coarse and async, and copy their data; fast data crosses as arrays.
-// [JsonRpcContract] and [GenerateShape] let NativeAOT apps call them without reflection.
+// [ScriptBridge] generates their proxies at build time, and [GenerateShape] describes their data, so NativeAOT apps
+// call them without reflection.
 //
 // This project holds only the bridge, so it can be analysed for NativeAOT like the app. The session object and the
 // globals run only in the runner and live in Darp.CodeEditor.UseCases.ScriptApi.Runner.
@@ -16,7 +14,7 @@ namespace UseCases.ScriptApi;
 // The methods take a token without a default, so that runner-side code cannot forget to pass the run's stop token.
 
 /// <summary>The app's half of the bridge: the app implements it, scripts call it.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IAppSide
 {
     /// <summary>
@@ -36,7 +34,7 @@ public partial interface IAppSide
 /// The session's half of the bridge: the session object implements it in the runner, the app calls it. Failures in
 /// the runner reach the app as CSharpScriptException.
 /// </summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface ISessionSide
 {
     /// <summary>Setup before scripts run, such as connecting a device. Safe to call again.</summary>

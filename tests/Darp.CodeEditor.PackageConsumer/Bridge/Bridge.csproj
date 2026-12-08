@@ -7,6 +7,6 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="StreamJsonRpc" Version="$(DarpStreamJsonRpcVersion)" />
+    <PackageReference Include="Darp.CodeEditor.CSharpScript.Runner.Abstractions" Version="$(DarpCodeEditorVersion)" />
   </ItemGroup>
 </Project>

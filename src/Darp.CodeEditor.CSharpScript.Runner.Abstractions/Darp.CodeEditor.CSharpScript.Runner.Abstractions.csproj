@@ -1,10 +1,27 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    What the runner side of a script API implements. It depends on nothing, so that a script API, and what scripts
-    compile against, goes without the editor and Avalonia. The runner package depends on it.
+    What a script API's bridge and its runner side build on. It depends on PolyType alone, so that a script API, and
+    what scripts compile against, goes without the editor and Avalonia. The runner package depends on it.
   -->
   <PropertyGroup>
-    <Description>The interfaces that the runner side of a C# script API implements for Darp.CodeEditor.CSharpScript.Runner, without the editor or Avalonia.</Description>
+    <Description>The bridge of a C# script API for Darp.CodeEditor.CSharpScript.Runner, with its proxy generator, and the interfaces that the runner side implements, without the editor or Avalonia.</Description>
     <RootNamespace>Darp.CodeEditor.CSharpScript.Runner</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Bridges need PolyType's generator as well as its types. -->
+    <PackageReference Include="PolyType" PrivateAssets="none" />
+    <ProjectReference
+      Include="..\Darp.CodeEditor.CSharpScript.Runner.Generator\Darp.CodeEditor.CSharpScript.Runner.Generator.csproj"
+      ReferenceOutputAssembly="false"
+      PrivateAssets="all"
+    />
+    <None
+      Include="..\Darp.CodeEditor.CSharpScript.Runner.Generator\bin\$(Configuration)\netstandard2.0\Darp.CodeEditor.CSharpScript.Runner.Generator.dll"
+      Pack="true"
+      PackagePath="analyzers/dotnet/cs"
+      Visible="false"
+    />
+    <InternalsVisibleTo Include="Darp.CodeEditor.CSharpScript.Runner" />
+    <InternalsVisibleTo Include="Darp.CodeEditor.CSharpScript.Runner.Process" />
+  </ItemGroup>
 </Project>

@@ -1,12 +1,10 @@
+using Darp.CodeEditor.CSharpScript.Runner;
 using PolyType;
-using StreamJsonRpc;
-
-[assembly: ExportRpcContractProxies]
 
 namespace ConsumerApi;
 
 /// <summary>The app's half: scripts and the session object call it.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IConsumerApp
 {
     /// <summary>Asks the app, and waits for its answer.</summary>
@@ -14,7 +12,7 @@ public partial interface IConsumerApp
 }
 
 /// <summary>The session's half: the app calls it.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IConsumerSession
 {
     /// <summary>Asks the app in turn, while the app waits for this call.</summary>

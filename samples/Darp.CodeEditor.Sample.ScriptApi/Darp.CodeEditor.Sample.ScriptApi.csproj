@@ -8,9 +8,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The bridge's proxies are generated at build time, for NativeAOT. -->
-    <PackageReference Include="StreamJsonRpc" />
-    <!-- The interfaces that the session object implements. -->
+    <!-- The bridge, whose proxies it generates at build time, and the interfaces that the session object implements. -->
     <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
   </ItemGroup>
 </Project>

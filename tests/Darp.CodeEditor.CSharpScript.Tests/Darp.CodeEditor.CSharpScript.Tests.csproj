@@ -25,6 +25,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript\Darp.CodeEditor.CSharpScript.csproj" />
     <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner\Darp.CodeEditor.CSharpScript.Runner.csproj" />
+    <!-- With its proxy generator, for the bridges of the connection's own tests. -->
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
     <!-- The use cases run for real, on their script API. -->
     <ProjectReference Include="..\..\samples\Darp.CodeEditor.UseCases\Darp.CodeEditor.UseCases.csproj" />
     <ProjectReference

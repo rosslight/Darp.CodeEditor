@@ -23,10 +23,9 @@ A script API has two sides. Only the bridge crosses between the app and the proc
 
 A script API without reflection-heavy drivers may keep the bridge and the runner side in one project.
 
-The bridge references `StreamJsonRpc`. The runner side references the bridge and
-`Darp.CodeEditor.CSharpScript.Runner.Abstractions`, which holds the interfaces it implements and keeps the editor and
-Avalonia out of what scripts compile against. The app references the runner package and marks what scripts may use: both
-projects, and any package that scripts use directly:
+The bridge and the runner side reference `Darp.CodeEditor.CSharpScript.Runner.Abstractions`, which holds what they use,
+generates the bridge's proxies and keeps the editor and Avalonia out of what scripts compile against. The app references
+the runner package and marks what scripts may use: both projects, and any package that scripts use directly:
 
 ```xml
 <ItemGroup>
@@ -49,9 +48,11 @@ it.
 
 ## Define the script API
 
-The bridge's interfaces need `[JsonRpcContract]` and `[GenerateShape]`, and its project needs
-`[assembly: ExportRpcContractProxies]`. `StartAsync` checks for that line in every build, because a NativeAOT app would
-otherwise fail on its first call.
+The bridge's interfaces are `partial` and need `[ScriptBridge]` and
+`[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`. `[ScriptBridge]` generates each interface's proxy
+at build time, so a NativeAOT app calls the other side without reflection. A method returns `Task`, `Task<T>`,
+`ValueTask` or `ValueTask<T>`, or `void` for a notification without an answer; the build fails with `DARPCS101` for
+anything else.
 
 ```csharp
 --8<-- "csharp-scripts.cs:bridge"
@@ -199,7 +200,8 @@ Each outcome other than a normal end has its own signal:
 | A session object's method, called through `Remote`, cancelled itself | `OperationCanceledException` from the call |
 | Disposing the session object threw | Nothing thrown: `session.Exited` holds it as `DisposeException` |
 | The script ended with `OperationCanceledException` after its stop token was cancelled | `OperationCanceledException`. A script that catches it and returns completes normally |
-| The session's process ended first: killed, crashed or out of time | `ConnectionLostException`, and the reason in `session.Exited` |
+| The app threw in a call from a script or the session object | `ScriptBridgeException` in the runner, with the app's exception type, message and stack trace |
+| The session's process ended first: killed, crashed or out of time | `CSharpScriptConnectionLostException`, and the reason in `session.Exited` |
 
 ```csharp
 --8<-- "csharp-scripts.cs:failures"
@@ -218,13 +220,15 @@ only while the editor shows that document:
 ```
 
 When the process ends, `session.Exited` completes before the runs and calls that fail for it throw
-`ConnectionLostException`. It gives the reason, `Disposed`, `Killed`, `StopTimedOut`, `Crashed` or `DisposeTimedOut`,
-with the exit code and the last 100 lines of standard error.
+`CSharpScriptConnectionLostException`. It gives the reason, `Disposed`, `Killed`, `StopTimedOut`, `Crashed` or
+`DisposeTimedOut`, with the exit code and the last 100 lines of standard error.
 
-`DisposeAsync` stops every run, waits for the calls in progress, disposes the session object and ends the process. It
-doesn't throw for failures in the runner. `KillAsync` ends the process at once. Once disposing has begun, new runs and
-calls fail while `Exited` is still pending, so stop using the session then. A session that has ended doesn't restart,
-so start a new one.
+`DisposeAsync` first refuses the app side's calls in progress: the scripts that made them get
+`CSharpScriptConnectionLostException` at once, and their tokens are cancelled. Then it stops every run, waits for the
+calls on `session.Remote` in progress, disposes the session object and ends the process. It doesn't throw for failures
+in the runner. `KillAsync` ends the process at once, and cancels the app side's calls in progress. Neither waits for the
+app side's methods: one may await either, and may still be running after either has returned. Once disposing has begun, new runs and calls on `session.Remote` fail while `Exited` is still pending, so
+stop using the session then. A session that has ended doesn't restart, so start a new one.
 
 ## Output and child programs
 
@@ -291,7 +295,8 @@ To ship less, `PublishReadyToRun=false` saves about 40 MB, and the helpers start
 ## Rules
 
 - Mark the bridge, the runner side and every package that scripts use directly with `CSharpScriptReference="true"`.
-- Add `[assembly: ExportRpcContractProxies]` to the bridge's project.
+- Mark the bridge's interfaces `partial`, `[ScriptBridge]` and
+  `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`.
 - Pass the run's stop token to everything that waits.
 - Stop a run with `RunToEndAsync`'s token or `StopAsync`: the token of `StartScriptAsync` only cancels starting.
 - A callback that outlives its run may use only what outlives the run: the session object, not the run's globals.

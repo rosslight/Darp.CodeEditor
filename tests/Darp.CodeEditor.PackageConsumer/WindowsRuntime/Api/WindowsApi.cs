@@ -1,14 +1,11 @@
 using Darp.CodeEditor.CSharpScript.Runner;
 using PolyType;
-using StreamJsonRpc;
 using Windows.Data.Json;
-
-[assembly: ExportRpcContractProxies]
 
 namespace ConsumerWindows;
 
 /// <summary>The app's half of the bridge.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IWindowsApp
 {
     /// <summary>Receives what a script read.</summary>
@@ -16,7 +13,7 @@ public partial interface IWindowsApp
 }
 
 /// <summary>The session's half of the bridge, which this script API doesn't use.</summary>
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IWindowsSession;
 
 /// <summary>What scripts see.</summary>

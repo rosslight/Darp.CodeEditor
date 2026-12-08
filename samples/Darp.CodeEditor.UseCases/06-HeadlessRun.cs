@@ -2,7 +2,6 @@ using Darp.CodeEditor;
 using Darp.CodeEditor.CSharpScript;
 using Darp.CodeEditor.CSharpScript.Runner;
 using Microsoft.Extensions.Logging;
-using StreamJsonRpc;
 using UseCases.ScriptApi;
 using UseCases.Startup;
 
@@ -85,7 +84,7 @@ public sealed class SavedScripts
             _log.LogError("{RunId}: {Type}: {Message}", runId, exception.ScriptExceptionType, exception.Message);
             return false;
         }
-        catch (ConnectionLostException) when (session is { } ended)
+        catch (CSharpScriptConnectionLostException) when (session is { } ended)
         {
             CSharpScriptSessionExit exit = await ended.Exited;
             _log.LogError(

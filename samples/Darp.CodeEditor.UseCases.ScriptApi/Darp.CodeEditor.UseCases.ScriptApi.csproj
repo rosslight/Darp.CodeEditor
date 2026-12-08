@@ -7,7 +7,7 @@
     <RootNamespace>UseCases.ScriptApi</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The bridge crosses the process boundary through StreamJsonRpc's generated proxies. -->
-    <PackageReference Include="StreamJsonRpc" />
+    <!-- The bridge crosses the process boundary through the proxies that this package generates. -->
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
   </ItemGroup>
 </Project>

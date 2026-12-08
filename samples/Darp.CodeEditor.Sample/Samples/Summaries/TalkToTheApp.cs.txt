@@ -1,10 +1,8 @@
 // Samples/ScriptSample.cs and the ScriptApi project, in short: scripts that call the app.
 
-// The bridge: what scripts may ask of the app. NativeAOT apps can't generate proxies at run time,
-// so StreamJsonRpc generates them at build time.
-[assembly: ExportRpcContractProxies]
-
-[JsonRpcContract, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
+// The bridge: what scripts may ask of the app. [ScriptBridge] generates its proxy at build time,
+// so NativeAOT apps call it without reflection.
+[ScriptBridge, GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]
 public partial interface IReportApp
 {
     // A call: the script waits for the answer, as long as the user needs. Null when the user

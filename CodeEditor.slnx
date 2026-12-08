@@ -7,6 +7,7 @@
     <Project Path="src/Darp.CodeEditor.CSharpScript.Server/Darp.CodeEditor.CSharpScript.Server.csproj" />
     <Project Path="src/Darp.CodeEditor.CSharpScript.Runner/Darp.CodeEditor.CSharpScript.Runner.csproj" />
     <Project Path="src/Darp.CodeEditor.CSharpScript.Runner.Abstractions/Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
+    <Project Path="src/Darp.CodeEditor.CSharpScript.Runner.Generator/Darp.CodeEditor.CSharpScript.Runner.Generator.csproj" />
     <Project Path="src/Darp.CodeEditor.CSharpScript.Runner.Process/Darp.CodeEditor.CSharpScript.Runner.Process.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -17,6 +18,7 @@
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests.Dependency/Darp.CodeEditor.CSharpScript.Tests.Dependency.csproj" />
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests.Extra/Darp.CodeEditor.CSharpScript.Tests.Extra.csproj" />
     <Project Path="tests/Darp.CodeEditor.CSharpScript.Tests.ScriptApi/Darp.CodeEditor.CSharpScript.Tests.ScriptApi.csproj" />
+    <Project Path="tests/Darp.CodeEditor.CSharpScript.Runner.Generator.Tests/Darp.CodeEditor.CSharpScript.Runner.Generator.Tests.csproj" />
     <Project Path="tests/Darp.CodeEditor.Tests.BeforeSetup/Darp.CodeEditor.Tests.BeforeSetup.csproj" />
     <Project Path="tests/Darp.CodeEditor.Tests.FakeServer/Darp.CodeEditor.Tests.FakeServer.csproj" />
     <Project Path="tests/Darp.CodeEditor.Tests.SimpleTheme/Darp.CodeEditor.Tests.SimpleTheme.csproj" />
