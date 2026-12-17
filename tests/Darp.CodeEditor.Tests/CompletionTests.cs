@@ -2466,6 +2466,8 @@ public sealed class CompletionTests(UiFixture ui)
             using var window = new EditorWindow(new CodeEditor { Document = document });
             await StartServingAsync(server, document);
             await OpenLoadingAsync(window, time, 15);
+            // The dot cancels the first request, which then never reaches the server if it hasn't yet.
+            await fake.WaitForAsync("completion ");
             double before = BoundsInWindow(Flyout(window).ShouldNotBeNull()).X;
 
             window.Type(".");
