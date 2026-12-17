@@ -684,6 +684,27 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
     }
 
     [Fact]
+    public async Task A_member_completes_on_the_scripts_top_level_above_a_call()
+    {
+        // Roslyn reads a dotted name before a call on the next line as a method's return type there, and offers types
+        // only: https://github.com/dotnet/roslyn/issues/86862. The server works around it until Roslyn fixes it; this
+        // test stays when the workaround goes, and shows whether it can.
+        using var script = await _fixture.OpenAsync("global::System.Console.W|\n\nglobal::System.Console.WriteLine();");
+        CompletionList list = await script.CompleteAsync();
+        CompletionItem writeLine = list.Items.Single(item => item.Label == "WriteLine");
+        writeLine.Edit.ShouldBe(
+            new CompletionEdit(TextRange.FromBounds(script.Caret - 1, script.Caret), "WriteLine($0)")
+        );
+        CompletionItem resolved = (
+            await list.ResolveAsync(writeLine, TestContext.Current.CancellationToken)
+        ).ShouldNotBeNull();
+        resolved.Detail.ShouldNotBeNull().ShouldContain("Console.WriteLine(");
+
+        using var member = await _fixture.OpenAsync("Greeting.Le|\nAdd(1, 2);");
+        (await member.CompleteAsync()).Items.ShouldContain(item => item.Label == "Length");
+    }
+
+    [Fact]
     public async Task An_item_resolves_after_the_text_changed()
     {
         using var script = await _fixture.OpenAsync("var text = Gre|");

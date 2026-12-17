@@ -99,9 +99,9 @@ internal sealed class ScriptCompletions
             return item;
         CompletionItem roslynItem = answer.List.ItemsList[index];
         if (answer.Imports.TryGetValue(index, out CompletionItem? import))
-            item = item with { AdditionalTextEdits = await ImportAsync(answer.Service, import, cancellationToken) };
+            item = item with { AdditionalTextEdits = await ImportAsync(answer, import, cancellationToken) };
         CompletionDescription? description = await answer
-            .Service.GetDescriptionAsync(_script.Document, roslynItem, cancellationToken)
+            .Service.GetDescriptionAsync(answer.Document, roslynItem, cancellationToken)
             .ConfigureAwait(false);
         if (description is null)
             return item;
@@ -131,15 +131,17 @@ internal sealed class ScriptCompletions
 
     private async Task<Answer?> AnswerAsync(int offset, CompletionTrigger trigger, CancellationToken cancellationToken)
     {
-        if (CompletionService.GetService(_script.Document) is not { } service)
+        Document document = await CompletedDocumentAsync(offset, cancellationToken).ConfigureAwait(false);
+        if (CompletionService.GetService(document) is not { } service)
             return null;
         CompletionList list = await service
-            .GetCompletionsAsync(_script.Document, offset, trigger, cancellationToken: cancellationToken)
+            .GetCompletionsAsync(document, offset, trigger, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         // An empty list has no span of its own to take the typed text from.
         if (list.ItemsList.Count == 0)
             return new Answer(
                 service,
+                document,
                 list,
                 new LspCompletionList(IsIncomplete: false, []),
                 FrozenDictionary<int, CompletionItem>.Empty
@@ -148,7 +150,7 @@ internal sealed class ScriptCompletions
         // Without the directives that scripts can't use, another can match what was typed, as "region" matches "#r":
         // only a key commits it then, so that "#r " stays as typed.
         var commit = new CommitRules(list, typed, onlyByKey: list.ItemsList.Any(IsUnsupportedDirective));
-        SemanticModel? model = await _script.Document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+        SemanticModel? model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
         CompletionSymbols? symbols = model is null
             ? null
             : CompletionSymbols.At(model, list.Span.Start, cancellationToken);
@@ -178,7 +180,7 @@ internal sealed class ScriptCompletions
                 continue;
             }
             CompletionChange change = await service
-                .GetChangeAsync(_script.Document, item, cancellationToken: cancellationToken)
+                .GetChangeAsync(document, item, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             if (change.TextChanges.Length > 1)
                 continue;
@@ -202,7 +204,8 @@ internal sealed class ScriptCompletions
             bool colonCommits = true;
             if (item.DisplayTextSuffix == ":" && newText == item.DisplayText)
             {
-                (int End, bool Apart)? colon = await ColonAfterAsync(span.End, cancellationToken).ConfigureAwait(false);
+                (int End, bool Apart)? colon = await ColonAfterAsync(document, span.End, cancellationToken)
+                    .ConfigureAwait(false);
                 colonCommits = colon is not { Apart: true };
                 if (colonCommits)
                 {
@@ -241,8 +244,7 @@ internal sealed class ScriptCompletions
             if (typed.Length == 0)
                 asksAgain = true;
             else if (
-                await _script.Document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is
-                { } compilation
+                await document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation
             )
             {
                 (IReadOnlyList<(int Index, IReadOnlyList<IMethodSymbol> Overloads)> best, bool more) =
@@ -253,7 +255,7 @@ internal sealed class ScriptCompletions
                         item => FilterText(item, list.Span),
                         items.Count,
                         compilation,
-                        await ReceiverAsync(list.Span, cancellationToken).ConfigureAwait(false),
+                        await ReceiverAsync(document, list.Span, cancellationToken).ConfigureAwait(false),
                         cancellationToken
                     );
                 TextSpan insert = UpToCaret(list.Span);
@@ -285,7 +287,7 @@ internal sealed class ScriptCompletions
                 asksAgain |= more;
             }
         }
-        return new Answer(service, list, new LspCompletionList(asksAgain, items), sent.ToFrozenDictionary());
+        return new Answer(service, document, list, new LspCompletionList(asksAgain, items), sent.ToFrozenDictionary());
 
         // Inside a word, Roslyn's edit goes over the rest of it. Inserting, as VS Code does by default, goes up to the
         // caret, and the rest stays after the item.
@@ -352,13 +354,13 @@ internal sealed class ScriptCompletions
     /// the <c>using</c>, where Roslyn puts it among the script's, in the version that the list was asked for.
     /// </summary>
     private async Task<LspTextEdit[]> ImportAsync(
-        CompletionService service,
+        Answer answer,
         CompletionItem item,
         CancellationToken cancellationToken
     )
     {
-        CompletionChange change = await service
-            .GetChangeAsync(_script.Document, item, cancellationToken: cancellationToken)
+        CompletionChange change = await answer
+            .Service.GetChangeAsync(answer.Document, item, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return
         [
@@ -404,12 +406,16 @@ internal sealed class ScriptCompletions
             is not null;
 
     /// <summary>
-    /// The type of the receiver whose member the word at <paramref name="word"/> is
+    /// The type of the receiver whose member the word at <paramref name="word"/> of <paramref name="document"/> is
     /// (<see cref="SignatureCandidates.ReceiverTypeOf"/>); null without a receiver.
     /// </summary>
-    private async Task<ITypeSymbol?> ReceiverAsync(TextSpan word, CancellationToken cancellationToken)
+    private static async Task<ITypeSymbol?> ReceiverAsync(
+        Document document,
+        TextSpan word,
+        CancellationToken cancellationToken
+    )
     {
-        if (await _script.Document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
+        if (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false) is not { } model)
             return null;
         SyntaxNode root = await model.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
         SyntaxNode? access = SignatureCandidates.TokenBefore(root, word.Start).Parent;
@@ -417,12 +423,16 @@ internal sealed class ScriptCompletions
     }
 
     /// <summary>
-    /// The colon that is the next token after <paramref name="offset"/>: where it ends, and whether a line break or a
-    /// comment comes before it; null for none.
+    /// The colon that is the next token after <paramref name="offset"/> in <paramref name="document"/>: where it ends,
+    /// and whether a line break or a comment comes before it; null for none.
     /// </summary>
-    private async Task<(int End, bool Apart)?> ColonAfterAsync(int offset, CancellationToken cancellationToken)
+    private async Task<(int End, bool Apart)?> ColonAfterAsync(
+        Document document,
+        int offset,
+        CancellationToken cancellationToken
+    )
     {
-        if (await _script.Document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
+        if (await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root)
             return null;
         // In the trivia after a word, the token found is the word.
         SyntaxToken next = root.FindToken(offset);
@@ -437,8 +447,34 @@ internal sealed class ScriptCompletions
         return (next.Span.End, apart);
     }
 
+    /// <summary>
+    /// The document that Roslyn completes the script in at <paramref name="offset"/>, which it resolves the items in too.
+    /// It is a workaround for https://github.com/dotnet/roslyn/issues/86862, and can be removed once the Roslyn that the
+    /// server references fixes that issue: on a script's top level, Roslyn reads a dotted name before a call on the next
+    /// line as a method's return type, as "Console.W" before "Run();" reads as "Console.W Run();", and offers only types
+    /// there. A ";" after the name, which the user would type next, makes it a statement. It goes in after the word at
+    /// the caret: every offset up to it, and so every edit of the list, stays.
+    /// </summary>
+    private async Task<Document> CompletedDocumentAsync(int offset, CancellationToken cancellationToken)
+    {
+        Document document = _script.Document;
+        if (
+            await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root
+            || root.FindToken(offset).Parent?.FirstAncestorOrSelf<MethodDeclarationSyntax>()
+                is not { Parent: CompilationUnitSyntax, ReturnType: QualifiedNameSyntax name }
+            || !name.Span.IntersectsWith(offset)
+        )
+            return document;
+        TextLineCollection lines = _script.Text.Lines;
+        int nameEnd = name.Span.End;
+        if (lines.IndexOf(nameEnd) == lines.IndexOf(name.GetLastToken().GetNextToken().SpanStart))
+            return document;
+        return document.WithText(_script.Text.WithChanges(new TextChange(new TextSpan(nameEnd, 0), ";")));
+    }
+
     /// <summary>Roslyn's list, as the client gets it.</summary>
     /// <param name="Service">The service that answered, which resolves the items.</param>
+    /// <param name="Document">The document that the list was asked in (<see cref="CompletedDocumentAsync"/>).</param>
     /// <param name="List">Roslyn's list, whose items the client's carry the index of.</param>
     /// <param name="Items">The list that the client gets.</param>
     /// <param name="Imports">
@@ -446,6 +482,7 @@ internal sealed class ScriptCompletions
     /// </param>
     private sealed record Answer(
         CompletionService Service,
+        Document Document,
         CompletionList List,
         LspCompletionList Items,
         FrozenDictionary<int, CompletionItem> Imports
