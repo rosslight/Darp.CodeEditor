@@ -117,7 +117,10 @@ public sealed class ScrollBarTests(UiFixture ui)
     public Task The_caret_marks_both_lanes_across_two_pixels_at_its_line() =>
         _ui.Run(async () =>
         {
-            using CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, Lines(300));
+            // Its time stands still: the occurrences of the word at the caret, which would blend into the caret's mark,
+            // never come.
+            var time = new ManualTime();
+            using CodeDocument document = new StandaloneDocument(CodeLanguage.PlainText, Lines(300), time);
             using EditorWindow window = await ShowAsync(document);
             TextScrollBar bar = VerticalBar(window);
 
