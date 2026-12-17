@@ -514,7 +514,6 @@ public sealed class RpcConnectionTests
         public async Task WaitAsync(CancellationToken cancellationToken)
         {
             Waiting.Enqueue(cancellationToken);
-            Entered.TrySetResult();
             Task released = HonorsToken ? Release.Task.WaitAsync(cancellationToken) : Release.Task;
             // Registered last, so that it runs first: the method ends only after it.
             using CancellationTokenRegistration registration = cancellationToken.Register(() =>
@@ -522,6 +521,8 @@ public sealed class RpcConnectionTests
                 Cancelled.TrySetResult();
                 OnCancel?.Invoke();
             });
+            // Entered once registered: a cancellation from then on runs the callback where it cancels, not here.
+            Entered.TrySetResult();
             await released;
         }
 

@@ -213,27 +213,35 @@ public sealed class CompletionTests(UiFixture ui)
             await using var server = new LanguageServer(fake.Options);
             using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Console", "Convert"));
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Con");
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
 
             // "Console" shows selected, and still matches "Cons": Enter commits it at once.
             await OpenAsync(window, 3);
+            ranking.Hold();
             TypeAlone(window, "s");
             window.Press(Key.Enter);
             document.Text.ShouldBe("Console");
+            await ranking.ReleaseAndWaitAsync();
 
             // It does not match "Conv": Enter commits what the filter of "Conv" selects, once it has run.
             document.Text = "Con";
             await OpenAsync(window, 3);
+            ranking.Hold();
             TypeAlone(window, "v");
             window.Press(Key.Enter);
+            document.Text.ShouldBe("Conv");
+            ranking.Release();
             await Wait.UntilAsync(() => document.Text == "Convert");
 
             // A commit character, which the server gives every item, goes in as text then.
             document.Text = "Con";
             await OpenAsync(window, 3);
+            ranking.Hold();
             TypeAlone(window, "v");
             TypeAlone(window, ";");
             document.Text.ShouldBe("Conv;");
+            await ranking.ReleaseAndWaitAsync();
         });
 
     [Fact]
@@ -492,9 +500,11 @@ public sealed class CompletionTests(UiFixture ui)
             await using var server = new LanguageServer(fake.Options);
             using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Console", "Convert"));
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Con");
-            using var window = new EditorWindow(new CodeEditor { Document = document });
+            var ranking = new HeldScheduler();
+            using var window = new EditorWindow(new CodeEditor { Document = document, BackgroundScheduler = ranking });
             await OpenAsync(window, 3);
             // "Console" shows selected and does not match "Conv": Enter waits for the filter of "Conv".
+            ranking.Hold();
             TypeAlone(window, "v");
             PressAlone(window, Key.Enter);
 
@@ -503,6 +513,7 @@ public sealed class CompletionTests(UiFixture ui)
             window.Editor.Selection.Caret.ShouldBe(4);
 
             // The list then shows the filter of "Cons", and nothing is committed.
+            await ranking.ReleaseAndWaitAsync();
             await Wait.UntilAsync(() => document.Text != "Cons" || Labels(window).SequenceEqual(["Console"]));
             document.Text.ShouldBe("Cons");
         });
@@ -515,7 +526,8 @@ public sealed class CompletionTests(UiFixture ui)
             await using var server = new LanguageServer(fake.Options);
             using CodeDocument answer = await SetCompletionAsync(server, fake, Items("Console", "Convert"));
             using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "Con\nx");
-            var editor = new CodeEditor { Document = document };
+            var ranking = new HeldScheduler();
+            var editor = new CodeEditor { Document = document, BackgroundScheduler = ranking };
             var other = new CodeEditor { Document = document };
             Grid.SetColumn(other, 1);
             using var window = new EditorWindow(
@@ -523,6 +535,7 @@ public sealed class CompletionTests(UiFixture ui)
                 new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Children = { editor, other } }
             );
             await OpenAsync(window, 3);
+            ranking.Hold();
             TypeAlone(window, "v");
             PressAlone(window, Key.Enter);
 
@@ -532,6 +545,7 @@ public sealed class CompletionTests(UiFixture ui)
             otherTextArea.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "y" });
             document.Text.ShouldBe("Conv\nxy");
 
+            await ranking.ReleaseAndWaitAsync();
             await Wait.UntilAsync(() => document.Text != "Conv\nxy" || Labels(window).SequenceEqual(["Convert"]));
             document.Text.ShouldBe("Conv\nxy");
         });
@@ -2466,6 +2480,8 @@ public sealed class CompletionTests(UiFixture ui)
             using var window = new EditorWindow(new CodeEditor { Document = document });
             await StartServingAsync(server, document);
             await OpenLoadingAsync(window, time, 15);
+            // The dot cancels the first request, which then never reaches the server if it hasn't yet.
+            await fake.WaitForAsync("completion ");
             double before = BoundsInWindow(Flyout(window).ShouldNotBeNull()).X;
 
             window.Type(".");
