@@ -451,9 +451,10 @@ internal sealed class ScriptCompletions
     /// The document that Roslyn completes the script in at <paramref name="offset"/>, which it resolves the items in too.
     /// It is a workaround for https://github.com/dotnet/roslyn/issues/86862, and can be removed once the Roslyn that the
     /// server references fixes that issue: on a script's top level, Roslyn reads a dotted name before a call on the next
-    /// line as a method's return type, as "Console.W" before "Run();" reads as "Console.W Run();", and offers only types
-    /// there. A ";" after the name, which the user would type next, makes it a statement. It goes in after the word at
-    /// the caret: every offset up to it, and so every edit of the list, stays.
+    /// line as the return type of a method without a body, as "Console.W" before "Run();" reads as "Console.W Run();",
+    /// and offers only types there. The methods that a script declares have bodies, so a ";" after the name, which the
+    /// user would type next, makes it the statement it is. It goes in after the word at the caret: every offset up to
+    /// it, and so every edit of the list, stays.
     /// </summary>
     private async Task<Document> CompletedDocumentAsync(int offset, CancellationToken cancellationToken)
     {
@@ -461,7 +462,12 @@ internal sealed class ScriptCompletions
         if (
             await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root
             || root.FindToken(offset).Parent?.FirstAncestorOrSelf<MethodDeclarationSyntax>()
-                is not { Parent: CompilationUnitSyntax, ReturnType: QualifiedNameSyntax name }
+                is not {
+                    Parent: CompilationUnitSyntax,
+                    ReturnType: QualifiedNameSyntax name,
+                    Body: null,
+                    ExpressionBody: null,
+                }
             || !name.Span.IntersectsWith(offset)
         )
             return document;

@@ -702,6 +702,12 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
 
         using var member = await _fixture.OpenAsync("Greeting.Le|\nAdd(1, 2);");
         (await member.CompleteAsync()).Items.ShouldContain(item => item.Label == "Length");
+
+        // A method that the user declares across lines stays one, with its type parameters.
+        using var method = await _fixture.OpenAsync(
+            "System.Collections.Generic.List<TElem|>\nCreate<TElement>() => new();"
+        );
+        (await method.CompleteAsync()).Items.ShouldContain(item => item.Label == "TElement");
     }
 
     [Fact]
