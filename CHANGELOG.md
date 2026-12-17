@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/rosslight/Darp.CodeEditor/compare/v0.9.1...v0.9.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* complete members on a script's top level above a call ([#109](https://github.com/rosslight/Darp.CodeEditor/issues/109)) ([8869791](https://github.com/rosslight/Darp.CodeEditor/commit/88697913b818f54b92d5e96260389af267e63047))
+
 ## [0.9.1](https://github.com/rosslight/Darp.CodeEditor/compare/v0.9.0...v0.9.1) (2026-12-08)
 
 
