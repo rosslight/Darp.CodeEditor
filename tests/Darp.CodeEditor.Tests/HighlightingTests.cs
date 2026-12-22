@@ -30,6 +30,33 @@ public sealed class HighlightingTests(UiFixture ui)
     private readonly UiFixture _ui = ui;
 
     [Fact]
+    public Task Tokens_that_come_for_lines_below_the_view_leave_the_visible_lines_as_they_are() =>
+        _ui.Run(async () =>
+        {
+            CodeDocument document = CodeDocument.Create(CodeLanguage.Json, Texts.Json(500));
+            var editor = new CodeEditor { GrammarClock = new ManualTime(), Document = document };
+            using var window = new EditorWindow(editor);
+            BackgroundTextMateHighlighter highlighter = window
+                .TextView.LineTransformers.OfType<BackgroundTextMateHighlighter>()
+                .Single();
+            await Wait.UntilAsync(() => highlighter.Grammar is not null);
+            await EditorWindow.RunPostedJobsAsync();
+            window.Editor.Document = CodeDocument.Create(CodeLanguage.Json, Texts.Json(400));
+            highlighter = window.TextView.LineTransformers.OfType<BackgroundTextMateHighlighter>().Single();
+            // A clock that stands still: the first layout colors every line in view.
+            highlighter.FrameClock = new ManualTime();
+            window.Window.UpdateLayout();
+            VisualLine[] first = [.. window.TextView.VisualLines];
+            int below = first[^1].LastDocumentLine.LineNumber + 1;
+            highlighter.TokensOf(below).ShouldBeNull();
+
+            await Wait.UntilAsync(() => highlighter.TokensOf(below) is not null);
+            window.Layout();
+
+            window.TextView.VisualLines.ShouldBe(first);
+        });
+
+    [Fact]
     public async Task Tokenizing_stops_once_the_text_changed()
     {
         TextMateGrammar grammar = await JsonGrammar();
