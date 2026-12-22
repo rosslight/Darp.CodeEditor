@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.9.2...v0.10.0) (2026-12-22)
+
+
+### Features
+
+* stream IAsyncEnumerable results across the script bridge ([#113](https://github.com/rosslight/Darp.CodeEditor/issues/113)) ([f07c0f6](https://github.com/rosslight/Darp.CodeEditor/commit/f07c0f6734e7e09d13fdff23ebcdf708a918ee5c))
+
+
+### Bug Fixes
+
+* rebuild only the lines whose colors change ([#112](https://github.com/rosslight/Darp.CodeEditor/issues/112)) ([164bc0c](https://github.com/rosslight/Darp.CodeEditor/commit/164bc0cac5854b3f5ae8914f4e3451ba693ffc0d))
+
 ## [0.9.2](https://github.com/rosslight/Darp.CodeEditor/compare/v0.9.1...v0.9.2) (2026-12-17)
 
 
