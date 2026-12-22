@@ -151,6 +151,27 @@ public sealed class ScriptStreamTests
         });
     }
 
+    [Fact]
+    public async Task Disposal_ends_the_runs_before_the_streams()
+    {
+        CSharpScriptSession<IStreamSession, StreamSession> session = await Start(new App());
+        CSharpScriptRun run = await Run(session, "await EndOnceMoreAreCountedAsync();");
+        await Wait.ForAsync(run.Startup);
+        Task reading = ReadAsync();
+
+        await Wait.ForAsync(session.DisposeAsync().AsTask());
+
+        // The run ends only once the stream has gone on after the stop: a stream that ended first would hold it forever.
+        (await session.Exited).Reason.ShouldBe(CSharpScriptSessionExitReason.Disposed);
+        await Wait.ForAsync(run.Completion);
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(reading));
+
+        async Task ReadAsync()
+        {
+            await foreach (int _ in session.Remote.CountAsync(1, Token)) { }
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -145,7 +145,9 @@ public sealed class BridgeProxyGenerator : IIncrementalGenerator
         method.ReturnType switch
         {
             { SpecialType: SpecialType.System_Void } => "void",
-            INamedTypeSymbol stream when IsStream(stream) => stream.TypeArguments[0].ToDisplayString(s_type),
+            INamedTypeSymbol stream when IsStream(stream) && !IsStream(stream.TypeArguments[0]) => stream
+                .TypeArguments[0]
+                .ToDisplayString(s_type),
             INamedTypeSymbol { Name: "Task" or "ValueTask" } task
                 when task.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks" =>
                 task.TypeArguments.Length switch

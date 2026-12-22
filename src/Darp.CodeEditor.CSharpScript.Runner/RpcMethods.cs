@@ -120,6 +120,8 @@ internal abstract class RpcMethod
             TResult result = await _invoke(ref instance, ref state).ConfigureAwait(false);
             if (_sendItems is not null && items is not null)
             {
+                if (result is null)
+                    throw new InvalidOperationException($"{Name} returned null instead of a stream.");
                 await _sendItems(result, items, cancellationToken).ConfigureAwait(false);
                 return default;
             }
@@ -159,7 +161,8 @@ internal abstract class RpcMethod
             new Method<TTarget, TArguments, TResult>(
                 method,
                 [.. method.Parameters.Select(p => (ArgumentReader<TArguments>)p.Accept(this)!)],
-                method.ReturnType is IEnumerableTypeShape { IsAsyncEnumerable: true }
+                // The return type of a method that returns a task is the task's result, which can't stream.
+                method is { IsAsync: false, ReturnType: IEnumerableTypeShape { IsAsyncEnumerable: true } }
                     ? (ItemSender<TResult>)method.ReturnType.Accept(this)!
                     : null
             );

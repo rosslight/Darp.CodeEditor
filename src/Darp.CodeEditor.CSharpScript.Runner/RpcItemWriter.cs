@@ -63,7 +63,11 @@ internal sealed class RpcItemWriter
                     if (!next.IsCompleted)
                         await FlushAsync().ConfigureAwait(false);
                     if (!await next.ConfigureAwait(false))
+                    {
+                        // A source that ends quietly once it is cancelled hasn't sent all its items.
+                        cancellationToken.ThrowIfCancellationRequested();
                         break;
+                    }
                     Append(source.Current);
                     if (count == MaxBatch || size >= FullBatchBytes)
                         await FlushAsync().ConfigureAwait(false);

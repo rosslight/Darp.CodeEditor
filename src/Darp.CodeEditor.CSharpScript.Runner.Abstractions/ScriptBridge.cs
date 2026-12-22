@@ -21,10 +21,11 @@ namespace Darp.CodeEditor.CSharpScript.Runner;
 /// </para>
 /// <para>
 /// A method may also return <see cref="IAsyncEnumerable{T}"/>. Each enumeration is a call of its own, which starts with
-/// it. Items arrive in order: the ones that are ready travel together, and a lone one goes at once. The source is
-/// asked for up to 256 items ahead of the consumer, and then waits for it. Leaving the enumeration early cancels the
-/// token of the source and waits until it has ended, so pass that token to everything the source waits for. A failure
-/// of the source arrives after the items before it; once the reader has left, it is dropped.
+/// it. Items arrive in order: the ones that are ready travel together, and they go out as soon as the source awaits the
+/// next one. A source that blocks its thread instead holds them back. The source is asked for up to 256 items ahead of
+/// the consumer, and then waits for it. Leaving the enumeration early cancels the token of the source and waits until
+/// it has ended, so pass that token to everything the source waits for. A failure of the source arrives after the items
+/// before it; once the reader has left, it is dropped.
 /// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Interface, Inherited = false)]

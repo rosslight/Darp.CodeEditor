@@ -538,8 +538,60 @@ public sealed class RpcConnectionTests
         async Task ReadAsync()
         {
             await foreach (PartlyWritable item in link.Remote.StreamPartlyAsync(2))
-                item.First.ShouldBe(whole++);
+                item.First.ShouldBe(PartlyWritable.Text(whole++));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Closing_the_streams_ends_them_as_lost_and_lets_other_calls_finish(bool endsQuietly)
+    {
+        var probe = new Probe { Source = Source };
+        var link = new Link(probe);
+        Task waiting = link.Remote.WaitAsync(Token);
+        await using IAsyncEnumerator<int> items = link.Remote.StreamAsync(Token).GetAsyncEnumerator(Token);
+        (await Wait.ForAsync(items.MoveNextAsync().AsTask())).ShouldBeTrue();
+        await Wait.ForAsync(probe.Entered.Task);
+
+        link.Answerer.CloseStreams();
+
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() =>
+            Wait.ForAsync(items.MoveNextAsync().AsTask())
+        );
+        probe.Waiting.ShouldHaveSingleItem().IsCancellationRequested.ShouldBeFalse();
+        probe.Release.SetResult();
+        await Wait.ForAsync(waiting);
+
+        async IAsyncEnumerable<int> Source([EnumeratorCancellation] CancellationToken token)
+        {
+            yield return 1;
+            Task ended = Task.Delay(Timeout.Infinite, token);
+            if (endsQuietly)
+                await ended.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            else
+                await ended;
+        }
+    }
+
+    [Fact]
+    public async Task A_task_of_a_type_that_streams_fails_its_call()
+    {
+        var link = new Link(new Probe());
+
+        await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(link.Remote.ReadNumbersAsync()));
+    }
+
+    [Fact]
+    public async Task A_method_that_returns_no_stream_fails_with_its_name()
+    {
+        var link = new Link(new Probe { Source = _ => null! });
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() =>
+            Wait.ForAsync(ReadToEndAsync(link.Remote.StreamAsync(Token)))
+        );
+
+        failure.Message.ShouldBe("StreamAsync returned null instead of a stream.");
     }
 
     [Fact]
@@ -762,10 +814,15 @@ public sealed class RpcConnectionTests
         public Task FailAsync() => Task.FromException(new UndescribableException());
 
         public IAsyncEnumerable<int> StreamAsync(CancellationToken cancellationToken) =>
-            Source?.Invoke(cancellationToken) ?? throw new InvalidOperationException("The test has no source.");
+            (Source ?? throw new InvalidOperationException("The test has no source."))(cancellationToken);
 
         public IAsyncEnumerable<PartlyWritable> StreamPartlyAsync(int writable) =>
-            Enumerable.Range(0, writable + 1).Select(i => new PartlyWritable(i, i < writable)).ToAsyncEnumerable();
+            Enumerable
+                .Range(0, writable + 1)
+                .Select(i => new PartlyWritable(PartlyWritable.Text(i), i < writable))
+                .ToAsyncEnumerable();
+
+        public Task<NumberStream> ReadNumbersAsync() => Task.FromResult(new NumberStream());
 
         public Task<int> MeasureAsync(byte[] value) => Task.FromResult(value.Length);
 
@@ -807,6 +864,8 @@ internal partial interface IProbe
 
     IAsyncEnumerable<PartlyWritable> StreamPartlyAsync(int writable);
 
+    Task<NumberStream> ReadNumbersAsync();
+
     Task KeepTokenAsync(CancellationToken cancellationToken);
 
     Task SendAsync(Unwritable value, CancellationToken cancellationToken);
@@ -831,6 +890,13 @@ internal sealed partial class Unwritable
     }
 }
 
+/// <summary>A type of a bridge's own that streams.</summary>
+internal sealed class NumberStream : IAsyncEnumerable<int>
+{
+    public IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>
+        AsyncEnumerable.Range(0, 1000).GetAsyncEnumerator(cancellationToken);
+}
+
 /// <summary>An item whose second value may fail once its first is written.</summary>
 [GenerateShape]
 internal sealed partial class PartlyWritable
@@ -838,16 +904,22 @@ internal sealed partial class PartlyWritable
     private readonly bool _isWritable;
 
     public PartlyWritable()
-        : this(0, true) { }
+        : this("", true) { }
 
-    public PartlyWritable(int first, bool isWritable)
+    public PartlyWritable(string first, bool isWritable)
     {
         First = first;
         _isWritable = isWritable;
     }
 
+    /// <summary>
+    /// The first value of item <paramref name="index"/>. Each is longer than the room that the items before it leave in
+    /// the buffer, so that a part of an item that fails gets there.
+    /// </summary>
+    public static string Text(int index) => $"{index}".PadLeft(100 * (int)Math.Pow(10, index));
+
     [PropertyShape(Order = 0)]
-    public int First { get; set; }
+    public string First { get; set; }
 
     [PropertyShape(Order = 1)]
     public int Second

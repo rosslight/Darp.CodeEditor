@@ -30,12 +30,14 @@ public sealed class StreamSession
         IScriptGlobalsFactory<StreamGlobals>
 {
     private readonly IStreamApp _app;
+    private volatile int _counted;
 
     private StreamSession(IStreamApp app) => _app = app;
 
     static StreamSession IScriptSessionObject<StreamSession, IStreamApp>.Create(IStreamApp app) => new(app);
 
-    StreamGlobals IScriptGlobalsFactory<StreamGlobals>.CreateGlobals(CancellationToken stop) => new(_app, stop);
+    StreamGlobals IScriptGlobalsFactory<StreamGlobals>.CreateGlobals(CancellationToken stop) =>
+        new(_app, stop, () => _counted);
 
     /// <inheritdoc />
     public async IAsyncEnumerable<int> CountAsync(
@@ -48,6 +50,7 @@ public sealed class StreamSession
             for (int i = from; ; i++)
             {
                 yield return i;
+                _counted = i;
                 await Task.Delay(1, cancellationToken);
             }
         }
@@ -72,13 +75,24 @@ public sealed class StreamGlobals
 {
     private readonly IStreamApp _app;
     private readonly CancellationToken _stop;
+    private readonly Func<int> _counted;
 
-    internal StreamGlobals(IStreamApp app, CancellationToken stop)
+    internal StreamGlobals(IStreamApp app, CancellationToken stop, Func<int> counted)
     {
         _app = app;
         _stop = stop;
+        _counted = counted;
     }
 
     /// <summary>The app's stream, until the run is stopped.</summary>
     public IAsyncEnumerable<string> ReadAsync(int port) => _app.ReadAsync(port, _stop);
+
+    /// <summary>Waits until the run is stopped, and then until the session object has counted ten more.</summary>
+    public async Task EndOnceMoreAreCountedAsync()
+    {
+        await Task.Delay(Timeout.Infinite, _stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        int counted = _counted();
+        while (_counted() < counted + 10)
+            await Task.Delay(1, CancellationToken.None);
+    }
 }

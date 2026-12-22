@@ -57,13 +57,18 @@ public class BridgeStreamBenchmarks
 
     private async Task SendAsync(int count)
     {
-        for (int i = 1; i < count; i++)
-            await _app.Messages.Writer.WriteAsync(s_message);
-        await _app.Messages.Writer.WriteAsync(s_last);
-        Task arrived = _app.Arrived.WaitAsync();
+        Task arrived = SendToEndAsync();
         // A reader that failed would leave the benchmark waiting forever.
         if (await Task.WhenAny(arrived, _reading) != arrived)
             await _reading;
+
+        async Task SendToEndAsync()
+        {
+            for (int i = 1; i < count; i++)
+                await _app.Messages.Writer.WriteAsync(s_message);
+            await _app.Messages.Writer.WriteAsync(s_last);
+            await _app.Arrived.WaitAsync();
+        }
     }
 
     private sealed class App : IMessageApp

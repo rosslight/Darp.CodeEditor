@@ -34,6 +34,7 @@ public sealed class BridgeProxyGeneratorTests
     [InlineData("Ping", "int Ping();")]
     [InlineData("SendAsync", "Task SendAsync(IAsyncEnumerable<int> items);")]
     [InlineData("ReadAsync", "Task<IAsyncEnumerable<int>> ReadAsync();")]
+    [InlineData("ReadAsync", "IAsyncEnumerable<IAsyncEnumerable<int>> ReadAsync();")]
     [InlineData("HousekeepingAsync", "internal Task HousekeepingAsync();")]
     public void A_method_that_a_proxy_cant_carry_fails_the_build_there(string method, string members)
     {
