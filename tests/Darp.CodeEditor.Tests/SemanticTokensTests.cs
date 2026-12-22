@@ -436,6 +436,22 @@ public sealed class SemanticTokensTests(UiFixture ui)
         });
 
     [Fact]
+    public Task An_answer_of_another_server_takes_the_colors_of_the_old_one_also_from_lines_it_does_not_cover() =>
+        _ui.Run(() =>
+        {
+            CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, "class one\nclass two");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            int[] line = [0, 5, 0, 0];
+            Show(window, s_classLegend, line, line);
+            window.ColorAt(10).ShouldBe(s_class);
+
+            Show(window, new SemanticTokensLegend(["variable"], []), line);
+
+            window.ColorAt(0).ShouldBe(s_variable);
+            window.ColorAt(10).ShouldBe(s_text);
+        });
+
+    [Fact]
     public Task An_answer_before_the_layout_of_a_scroll_colors_the_line_scrolled_to() =>
         _ui.Run(() =>
         {
