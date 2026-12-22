@@ -77,6 +77,12 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
     /// <summary>The first line in view at the last layout, from 0: when it changes, the view scrolled.</summary>
     private int _firstShown = -1;
 
+    /// <summary>
+    /// The lines built since the last layout, while the view's lines are valid: also one outside the view, such as the
+    /// target of a scroll, which the next layout shows as it is.
+    /// </summary>
+    private readonly List<VisualLine> _built = [];
+
     private ColorThemeFile? _theme;
     private SemanticTokensLegend? _legend;
     private SemanticTokenStyles? _styles;
@@ -149,25 +155,20 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
         if (answer.Legend != _legend)
         {
             // Another server's numbers name other types: the tokens of the old one go.
+            ClearLines();
             _legend = answer.Legend;
             _styles = null;
-            ClearLines();
         }
-        (int firstShown, int lastShown) = Shown();
-        var changed = new List<VisualLine>();
-        for (int index = Math.Max(firstShown, answer.FirstLine); index <= lastShown; index++)
-        {
-            if (index - answer.FirstLine >= answer.Lines.Count || index >= _lines.Count)
-                break;
-            int[] tokens = answer.Lines[index - answer.FirstLine]?.Tokens ?? [];
-            if (
-                !(_lines[index]?.Tokens.AsSpan().SequenceEqual(tokens) ?? tokens.Length == 0)
-                && _textView.GetVisualLine(index + 1) is { } visualLine
-            )
-            {
-                changed.Add(visualLine);
-            }
-        }
+        // Without valid lines, such as while a hidden editor waits for its next layout, which ones changed is unknown.
+        bool known = _textView.VisualLinesValid;
+        VisualLine[] changed = known
+            ?
+            [
+                .. _textView
+                    .VisualLines.Concat(_built.Where(line => !line.IsDisposed))
+                    .Where(line => LooksDifferent(line, answer)),
+            ]
+            : [];
         _lastAnsweredAll = answer.FirstLine == 0 && answer.Lines.Count == _lines.Count;
         if (_lastAnsweredAll)
             _lines = answer.Lines;
@@ -177,6 +178,8 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
             for (int i = 0; i < answer.Lines.Count && answer.FirstLine + i < _lines.Count; i++)
                 _lines[answer.FirstLine + i] = answer.Lines[i];
         }
+        if (!known)
+            _textView.Redraw();
         foreach (VisualLine visualLine in changed)
             _textView.Redraw(visualLine);
     }
@@ -204,6 +207,10 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
 
     protected override void ColorizeLine(DocumentLine line)
     {
+        // Without valid lines, an answer draws all again. An edit ends their validity, so that an editor that gets no
+        // layout, such as a hidden one, does not gather the lines from before its edits.
+        if (_textView.VisualLinesValid)
+            _built.Add(CurrentContext.VisualLine);
         int index = line.LineNumber - 1;
         if (
             index >= _lines.Count
@@ -279,6 +286,7 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
     /// </summary>
     private void OnVisualLinesChanged(object? sender, EventArgs e)
     {
+        _built.Clear();
         int firstShown = Shown().First;
         bool scrolled = firstShown != _firstShown;
         _firstShown = firstShown;
@@ -431,12 +439,78 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
             Schedule(s_afterScroll);
     }
 
+    /// <summary>
+    /// Drops all tokens. The lines in view draw again if any line had some: a server that starts finds none.
+    /// </summary>
     private void ClearLines()
     {
+        bool colored = false;
         for (int i = 0; i < _lines.Count; i++)
+        {
+            colored |= _lines[i] is { Tokens.Length: > 0 };
             _lines[i] = null;
-        _textView.Redraw();
+        }
+        if (colored)
+            _textView.Redraw();
     }
+
+    /// <summary>Whether a built line would look different with the tokens of <paramref name="answer"/>.</summary>
+    private bool LooksDifferent(VisualLine visualLine, Answer answer)
+    {
+        int first = visualLine.FirstDocumentLine.LineNumber - 1;
+        int last = visualLine.LastDocumentLine.LineNumber - 1;
+        for (int index = Math.Max(first, answer.FirstLine); index <= last && index < _lines.Count; index++)
+        {
+            if (index - answer.FirstLine >= answer.Lines.Count)
+                break;
+            int[] old = _lines[index]?.Tokens ?? [];
+            int[] tokens = answer.Lines[index - answer.FirstLine]?.Tokens ?? [];
+            if (
+                !old.AsSpan().SequenceEqual(tokens) && (old.Length > 0 || first != last || Recolors(visualLine, tokens))
+            )
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tokens"/> change a color of a line that was built without tokens: many only repeat the
+    /// colors that the grammar gave it.
+    /// </summary>
+    private bool Recolors(VisualLine visualLine, int[] tokens)
+    {
+        // Without a theme they draw in no color; the theme draws all lines again when it comes.
+        if (Styles() is not { } styles)
+            return false;
+        // Both are in the order of the text, and tokens do not overlap: one pass over each.
+        var elements = visualLine.Elements;
+        int next = 0;
+        int colored = 0;
+        for (int i = 0; i < tokens.Length && colored < MaxColoredTokens; i += SemanticTokenLines.Stride)
+        {
+            if (styles.Foreground(tokens[i + 2], tokens[i + 3]) is not { } brush)
+                continue;
+            colored++;
+            int start = tokens[i];
+            long end = (long)start + tokens[i + 1];
+            while (next < elements.Count && EndOf(elements[next]) <= start)
+                next++;
+            for (; next < elements.Count && elements[next].RelativeTextOffset < end; next++)
+            {
+                if (!IsSameColor(elements[next].TextRunProperties.ForegroundBrush, brush))
+                    return true;
+                // The next token may start in the same element.
+                if (EndOf(elements[next]) > end)
+                    break;
+            }
+        }
+        return false;
+
+        static int EndOf(VisualLineElement element) => element.RelativeTextOffset + element.DocumentLength;
+    }
+
+    private static bool IsSameColor(IBrush? shown, IBrush brush) =>
+        shown is ISolidColorBrush a && brush is ISolidColorBrush b && a.Color == b.Color && a.Opacity == b.Opacity;
 
     /// <summary>The length of the last line of <paramref name="text"/>, after its last line break.</summary>
     /// <summary>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit.Document;
+using AvaloniaEdit.Rendering;
 using Darp.CodeEditor.Editing;
 using Darp.CodeEditor.Highlighting;
 using Darp.CodeEditor.LanguageClient;
@@ -30,6 +31,9 @@ public sealed class SemanticTokensTests(UiFixture ui)
 
     /// <summary>Light+'s text without a color of its own.</summary>
     private static readonly Color s_text = Color.Parse("#000000");
+
+    /// <summary>One for all answers of a test, as a server has: another one drops the tokens before.</summary>
+    private static readonly SemanticTokensLegend s_classLegend = new(["class"], []);
 
     /// <summary>The pause after the view shows lines without current tokens, before it asks for them.</summary>
     private static readonly TimeSpan s_afterScroll = TimeSpan.FromMilliseconds(100);
@@ -335,6 +339,152 @@ public sealed class SemanticTokensTests(UiFixture ui)
             fake.LinesStartingWith("hover ").ShouldBeEmpty();
             GC.KeepAlive(detached);
         });
+
+    [Fact]
+    public Task A_server_that_starts_and_its_first_answer_build_only_the_lines_whose_colors_change() =>
+        _ui.Run(async () =>
+        {
+            var time = new ManualTime();
+            var fake = new FakeServer();
+            await using var server = new LanguageServer(fake.Options with { TimeProvider = time });
+            // Without a color for "plain": its line has tokens that change nothing.
+            using CodeDocument document = server.CreateDocument(CodeLanguage.PlainText, "plain\n\nclass one\nplain");
+            Task served = ServedAsync(document);
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            VisualLine[] shown = [.. window.TextView.VisualLines];
+
+            await served;
+            await EditorWindow.RunPostedJobsAsync();
+            window.Layout();
+            window.TextView.VisualLines.ShouldBe(shown);
+
+            Hovers.Pass(window, time, s_afterScroll);
+            await Wait.UntilAsync(() =>
+            {
+                window.Render();
+                return window.ColorAt(7) == s_class;
+            });
+            window.TextView.VisualLines.Select((line, i) => line == shown[i]).ShouldBe([true, true, false, true]);
+        });
+
+    [Fact]
+    public Task An_answer_that_comes_while_a_line_waits_for_the_next_layout_colors_the_others_too() =>
+        _ui.Run(() =>
+        {
+            CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, "class one\nclass two\nclass six");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            window.TextView.Redraw(window.TextView.VisualLines[0]);
+            window.TextView.VisualLinesValid.ShouldBeFalse();
+
+            int[] line = [0, 5, 0, 0];
+            Show(window, s_classLegend, line, line, line);
+
+            window.ColorAt(0).ShouldBe(s_class);
+            window.ColorAt(10).ShouldBe(s_class);
+            window.ColorAt(20).ShouldBe(s_class);
+        });
+
+    [Fact]
+    public Task Tokens_build_a_line_again_only_when_one_has_another_color_than_the_grammar_gave_its_text() =>
+        _ui.Run(async () =>
+        {
+            CodeDocument document = CodeDocument.Create(
+                CodeLanguage.Json,
+                "[\"x\", \"y\", true,\n\"x\", \"y\", true,\n\"x\", \"y\",\n\"long text\"]"
+            );
+            // A clock that stands still: no line runs out of time and gets its colors later.
+            using var window = new EditorWindow(
+                new CodeEditor { GrammarClock = new ManualTime(), Document = document }
+            );
+            await Wait.UntilAsync(() =>
+            {
+                window.Layout();
+                return window.ColorAt(1) is { } color && color != s_text;
+            });
+            int constant = document.Text.LastIndexOf("true", StringComparison.Ordinal);
+            window.ColorAt(constant).ShouldNotBe(window.ColorAt(1));
+            VisualLine[] shown = [.. window.TextView.VisualLines];
+
+            // On the strings; then on the constant too; then two in one string; then two there, the second of a class.
+            Show(
+                window,
+                new SemanticTokensLegend(["string", "class"], []),
+                [1, 3, 0, 0, 6, 3, 0, 0],
+                [0, 3, 0, 0, 5, 3, 0, 0, 10, 4, 0, 0],
+                [0, 2, 0, 0, 2, 1, 0, 0, 5, 3, 0, 0],
+                [1, 3, 0, 0, 4, 3, 1, 0]
+            );
+
+            window.TextView.VisualLines.Select((line, i) => line == shown[i]).ShouldBe([true, false, true, false]);
+            window.ColorAt(document.Text.IndexOf("long", StringComparison.Ordinal) + 3).ShouldBe(s_class);
+            window.ColorAt(constant).ShouldBe(window.ColorAt(1));
+        });
+
+    [Fact]
+    public Task Tokens_that_go_take_their_colors_along() =>
+        _ui.Run(() =>
+        {
+            CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, "class one");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+
+            Show(window, s_classLegend, [0, 5, 0, 0]);
+            window.ColorAt(0).ShouldBe(s_class);
+            int[] none = [];
+            Show(window, s_classLegend, none);
+
+            window.ColorAt(0).ShouldBe(s_text);
+        });
+
+    [Fact]
+    public Task An_answer_of_another_server_takes_the_colors_of_the_old_one_also_from_lines_it_does_not_cover() =>
+        _ui.Run(() =>
+        {
+            CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, "class one\nclass two");
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            int[] line = [0, 5, 0, 0];
+            Show(window, s_classLegend, line, line);
+            window.ColorAt(10).ShouldBe(s_class);
+
+            Show(window, new SemanticTokensLegend(["variable"], []), line);
+
+            window.ColorAt(0).ShouldBe(s_variable);
+            window.ColorAt(10).ShouldBe(s_text);
+        });
+
+    [Fact]
+    public Task An_answer_before_the_layout_of_a_scroll_colors_the_line_scrolled_to() =>
+        _ui.Run(() =>
+        {
+            string text = string.Join('\n', Enumerable.Repeat("class", 300));
+            CodeDocument document = CodeDocument.Create(CodeLanguage.PlainText, text);
+            using var window = new EditorWindow(new CodeEditor { Document = document });
+            int[] line = [0, 5, 0, 0];
+            int[] none = [];
+
+            // Both for the first answer and for one that follows, the scroll builds its target before the layout.
+            foreach (
+                (int target, int[] tokens, Color color) in ((int, int[], Color)[])
+                    [(200, line, s_class), (100, none, s_text)]
+            )
+            {
+                window.Editor.ScrollTo(new TextRange(target * 6, 0));
+                Show(window, s_classLegend, [.. Enumerable.Repeat(tokens, 300)]);
+
+                window.TextView.GetVisualLine(target + 1).ShouldNotBeNull();
+                window
+                    .TextView.VisualLines.Select(shown => window.ColorAt(shown.StartOffset))
+                    .ShouldAllBe(c => c == color);
+            }
+        });
+
+    /// <summary>Shows an answer with tokens of <paramref name="legend"/> for each line, and lays out.</summary>
+    private static void Show(EditorWindow window, SemanticTokensLegend legend, params int[][] lines)
+    {
+        window.Editor.SemanticHighlighter!.Show(
+            SemanticHighlighter.Prepare(new SemanticTokenLines(legend, 0, lines), 0)
+        );
+        window.Layout();
+    }
 
     /// <summary>
     /// Shows <paramref name="document"/> once its server serves it, and lets the pause pass after which the view asks

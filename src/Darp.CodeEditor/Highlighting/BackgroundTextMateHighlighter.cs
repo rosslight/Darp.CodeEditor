@@ -570,7 +570,10 @@ internal sealed class BackgroundTextMateHighlighter : DocumentColorizingTransfor
                 _lines[first + i + 1].Invalidate();
             if (tokensChanged)
             {
-                _textView.Redraw(_document.GetLineByNumber(first + i + 1));
+                // By its visual line: a redraw by offsets takes the line before too, whose end is where this one starts,
+                // so that a line just below the view would build the last one in view again.
+                if (_textView.GetVisualLine(first + i + 1) is { } built)
+                    _textView.Redraw(built);
                 anyChanged = true;
             }
         }
