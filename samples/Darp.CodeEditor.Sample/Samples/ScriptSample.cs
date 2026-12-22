@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Darp.CodeEditor;
@@ -293,6 +294,33 @@ public sealed class ScriptSample : SampleBase
                     _sample.Write(null, $"Notification: {message}", OutputKind.Info);
                 })
                 .GetTask();
+
+        /// <summary>
+        /// A stream: books an entry every half a second, for as long as the script reads. A script that leaves its loop,
+        /// or whose run stops, cancels <paramref name="cancellationToken"/>.
+        /// </summary>
+        public async IAsyncEnumerable<Entry> ReadBookingsAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken
+        )
+        {
+            Entry[] bookings = [new("Food", 12), new("Coffee", 3), new("Travel", 48), new("Books", 25)];
+            BridgeCall call = await Dispatcher.UIThread.InvokeAsync(() => _sample.Log("stream", "ReadBookingsAsync()"));
+            int booked = 0;
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(500, cancellationToken);
+                    yield return bookings[booked++ % bookings.Length];
+                    int count = booked;
+                    Dispatcher.UIThread.Post(() => call.Answer = $"{count} entries so far");
+                }
+            }
+            finally
+            {
+                Dispatcher.UIThread.Post(() => call.Answer = $"ended after {booked} entries");
+            }
+        }
 
         /// <summary>A small dialog with the question and a text box: OK answers the text, Cancel null.</summary>
         private static async Task<string?> AskUserAsync(string question, CancellationToken cancellationToken)

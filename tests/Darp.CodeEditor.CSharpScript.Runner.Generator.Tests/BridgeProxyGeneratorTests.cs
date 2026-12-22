@@ -32,6 +32,9 @@ public sealed class BridgeProxyGeneratorTests
     [InlineData("PingAsync", """[MethodShape(Name = "wirePing")] Task PingAsync();""")]
     [InlineData("BothAsync", "Task BothAsync(CancellationToken first, CancellationToken second);")]
     [InlineData("Ping", "int Ping();")]
+    [InlineData("SendAsync", "Task SendAsync(IAsyncEnumerable<int> items);")]
+    [InlineData("ReadAsync", "Task<IAsyncEnumerable<int>> ReadAsync();")]
+    [InlineData("ReadAsync", "IAsyncEnumerable<IAsyncEnumerable<int>> ReadAsync();")]
     [InlineData("HousekeepingAsync", "internal Task HousekeepingAsync();")]
     public void A_method_that_a_proxy_cant_carry_fails_the_build_there(string method, string members)
     {
@@ -117,6 +120,10 @@ public sealed class BridgeProxyGeneratorTests
 
                 void Notify(string channel);
 
+                IAsyncEnumerable<string?> ReadAsync(int channel, CancellationToken token);
+
+                IAsyncEnumerable<int[]> Watch();
+
                 Task _channel();
 
                 Task IDeviceProxy();
@@ -142,6 +149,7 @@ public sealed class BridgeProxyGeneratorTests
         SyntaxTree tree = CSharpSyntaxTree.ParseText(
             $"""
             using System;
+            using System.Collections.Generic;
             using System.Threading;
             using System.Threading.Tasks;
             using Darp.CodeEditor.CSharpScript.Runner;

@@ -51,8 +51,13 @@ it.
 The bridge's interfaces are `partial` and need `[ScriptBridge]` and
 `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`. `[ScriptBridge]` generates each interface's proxy
 at build time, so a NativeAOT app calls the other side without reflection. A method returns `Task`, `Task<T>`,
-`ValueTask` or `ValueTask<T>`, or `void` for a notification without an answer; the build fails with `DARPCS101` for
-anything else.
+`ValueTask` or `ValueTask<T>`, `IAsyncEnumerable<T>` for a stream, or `void` for a notification without an answer; the
+build fails with `DARPCS101` for anything else.
+
+The other side reads a stream with `await foreach`. Items that are ready travel together, a lone item goes out as soon
+as the source awaits the next one, and a slow reader makes the source wait. A source that blocks its thread holds its
+items back. Leaving the loop cancels the source's token and waits until the source has ended, so the source must pass
+that token to everything it waits for.
 
 ```csharp
 --8<-- "csharp-scripts.cs:bridge"
@@ -224,9 +229,10 @@ When the process ends, `session.Exited` completes before the runs and calls that
 `DisposeTimedOut`, with the exit code and the last 100 lines of standard error.
 
 `DisposeAsync` first refuses the app side's calls in progress: the scripts that made them get
-`CSharpScriptConnectionLostException` at once, and their tokens are cancelled. Then it stops every run, waits for the
-calls on `session.Remote` in progress, disposes the session object and ends the process. It doesn't throw for failures
-in the runner. `KillAsync` ends the process at once, and cancels the app side's calls in progress. Neither waits for the
+`CSharpScriptConnectionLostException` at once, and their tokens are cancelled. Then it stops every run, cancels the
+streams that the app reads from `session.Remote`, whose readers get `CSharpScriptConnectionLostException`, waits for the
+calls on it in progress, disposes the session object and ends the process. It doesn't throw for failures in the runner.
+`KillAsync` ends the process at once, and cancels the app side's calls in progress. Neither waits for the
 app side's methods: one may await either, and may still be running after either has returned. Once disposing has begun, new runs and calls on `session.Remote` fail while `Exited` is still pending, so
 stop using the session then. A session that has ended doesn't restart, so start a new one.
 

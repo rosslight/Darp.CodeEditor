@@ -894,7 +894,8 @@ once, so their types are the same on both sides. Two limits come with it:
    side and the session side as `partial` interfaces with `[ScriptBridge]` and
    `[GenerateShape(IncludeMethods = MethodShapeFlags.PublicInstance)]`, and their data as `[GenerateShape]` records.
    `[ScriptBridge]` generates each interface's proxy at build time. Its methods return `Task`, `Task<T>`, `ValueTask`
-   or `ValueTask<T>`, or `void` for a notification; the build fails with `DARPCS101` for a member a proxy can't carry.
+   or `ValueTask<T>`, `IAsyncEnumerable<T>` for a stream, or `void` for a notification; the build fails with
+   `DARPCS101` for a member a proxy can't carry.
 2. A runner-side project, not analysed for NativeAOT, referencing the bridge and
    `Darp.CodeEditor.CSharpScript.Runner.Abstractions`: the session type with `IScriptSessionObject`, a private
    constructor and a static `Create`, and one `IScriptGlobalsFactory` per kind of script it runs; the globals types as
@@ -1004,7 +1005,8 @@ await run.RunToEndAsync(stop, killSessionAfter: TimeSpan.FromSeconds(2));
    `ObjectDisposedException`; new calls on `Remote` fail with `CSharpScriptConnectionLostException`.
 2. Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it. The app side
    still answers new calls meanwhile.
-3. Calls on `Remote` that are already running in the session object finish.
+3. Calls on `Remote` that are already running in the session object finish. A stream is cancelled instead, and its
+   reader gets `CSharpScriptConnectionLostException`.
 4. The session object is disposed. The app side still answers new calls meanwhile.
 5. The process ends.
 6. Calls on the app side that are still running see their token cancelled. Nothing waits for them.
@@ -1057,7 +1059,14 @@ runner process isolates accidents, not hostile code.
 take arrays, filled by helpers that collect single values. In a spike, `double[]` batches of 1,024 through a session
 method reached about 12 million items per second, and a sender like the sample's, which collects the next batch
 while one is on its way, about 7 million single values per second, with a lone value arriving in about 25 µs.
-Streams (`IAsyncEnumerable`) were slower; a bridge method takes and returns neither.
+
+A bridge method may return `IAsyncEnumerable<T>`, which batches by itself. The side that has the source sends the items
+that are ready in one message, up to 64 items or about 64 KiB, and sends what it has as soon as the source waits. The
+reader has room for 256 items and tells the source's side after every 128 it has taken, so there is no round trip per
+item, and the source isn't asked for more than the reader has room for. Each enumeration is a call; its answer is the
+stream's end, so failures and cancellation are those of a call. Leaving the loop waits until the source has ended. When
+the session is disposed, streams of the session object are cancelled once the runs have ended. Parameters can't be
+streams.
 
 **Failures.**
 

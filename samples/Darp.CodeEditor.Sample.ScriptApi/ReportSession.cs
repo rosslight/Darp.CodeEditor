@@ -16,6 +16,9 @@ public partial interface IReportApp
 
     /// <summary>Script to app, a notification: news for the app to show, such as progress. It has no answer.</summary>
     Task NotifyAsync(string message, CancellationToken cancellationToken);
+
+    /// <summary>App to script, a stream: the entries that the app books from now on, until the script leaves.</summary>
+    IAsyncEnumerable<Entry> ReadBookingsAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>What the app may ask of a report session: nothing yet, as it only runs scripts.</summary>

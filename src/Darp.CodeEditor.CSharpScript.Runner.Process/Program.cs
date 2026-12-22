@@ -120,6 +120,8 @@ internal sealed class Runner<TApp, TSide, TSession> : IRunnerControl
         foreach (ActiveRun run in _runs.Values)
             _ = run.CancelAsync();
         await Task.WhenAll(_runs.Values.Select(r => r.End)).ConfigureAwait(false);
+        // After the runs, whose last items they may carry. A stream ends by itself only when its source does.
+        _rpc.CloseStreams();
         await calls.ConfigureAwait(false);
         try
         {

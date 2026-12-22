@@ -95,6 +95,8 @@ Talk to the app and Failures samples of the sample app run scripts:
   `Darp.CodeEditor.CSharpScript.Runner.Abstractions`, not the runner package. The app marks both with
   `CSharpScriptReference="true"`, and so each `PackageReference` that scripts use directly. With
   `GenerateDocumentationFile` in the script API's projects, hover and completion show their docs.
+- **Bridge methods:** return a task, `void` for a notification, or `IAsyncEnumerable<T>` for a stream, which batches by
+  itself. A stream's source passes its token to everything it waits for: leaving the `await foreach` waits for its end.
 - **Session object:** implements the session side, `IScriptSessionObject<TSelf, TAppSide>` and one
   `IScriptGlobalsFactory<TGlobals, TInput>` per kind of script, explicitly. The globals' public members are what scripts
   see.

@@ -34,11 +34,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ),
                 new ScriptSample(
                     "Talk to the app",
-                    "A script asks the app a question and reports its progress.",
+                    "One script asks the app a question and reports its progress; one reads a stream of the app.",
                     "TalkToTheApp.cs.txt",
                     SamplePanels.Bridge,
                     servers,
-                    "Greet.csx"
+                    "Greet.csx",
+                    "Bookings.csx"
                 ),
                 new ScriptSample(
                     "Failures",

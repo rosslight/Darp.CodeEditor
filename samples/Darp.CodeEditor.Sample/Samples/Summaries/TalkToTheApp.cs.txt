@@ -12,11 +12,16 @@ public partial interface IReportApp
     // News for the app to show, such as progress. It has no answer: the script's task completes once
     // the app has the news.
     Task NotifyAsync(string message, CancellationToken cancellationToken);
+
+    // A stream: the script reads it with await foreach. Entries that are ready travel together, a lone
+    // one goes at once, and a slow script makes the app wait.
+    IAsyncEnumerable<Entry> ReadBookingsAsync(CancellationToken cancellationToken);
 }
 
 // The globals pass the run's stop token: Stop cancels a call under way.
 public Task<string?> AskAsync(string question) => _app.AskAsync(question, Stop);
 public Task NotifyAsync(string message) => _app.NotifyAsync(message, Stop);
+public IAsyncEnumerable<Entry> ReadBookingsAsync() => _app.ReadBookingsAsync(Stop);
 
 // The script, Greet.csx:
 string? name = await AskAsync("What's your name?");
@@ -26,6 +31,14 @@ for (int step = 1; step <= 3; step++)
 {
     await NotifyAsync($"step {step} of 3");
     await Task.Delay(500, Stop);
+}
+
+// The script, Bookings.csx. Leaving the loop cancels the app's token:
+await foreach (Entry entry in ReadBookingsAsync())
+{
+    total += entry.Amount;
+    if (total > 100)
+        break;
 }
 
 // The app's side. Calls come on any thread while the script waits; the dialog and Output belong to
@@ -42,6 +55,17 @@ sealed class AppSide : IReportApp
 
     public Task NotifyAsync(string message, CancellationToken cancellationToken) =>
         Dispatcher.UIThread.InvokeAsync(() => _sample.WriteOutput(message)).GetTask();
+
+    // Everything that the stream waits for gets the token: leaving the loop waits for the stream's end.
+    public async IAsyncEnumerable<Entry> ReadBookingsAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            await Task.Delay(500, cancellationToken);
+            yield return NextBooking();
+        }
+    }
 }
 
 // The session joins both halves: the app's side, and the session object that implements

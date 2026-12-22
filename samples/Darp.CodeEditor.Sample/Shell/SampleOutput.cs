@@ -35,7 +35,7 @@ public sealed record SourceLink(string Text, SampleDocument Document, TextSnapsh
 
 /// <summary>A call from a script to the app, for the sample's Bridge tab. The UI thread owns it.</summary>
 /// <param name="Time">When the app received the call.</param>
-/// <param name="Form">A call, which the script waits for, or a notification.</param>
+/// <param name="Form">A call, which the script waits for, a notification, or a stream.</param>
 /// <param name="Text">The call, as the script wrote it.</param>
 public sealed partial class BridgeCall(DateTime time, string form, string text) : ObservableObject
 {

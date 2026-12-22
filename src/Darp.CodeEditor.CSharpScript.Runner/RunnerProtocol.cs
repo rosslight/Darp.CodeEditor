@@ -27,7 +27,10 @@ internal partial interface IRunnerControl
     /// <summary>Cancels a run's stop token.</summary>
     Task StopAsync(int id);
 
-    /// <summary>Refuses new calls, ends every run, finishes the calls admitted, and disposes the session object.</summary>
+    /// <summary>
+    /// Refuses new calls, ends every run, cancels the streams, finishes the calls admitted, and disposes the session
+    /// object.
+    /// </summary>
     Task<RunFailure?> CloseAsync();
 }
 
