@@ -78,7 +78,7 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
     private int _firstShown = -1;
 
     /// <summary>
-    /// The lines built since the last layout: also one outside the view, such as the target of a scroll, which the next
+    /// The lines built since the last layout, while its lines are valid: also one outside the view, such as the target of a scroll, which the next
     /// layout shows as it is.
     /// </summary>
     private readonly List<VisualLine> _built = [];
@@ -207,7 +207,9 @@ internal sealed class SemanticHighlighter : DocumentColorizingTransformer, IDisp
 
     protected override void ColorizeLine(DocumentLine line)
     {
-        _built.Add(CurrentContext.VisualLine);
+        // Without valid lines, an answer draws all again. So an editor that gets no layout keeps no lines from before edits.
+        if (_textView.VisualLinesValid)
+            _built.Add(CurrentContext.VisualLine);
         int index = line.LineNumber - 1;
         if (
             index >= _lines.Count
