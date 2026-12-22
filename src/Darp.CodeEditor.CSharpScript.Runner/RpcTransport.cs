@@ -27,11 +27,20 @@ internal enum RpcKind : byte
 
     /// <summary>Asks the other side to cancel a call.</summary>
     Cancel,
+
+    /// <summary>
+    /// The next items of a call that streams, before its answer. The payload is one item after another, which are one
+    /// at least.
+    /// </summary>
+    Items,
+
+    /// <summary>Says that the caller has taken <see cref="RpcItemWriter.Grant"/> more items of a stream.</summary>
+    Taken,
 }
 
 /// <summary>
-/// One message: a call, its answer, or a cancellation, for the call <paramref name="Id"/> of the side that made it. The
-/// payload is MessagePack, which the connection reads and writes by the method's shape.
+/// One message: a call, its answer, a cancellation, or a part of a stream, for the call <paramref name="Id"/> of the
+/// side that made it. The payload is MessagePack, which the connection reads and writes by the method's shape.
 /// </summary>
 internal sealed record RpcMessage(RpcKind Kind, long Id, string? Method = null, ReadOnlyMemory<byte> Payload = default);
 

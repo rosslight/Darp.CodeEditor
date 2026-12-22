@@ -143,7 +143,8 @@ public static class CSharpScriptSession
 /// throw <see cref="ObjectDisposedException"/>; new calls on <see cref="Remote"/> fail with
 /// <see cref="CSharpScriptConnectionLostException"/>.</item>
 /// <item>Every run is stopped, and its end awaited: its code, its globals, then the session object's end of it.</item>
-/// <item>Calls on <see cref="Remote"/> that are already running in the session object finish.</item>
+/// <item>Calls on <see cref="Remote"/> that are already running in the session object finish. A stream
+/// is cancelled instead, and its reader gets <see cref="CSharpScriptConnectionLostException"/>.</item>
 /// <item>The session object is disposed. The app side still answers new calls meanwhile.</item>
 /// <item>The process ends.</item>
 /// <item>Calls on the app side that are still running see their token cancelled. Nothing waits for them.</item>

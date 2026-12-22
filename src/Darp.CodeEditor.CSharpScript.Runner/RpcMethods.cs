@@ -31,6 +31,9 @@ internal abstract class RpcMethod
 
     public string Name => _shape.Name;
 
+    /// <summary>Whether the method returns a stream, whose items are sent before the call's answer.</summary>
+    public abstract bool IsStream { get; }
+
     /// <summary>Writes a proxy's arguments, which come without the token.</summary>
     public ReadOnlyMemory<byte> WriteArguments(object?[] arguments)
     {
@@ -47,10 +50,24 @@ internal abstract class RpcMethod
     public TResult ReadResult<TResult>(ReadOnlyMemory<byte> payload) =>
         s_serializer.Deserialize(payload, (ITypeShape<TResult>)_shape.ReturnType)!;
 
-    /// <summary>Invokes the method on <paramref name="target"/>, and writes its result.</summary>
+    /// <summary>Reads the first of a stream's items in <paramref name="items"/>, and leaves the ones after it.</summary>
+    public TItem ReadItem<TItem>(ref ReadOnlyMemory<byte> items)
+    {
+        var reader = new MessagePackReader(items);
+        var shape = (ITypeShape<TItem>)((IEnumerableTypeShape)_shape.ReturnType).ElementType;
+        TItem item = s_serializer.Deserialize(ref reader, shape)!;
+        items = items[(int)reader.Consumed..];
+        return item;
+    }
+
+    /// <summary>
+    /// Invokes the method on <paramref name="target"/>, and writes its result. A stream's items go to
+    /// <paramref name="items"/>, and its result is empty.
+    /// </summary>
     public abstract ValueTask<ReadOnlyMemory<byte>> InvokeAsync(
         object target,
         ReadOnlyMemory<byte> arguments,
+        RpcItemWriter? items,
         CancellationToken cancellationToken
     );
 
@@ -62,33 +79,50 @@ internal abstract class RpcMethod
         CancellationToken cancellationToken
     );
 
+    /// <summary>Sends the stream that a method returned.</summary>
+    private delegate Task ItemSender<TResult>(TResult stream, RpcItemWriter items, CancellationToken cancellationToken);
+
     private sealed class Method<TTarget, TArguments, TResult> : RpcMethod
     {
         private readonly IMethodShape<TTarget, TArguments, TResult> _method;
         private readonly MethodInvoker<TTarget?, TArguments, TResult> _invoke;
         private readonly Func<TArguments> _createArguments;
         private readonly ArgumentReader<TArguments>[] _parameters;
+        private readonly ItemSender<TResult>? _sendItems;
         private readonly int _arity;
 
-        public Method(IMethodShape<TTarget, TArguments, TResult> method, ArgumentReader<TArguments>[] parameters)
+        public Method(
+            IMethodShape<TTarget, TArguments, TResult> method,
+            ArgumentReader<TArguments>[] parameters,
+            ItemSender<TResult>? sendItems
+        )
             : base(method)
         {
             _method = method;
             _invoke = method.GetMethodInvoker();
             _createArguments = method.GetArgumentStateConstructor();
             _parameters = parameters;
+            _sendItems = sendItems;
             _arity = method.Parameters.Count(p => !IsToken(p.ParameterType));
         }
+
+        public override bool IsStream => _sendItems is not null;
 
         public override async ValueTask<ReadOnlyMemory<byte>> InvokeAsync(
             object target,
             ReadOnlyMemory<byte> arguments,
+            RpcItemWriter? items,
             CancellationToken cancellationToken
         )
         {
             TArguments state = ReadArguments(arguments, cancellationToken);
             TTarget? instance = (TTarget)target;
             TResult result = await _invoke(ref instance, ref state).ConfigureAwait(false);
+            if (_sendItems is not null && items is not null)
+            {
+                await _sendItems(result, items, cancellationToken).ConfigureAwait(false);
+                return default;
+            }
             // The token is the method's alone: a result it returned is sent, even after a cancellation.
             return _method.IsVoidLike ? default : WriteResult(result);
         }
@@ -124,8 +158,22 @@ internal abstract class RpcMethod
         ) =>
             new Method<TTarget, TArguments, TResult>(
                 method,
-                [.. method.Parameters.Select(p => (ArgumentReader<TArguments>)p.Accept(this)!)]
+                [.. method.Parameters.Select(p => (ArgumentReader<TArguments>)p.Accept(this)!)],
+                method.ReturnType is IEnumerableTypeShape { IsAsyncEnumerable: true }
+                    ? (ItemSender<TResult>)method.ReturnType.Accept(this)!
+                    : null
             );
+
+        public override object? VisitEnumerable<TEnumerable, TElement>(
+            IEnumerableTypeShape<TEnumerable, TElement> stream,
+            object? state = null
+        )
+        {
+            ITypeShape<TElement> item = stream.ElementType;
+            return new ItemSender<TEnumerable>(
+                (items, writer, token) => writer.SendAsync((IAsyncEnumerable<TElement>)items!, item, token)
+            );
+        }
 
         public override object? VisitParameter<TArguments, TParameter>(
             IParameterShape<TArguments, TParameter> parameter,

@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    What the benchmarks' scripts see. It depends on nothing of the editor, so that the target branch's packages, which a
-    comparison benchmarks as the baseline, use it as they are.
+    What the benchmarks' scripts see, and the bridge of the session benchmarks. It depends on nothing of the editor, so
+    that the target branch's packages, which a comparison benchmarks as the baseline, use it as they are.
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <!-- Its docs show up in completion, as an app's do. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Darp.CodeEditor.CSharpScript.Runner.Abstractions\Darp.CodeEditor.CSharpScript.Runner.Abstractions.csproj" />
+  </ItemGroup>
 </Project>

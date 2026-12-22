@@ -38,4 +38,7 @@ public sealed class ReportGlobals
     /// </summary>
     /// <param name="message">The news.</param>
     public Task NotifyAsync(string message) => _app.NotifyAsync(message, Stop);
+
+    /// <summary>The entries that the app books from now on, as it books them. Leaving the loop ends them.</summary>
+    public IAsyncEnumerable<Entry> ReadBookingsAsync() => _app.ReadBookingsAsync(Stop);
 }

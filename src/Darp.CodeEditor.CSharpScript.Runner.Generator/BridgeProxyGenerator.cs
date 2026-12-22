@@ -76,10 +76,16 @@ public sealed class BridgeProxyGenerator : IIncrementalGenerator
                 return Fail(bridge, member, "a bridge method is public");
             if (method.IsGenericMethod || method.Parameters.Any(p => p.RefKind != RefKind.None))
                 return Fail(bridge, member, "a bridge method has no type parameters and passes its arguments by value");
+            if (method.Parameters.Any(p => IsStream(p.Type)))
+                return Fail(bridge, member, "a bridge method returns streams, but takes none");
             if (method.Parameters.Count(p => IsToken(p.Type)) > 1)
                 return Fail(bridge, member, "a bridge method takes one CancellationToken at most");
             if (ResultOf(method) is not { } result)
-                return Fail(bridge, member, "a bridge method returns Task, Task<T>, ValueTask, ValueTask<T> or void");
+                return Fail(
+                    bridge,
+                    member,
+                    "a bridge method returns Task, Task<T>, ValueTask, ValueTask<T>, IAsyncEnumerable<T> or void"
+                );
             if (methods.Any(m => m.Method.Name == method.Name))
                 return Fail(bridge, member, "each method of a bridge has a name of its own");
             if (method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "PolyType.MethodShapeAttribute"))
@@ -113,6 +119,7 @@ public sealed class BridgeProxyGenerator : IIncrementalGenerator
             string call = $"\"{method.Name}\", [{string.Join(", ", arguments)}]";
             string body = result switch
             {
+                _ when IsStream(method.ReturnType) => $"this._channel.StreamAsync<{result}>({call}, {token})",
                 "void" => $"this._channel.Notify({call})",
                 "" => $"this._channel.CallAsync({call}, {token})",
                 _ => $"this._channel.CallAsync<{result}>({call}, {token})",
@@ -132,22 +139,26 @@ public sealed class BridgeProxyGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// The awaited type's name, "" for none, "void" for a notification; null when the return type can't cross.
+    /// The awaited or streamed type's name, "" for none, "void" for a notification; null when the return type can't cross.
     /// </summary>
     private static string? ResultOf(IMethodSymbol method) =>
         method.ReturnType switch
         {
             { SpecialType: SpecialType.System_Void } => "void",
+            INamedTypeSymbol stream when IsStream(stream) => stream.TypeArguments[0].ToDisplayString(s_type),
             INamedTypeSymbol { Name: "Task" or "ValueTask" } task
                 when task.ContainingNamespace.ToDisplayString() == "System.Threading.Tasks" =>
                 task.TypeArguments.Length switch
                 {
                     0 => "",
-                    1 => task.TypeArguments[0].ToDisplayString(s_type),
+                    1 when !IsStream(task.TypeArguments[0]) => task.TypeArguments[0].ToDisplayString(s_type),
                     _ => null,
                 },
             _ => null,
         };
+
+    private static bool IsStream(ITypeSymbol type) =>
+        type.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IAsyncEnumerable<T>";
 
     /// <summary>Whether the bridge's shape has its methods, which the session calls by.</summary>
     private static bool HasMethodShapes(INamedTypeSymbol bridge) =>

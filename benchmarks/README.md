@@ -33,6 +33,7 @@ Every case once, as CI does: `-- --smoke`.
 | If you change | Compare |
 | --- | --- |
 | C# scripts (`src/Darp.CodeEditor.CSharpScript*`) | `*.CSharpScriptBenchmarks.*` |
+| The connection between an app and its scripts (`RpcConnection`, `RpcItemWriter`) | `*.BridgeStreamBenchmarks.*` |
 | The connection to language servers (`LanguageClient/`, `src/Darp.CodeEditor.Lsp`) | `*.CompletionBenchmarks.* *.OccurrenceBenchmarks.* *.SemanticTokenBenchmarks.* *.CSharpScriptBenchmarks.*` |
 | Completion, signature help, snippets (`Completion/`) | `*.Completion*Benchmarks.* *.SnippetBenchmarks.*` |
 | Semantic tokens (`SemanticHighlighter`, `SemanticTokenLines`) | `*.SemanticTokenBenchmarks.* *.DenseTokenBenchmarks.*` |

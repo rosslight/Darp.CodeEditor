@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO.Pipelines;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Darp.CodeEditor.CSharpScript.Runner;
 using Nerdbank.MessagePack;
 using PolyType;
@@ -385,6 +387,220 @@ public sealed class RpcConnectionTests
         await Should.ThrowAsync<InvalidDataException>(() => transport.ReadAsync(Token).AsTask());
     }
 
+    [Fact]
+    public async Task Items_that_are_ready_travel_together_and_arrive_in_order()
+    {
+        var messages = new ConcurrentQueue<RpcKind>();
+        var link = new Link(
+            new Probe { Source = token => Numbers(200).ReadAllAsync(token) },
+            answerer: transport => Watch(transport, messages)
+        );
+
+        List<int> items = await Wait.ForAsync(ReadToEndAsync(link.Remote.StreamAsync(Token)));
+
+        items.ShouldBe([.. Enumerable.Range(0, 200)]);
+        messages.Count(kind => kind == RpcKind.Items).ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task An_item_arrives_while_the_source_waits_for_the_next()
+    {
+        var source = Channel.CreateUnbounded<int>();
+        var link = new Link(new Probe { Source = token => source.Reader.ReadAllAsync(token) });
+        await using IAsyncEnumerator<int> items = link.Remote.StreamAsync(Token).GetAsyncEnumerator(Token);
+
+        foreach (int value in (int[])[1, 2, 3])
+        {
+            source.Writer.TryWrite(value);
+            (await Wait.ForAsync(items.MoveNextAsync().AsTask())).ShouldBeTrue();
+            items.Current.ShouldBe(value);
+        }
+        source.Writer.Complete();
+        (await Wait.ForAsync(items.MoveNextAsync().AsTask())).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_consumer_that_stops_reading_holds_up_its_source_alone()
+    {
+        ChannelReader<int> source = Numbers(2000);
+        var link = new Link(new Probe { Source = token => source.ReadAllAsync(token) });
+        await using IAsyncEnumerator<int> items = link.Remote.StreamAsync(Token).GetAsyncEnumerator(Token);
+        (await Wait.ForAsync(items.MoveNextAsync().AsTask())).ShouldBeTrue();
+
+        await Wait.UntilAsync(() => source.Count == 2000 - RpcItemWriter.Window);
+        for (int i = 0; i < 100; i++)
+            (await Wait.ForAsync(link.Remote.EchoAsync("other", Token))).ShouldBe("other");
+        source.Count.ShouldBe(2000 - RpcItemWriter.Window);
+
+        int read = 1;
+        while (await Wait.ForAsync(items.MoveNextAsync().AsTask()))
+            items.Current.ShouldBe(read++);
+        read.ShouldBe(2000);
+    }
+
+    [Fact]
+    public async Task Leaving_a_stream_whose_source_waits_for_room_ends_it()
+    {
+        ChannelReader<int> source = Numbers(2000);
+        var gate = new CallGate();
+        var link = new Link(new Probe { Source = token => source.ReadAllAsync(token) }, gate: gate);
+        IAsyncEnumerator<int> items = link.Remote.StreamAsync(Token).GetAsyncEnumerator(Token);
+        (await Wait.ForAsync(items.MoveNextAsync().AsTask())).ShouldBeTrue();
+        await Wait.UntilAsync(() => source.Count == 2000 - RpcItemWriter.Window);
+
+        await Wait.ForAsync(items.DisposeAsync().AsTask());
+
+        await Wait.ForAsync(gate.CloseAsync());
+        source.Count.ShouldBe(2000 - RpcItemWriter.Window);
+    }
+
+    [Fact]
+    public async Task Leaving_a_stream_early_ends_its_source_before_the_loop_is_left()
+    {
+        bool ended = false;
+        var link = new Link(new Probe { Source = Source });
+
+        await Wait.ForAsync(ReadOneAsync());
+        ended.ShouldBeTrue();
+        (await Wait.ForAsync(link.Remote.EchoAsync("next", Token))).ShouldBe("next");
+
+        async Task ReadOneAsync()
+        {
+            await foreach (int item in link.Remote.StreamAsync(Token))
+            {
+                item.ShouldBe(1);
+                break;
+            }
+        }
+
+        async IAsyncEnumerable<int> Source([EnumeratorCancellation] CancellationToken token)
+        {
+            try
+            {
+                yield return 1;
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                await Task.Yield();
+                ended = true;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelling_a_stream_cancels_its_source(bool throughTheEnumeration)
+    {
+        CancellationToken seen = default;
+        ChannelReader<int> source = Numbers(1, complete: false);
+        var link = new Link(new Probe { Source = token => source.ReadAllAsync(seen = token) });
+        using var cancel = new CancellationTokenSource();
+        await using IAsyncEnumerator<int> items = throughTheEnumeration
+            ? link.Remote.StreamAsync(CancellationToken.None).GetAsyncEnumerator(cancel.Token)
+            : link.Remote.StreamAsync(cancel.Token).GetAsyncEnumerator(CancellationToken.None);
+        (await Wait.ForAsync(items.MoveNextAsync().AsTask())).ShouldBeTrue();
+        Task<bool> next = items.MoveNextAsync().AsTask();
+
+        cancel.Cancel();
+
+        var cancelled = await Should.ThrowAsync<OperationCanceledException>(() => Wait.ForAsync(next));
+        cancelled.CancellationToken.ShouldBe(cancel.Token);
+        seen.IsCancellationRequested.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_source_that_fails_does_so_after_its_items()
+    {
+        var link = new Link(
+            new Probe { Source = _ => Numbers(3, new FormatException("The source failed.")).ReadAllAsync() }
+        );
+        var items = new List<int>();
+
+        var failure = await Should.ThrowAsync<CSharpScriptException>(() =>
+            Wait.ForAsync(ReadToEndAsync(link.Remote.StreamAsync(Token), items))
+        );
+
+        failure.ScriptExceptionType.ShouldBe(typeof(FormatException).FullName);
+        items.ShouldBe([0, 1, 2]);
+    }
+
+    [Fact]
+    public async Task An_item_that_cant_be_written_fails_the_stream_after_the_items_before_it()
+    {
+        var link = new Link(new Probe());
+        int whole = 0;
+
+        await Should.ThrowAsync<CSharpScriptException>(() => Wait.ForAsync(ReadAsync()));
+        whole.ShouldBe(2);
+
+        async Task ReadAsync()
+        {
+            await foreach (PartlyWritable item in link.Remote.StreamPartlyAsync(2))
+                item.First.ShouldBe(whole++);
+        }
+    }
+
+    [Fact]
+    public async Task The_end_of_the_connection_fails_a_stream_and_cancels_its_source()
+    {
+        CancellationToken seen = default;
+        ChannelReader<int> source = Numbers(3, complete: false);
+        var link = new Link(new Probe { Source = token => source.ReadAllAsync(seen = token) });
+        var items = new List<int>();
+        Task reading = ReadToEndAsync(link.Remote.StreamAsync(Token), items);
+        await Wait.UntilAsync(() => items.Count == 3);
+
+        link.ToCaller.Writer.Complete();
+        link.ToAnswerer.Writer.Complete();
+
+        await Should.ThrowAsync<CSharpScriptConnectionLostException>(() => Wait.ForAsync(reading));
+        await Wait.ForAsync(link.Answerer.Ended);
+        seen.IsCancellationRequested.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Each_enumeration_is_a_call_of_its_own()
+    {
+        var link = new Link(new Probe { Source = token => Numbers(3).ReadAllAsync(token) });
+        IAsyncEnumerable<int> stream = link.Remote.StreamAsync(Token);
+
+        List<int>[] items = await Wait.ForAsync(Task.WhenAll(ReadToEndAsync(stream), ReadToEndAsync(stream)));
+
+        items[0].ShouldBe([0, 1, 2]);
+        items[1].ShouldBe([0, 1, 2]);
+    }
+
+    /// <summary>A source that has its items ready, and then ends, fails or waits.</summary>
+    private static ChannelReader<int> Numbers(int count, Exception? failure = null, bool complete = true)
+    {
+        var source = Channel.CreateUnbounded<int>();
+        for (int i = 0; i < count; i++)
+            source.Writer.TryWrite(i);
+        if (complete)
+            source.Writer.Complete(failure);
+        return source.Reader;
+    }
+
+    private static async Task<List<int>> ReadToEndAsync(IAsyncEnumerable<int> stream, List<int>? items = null)
+    {
+        items ??= [];
+        await foreach (int item in stream)
+            items.Add(item);
+        return items;
+    }
+
+    private static GatedTransport Watch(IRpcTransport transport, ConcurrentQueue<RpcKind> written) =>
+        new(
+            transport,
+            write: (message, _) =>
+            {
+                written.Enqueue(message.Kind);
+                return Task.CompletedTask;
+            }
+        );
+
     /// <summary>Arguments as a call carries them.</summary>
     private static ReadOnlyMemory<byte> Arguments(params string[] values)
     {
@@ -485,6 +701,9 @@ public sealed class RpcConnectionTests
         /// <summary>Whether <see cref="WaitAsync"/> ends with its token, or only with <see cref="Release"/>.</summary>
         public bool HonorsToken { get; init; } = true;
 
+        /// <summary>What <see cref="StreamAsync"/> streams.</summary>
+        public Func<CancellationToken, IAsyncEnumerable<int>>? Source { get; init; }
+
         public List<string> Echoed { get; } = [];
 
         public CancellationToken KeptToken { get; private set; }
@@ -542,6 +761,12 @@ public sealed class RpcConnectionTests
 
         public Task FailAsync() => Task.FromException(new UndescribableException());
 
+        public IAsyncEnumerable<int> StreamAsync(CancellationToken cancellationToken) =>
+            Source?.Invoke(cancellationToken) ?? throw new InvalidOperationException("The test has no source.");
+
+        public IAsyncEnumerable<PartlyWritable> StreamPartlyAsync(int writable) =>
+            Enumerable.Range(0, writable + 1).Select(i => new PartlyWritable(i, i < writable)).ToAsyncEnumerable();
+
         public Task<int> MeasureAsync(byte[] value) => Task.FromResult(value.Length);
 
         public Task SendAsync(Unwritable value, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -578,6 +803,10 @@ internal partial interface IProbe
 
     Task<int> MeasureAsync(byte[] value);
 
+    IAsyncEnumerable<int> StreamAsync(CancellationToken cancellationToken);
+
+    IAsyncEnumerable<PartlyWritable> StreamPartlyAsync(int writable);
+
     Task KeepTokenAsync(CancellationToken cancellationToken);
 
     Task SendAsync(Unwritable value, CancellationToken cancellationToken);
@@ -598,6 +827,32 @@ internal sealed partial class Unwritable
             Reads++;
             throw new InvalidOperationException("The value can't be read.");
         }
+        set { }
+    }
+}
+
+/// <summary>An item whose second value may fail once its first is written.</summary>
+[GenerateShape]
+internal sealed partial class PartlyWritable
+{
+    private readonly bool _isWritable;
+
+    public PartlyWritable()
+        : this(0, true) { }
+
+    public PartlyWritable(int first, bool isWritable)
+    {
+        First = first;
+        _isWritable = isWritable;
+    }
+
+    [PropertyShape(Order = 0)]
+    public int First { get; set; }
+
+    [PropertyShape(Order = 1)]
+    public int Second
+    {
+        get => _isWritable ? 1 : throw new InvalidOperationException("The value can't be read.");
         set { }
     }
 }

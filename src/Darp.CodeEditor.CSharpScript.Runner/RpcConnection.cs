@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using PolyType;
 
 namespace Darp.CodeEditor.CSharpScript.Runner;
@@ -14,6 +16,10 @@ namespace Darp.CodeEditor.CSharpScript.Runner;
 /// may wait for the answer, and a method may keep its token. The owner may refuse the calls in progress, which answers
 /// them at once. A caller's token drops a call that waits to be written, or else sends a cancellation, and the call ends
 /// with the other end's answer to it. Messages are written one at a time.
+/// </para>
+/// <para>
+/// A stream is a call whose items arrive before its answer. The other end sends as many as this end has room for, so
+/// the read loop queues them without waiting for the consumer. A consumer that leaves early cancels the call.
 /// </para>
 /// <para>
 /// When the connection breaks, because the input ended or a read or write failed, it awaits the owner's
@@ -40,13 +46,10 @@ internal sealed class RpcConnection
     private readonly Dictionary<string, Target> _targets = [];
 
     /// <summary>Guarded by <see cref="_lock"/>: the calls this end made, waiting for their answer.</summary>
-    private readonly Dictionary<long, TaskCompletionSource<RpcMessage>> _calls = [];
+    private readonly Dictionary<long, PendingCall> _calls = [];
 
-    /// <summary>
-    /// Guarded by <see cref="_lock"/>: the calls this end answers, with the gate that admitted them, until their answer
-    /// is on its way.
-    /// </summary>
-    private readonly Dictionary<long, (CancellationTokenSource Cancel, CallGate? Gate)> _answering = [];
+    /// <summary>Guarded by <see cref="_lock"/>: the calls this end answers, until their answer is on its way.</summary>
+    private readonly Dictionary<long, Answering> _answering = [];
 
     private long _lastId;
 
@@ -106,20 +109,27 @@ internal sealed class RpcConnection
     /// <summary>Starts reading.</summary>
     public void Start() => _ = Task.Run(ReadAsync);
 
+    private long NextId() => Interlocked.Increment(ref _lastId);
+
+    /// <param name="id">The call's, from <see cref="NextId"/>.</param>
+    /// <param name="method">The method's name, with its prefix.</param>
+    /// <param name="arguments">The arguments, written.</param>
+    /// <param name="items">Gets the payloads of a stream's items.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
     private async Task<RpcMessage> CallAsync(
+        long id,
         string method,
         ReadOnlyMemory<byte> arguments,
+        ChannelWriter<ReadOnlyMemory<byte>>? items,
         CancellationToken cancellationToken
     )
     {
         var answer = new TaskCompletionSource<RpcMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        long id;
         lock (_lock)
         {
             // Again with the registration: a call that the end missed would wait forever.
             ThrowIfEnded();
-            id = ++_lastId;
-            _calls.Add(id, answer);
+            _calls.Add(id, new PendingCall(answer, items));
         }
         Task written = WriteAsync(new RpcMessage(RpcKind.Call, id, method, arguments), cancellationToken);
         RpcMessage reply;
@@ -215,13 +225,26 @@ internal sealed class RpcConnection
         }
         lock (_lock)
         {
-            if (message.Kind == RpcKind.Cancel)
+            switch (message.Kind)
             {
-                if (_answering.TryGetValue(message.Id, out (CancellationTokenSource Cancel, CallGate?) answering))
-                    _ = CancelCallAsync(answering.Cancel);
+                case RpcKind.Cancel:
+                    if (_answering.TryGetValue(message.Id, out Answering? cancelled))
+                        _ = CancelCallAsync(cancelled.Cancel);
+                    break;
+                case RpcKind.Taken:
+                    if (_answering.TryGetValue(message.Id, out Answering? streaming))
+                        streaming.Items?.AddRoom();
+                    break;
+                case RpcKind.Items:
+                    // A refused stream may have some on their way.
+                    if (_calls.TryGetValue(message.Id, out PendingCall? stream))
+                        stream.Items?.TryWrite(message.Payload);
+                    break;
+                default:
+                    if (_calls.Remove(message.Id, out PendingCall? call))
+                        call.Answer.SetResult(message);
+                    break;
             }
-            else if (_calls.Remove(message.Id, out TaskCompletionSource<RpcMessage>? call))
-                call.SetResult(message);
         }
     }
 
@@ -229,7 +252,7 @@ internal sealed class RpcConnection
     private void Answer(RpcMessage call)
     {
         // Nothing cancels a notification.
-        CancellationTokenSource? cancel = call.Kind == RpcKind.Call ? new() : null;
+        Answering? answering = null;
         Target? target;
         lock (_lock)
         {
@@ -240,16 +263,23 @@ internal sealed class RpcConnection
                     _ = WriteAsync(new RpcMessage(RpcKind.Refused, call.Id));
                 return;
             }
-            if (cancel is not null)
-                _answering.Add(call.Id, (cancel, target?.Gate));
+            if (call.Kind == RpcKind.Call)
+            {
+                RpcItemWriter? items =
+                    target?.Method.IsStream == true
+                        ? new(payload => WriteAsync(new RpcMessage(RpcKind.Items, call.Id, Payload: payload)))
+                        : null;
+                answering = new Answering(new CancellationTokenSource(), target?.Gate, items);
+                _answering.Add(call.Id, answering);
+            }
             // Read before the end, and admitted after it: nothing else would cancel it.
             if (_isEnded)
-                cancel?.Cancel();
+                answering?.Cancel.Cancel();
         }
-        _starting = _starting.ContinueWith(_ => AnswerAsync(call, target, cancel), TaskScheduler.Default);
+        _starting = _starting.ContinueWith(_ => AnswerAsync(call, target, answering), TaskScheduler.Default);
     }
 
-    private async Task AnswerAsync(RpcMessage call, Target? target, CancellationTokenSource? cancel)
+    private async Task AnswerAsync(RpcMessage call, Target? target, Answering? answering)
     {
         RpcMessage answer;
         try
@@ -257,20 +287,26 @@ internal sealed class RpcConnection
             if (target is null)
                 throw new MissingMethodException($"The other side has no method {call.Method}.");
             ReadOnlyMemory<byte> result = await target
-                .Method.InvokeAsync(target.Instance, call.Payload, cancel?.Token ?? CancellationToken.None)
+                .Method.InvokeAsync(
+                    target.Instance,
+                    call.Payload,
+                    answering?.Items,
+                    answering?.Cancel.Token ?? CancellationToken.None
+                )
                 .ConfigureAwait(false);
             answer = new RpcMessage(RpcKind.Result, call.Id, Payload: result);
         }
-        catch (OperationCanceledException) when (cancel?.IsCancellationRequested == true || !_ownCancellationFails)
+        catch (OperationCanceledException)
+            when (answering?.Cancel.IsCancellationRequested == true || !_ownCancellationFails)
         {
-            answer = new RpcMessage(RpcKind.Cancelled, call.Id);
+            answer = new RpcMessage(answering?.IsClosing == true ? RpcKind.Refused : RpcKind.Cancelled, call.Id);
         }
         // The other end owns the failure.
         catch (Exception e)
         {
             answer = new RpcMessage(RpcKind.Failed, call.Id, Payload: SessionWire.Serializer.Serialize(_describe(e)));
         }
-        if (cancel is not null)
+        if (answering is not null)
         {
             lock (_lock)
             {
@@ -289,21 +325,37 @@ internal sealed class RpcConnection
     /// </summary>
     public void RefuseCalls()
     {
-        KeyValuePair<long, (CancellationTokenSource Cancel, CallGate? Gate)>[] calls;
+        KeyValuePair<long, Answering>[] calls;
         lock (_lock)
         {
             calls = [.. _answering];
             _answering.Clear();
         }
-        foreach ((long id, (CancellationTokenSource cancel, CallGate? gate)) in calls)
-            _ = RefuseAsync(id, cancel, gate);
+        foreach ((long id, Answering call) in calls)
+            _ = RefuseAsync(id, call);
     }
 
-    private async Task RefuseAsync(long id, CancellationTokenSource cancel, CallGate? gate)
+    /// <summary>
+    /// Cancels each stream that this end answers, the session closing. Each is answered once its source has ended: the
+    /// caller gets a cancelled one as refused.
+    /// </summary>
+    public void CloseStreams()
     {
-        _ = CancelCallAsync(cancel);
+        lock (_lock)
+        {
+            foreach (Answering stream in _answering.Values.Where(a => a.Items is not null))
+            {
+                stream.IsClosing = true;
+                _ = CancelCallAsync(stream.Cancel);
+            }
+        }
+    }
+
+    private async Task RefuseAsync(long id, Answering call)
+    {
+        _ = CancelCallAsync(call.Cancel);
         await WriteAsync(new RpcMessage(RpcKind.Refused, id)).ConfigureAwait(false);
-        gate?.Exit();
+        call.Gate?.Exit();
     }
 
     private Task BreakAsync(Exception? reason)
@@ -321,17 +373,17 @@ internal sealed class RpcConnection
         }
         finally
         {
-            TaskCompletionSource<RpcMessage>[] calls;
+            PendingCall[] calls;
             lock (_lock)
             {
                 _isEnded = true;
                 calls = [.. _calls.Values];
                 _calls.Clear();
-                foreach ((CancellationTokenSource cancel, _) in _answering.Values)
-                    _ = CancelCallAsync(cancel);
+                foreach (Answering call in _answering.Values)
+                    _ = CancelCallAsync(call.Cancel);
             }
-            foreach (TaskCompletionSource<RpcMessage> call in calls)
-                call.SetException(
+            foreach (PendingCall call in calls)
+                call.Answer.SetException(
                     new CSharpScriptConnectionLostException("The session's connection has ended.", reason)
                 );
             _transport.Dispose();
@@ -347,6 +399,19 @@ internal sealed class RpcConnection
         await call.CancelAsync().ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     private sealed record Target(object Instance, RpcMethod Method, CallGate? Gate);
+
+    /// <summary>A call this end made, with where its items go if it streams.</summary>
+    private sealed record PendingCall(
+        TaskCompletionSource<RpcMessage> Answer,
+        ChannelWriter<ReadOnlyMemory<byte>>? Items
+    );
+
+    /// <summary>A call this end answers, with the gate that admitted it, and its items if it streams.</summary>
+    private sealed record Answering(CancellationTokenSource Cancel, CallGate? Gate, RpcItemWriter? Items)
+    {
+        /// <summary>Set before the token is cancelled, when the session's end cancels it rather than the caller.</summary>
+        public bool IsClosing { get; set; }
+    }
 
     /// <summary>A proxy's way into the connection.</summary>
     private sealed class Channel : IScriptBridgeChannel
@@ -382,6 +447,71 @@ internal sealed class RpcConnection
         public Task CallAsync(string method, object?[] arguments, CancellationToken cancellationToken) =>
             CallAsync(_methods[method], arguments, cancellationToken);
 
+        /// <summary>
+        /// Calls a method that returns a stream, and reads its items. It ends once the other end has answered, also when
+        /// the consumer leaves early or cancels: the source is disposed by then.
+        /// </summary>
+        public async IAsyncEnumerable<TItem> StreamAsync<TItem>(
+            string method,
+            object?[] arguments,
+            [EnumeratorCancellation] CancellationToken cancellationToken
+        )
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfClosed();
+            RpcMethod called = _methods[method];
+            ReadOnlyMemory<byte> written = called.WriteArguments(arguments);
+            // Holds a window of items at most, which the other end keeps to.
+            var items = System.Threading.Channels.Channel.CreateUnbounded<ReadOnlyMemory<byte>>(
+                new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
+            );
+            using var leave = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            long id = _connection.NextId();
+            Task call = CallToEndAsync();
+            try
+            {
+                int taken = 0;
+                await foreach (
+                    ReadOnlyMemory<byte> payload in items.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false)
+                )
+                {
+                    ReadOnlyMemory<byte> rest = payload;
+                    while (!rest.IsEmpty)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        TItem item = called.ReadItem<TItem>(ref rest);
+                        if (++taken == RpcItemWriter.Grant)
+                        {
+                            taken = 0;
+                            _ = _connection.WriteAsync(new RpcMessage(RpcKind.Taken, id));
+                        }
+                        yield return item;
+                    }
+                }
+                await call.ConfigureAwait(false);
+            }
+            finally
+            {
+                leave.Cancel();
+                // The loop above has thrown its failure, or the consumer has left and asks for none.
+                await call.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+
+            async Task CallToEndAsync()
+            {
+                try
+                {
+                    await _connection
+                        .CallAsync(id, _prefix + method, written, items.Writer, leave.Token)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    items.Writer.Complete();
+                }
+            }
+        }
+
         public void Notify(string method, object?[] arguments)
         {
             ThrowIfClosed();
@@ -398,7 +528,13 @@ internal sealed class RpcConnection
             cancellationToken.ThrowIfCancellationRequested();
             ThrowIfClosed();
             return await _connection
-                .CallAsync(_prefix + method.Name, method.WriteArguments(arguments), cancellationToken)
+                .CallAsync(
+                    _connection.NextId(),
+                    _prefix + method.Name,
+                    method.WriteArguments(arguments),
+                    items: null,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
 
