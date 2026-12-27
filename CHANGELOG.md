@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/rosslight/Darp.CodeEditor/compare/v0.10.0...v0.10.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* draw the caret between the characters ([#115](https://github.com/rosslight/Darp.CodeEditor/issues/115)) ([c580d42](https://github.com/rosslight/Darp.CodeEditor/commit/c580d4250a151d7fbc03eccb1ede9b4a0a148cd3))
+
 ## [0.10.0](https://github.com/rosslight/Darp.CodeEditor/compare/v0.9.2...v0.10.0) (2026-12-22)
 
 
