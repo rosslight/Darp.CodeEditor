@@ -1068,7 +1068,6 @@ public class CodeEditor : TemplatedControl
             part.Foreground = colors.Foreground;
             part.LineNumbersForeground = colors.LineNumbers;
             textArea.SelectionBrush = colors.Selection;
-            textArea.Caret.CaretBrush = colors.Caret;
             textArea.TextView.CurrentLineBackground = colors.CurrentLineBackground;
             textArea.TextView.CurrentLineBorder = colors.CurrentLineBorder;
             // For the sliders of the scroll bars in the part's template.
