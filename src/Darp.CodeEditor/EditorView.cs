@@ -32,6 +32,7 @@ internal sealed class EditorView : IDisposable
     private readonly TextChanges _changes;
     private readonly AutoClosingPairs _pairs;
     private readonly Typing _typing;
+    private readonly CaretLayer _caret;
     private readonly BracketHighlighter _brackets;
     private readonly OccurrenceHighlighter _occurrences;
     private readonly WhitespaceLayer _whitespace;
@@ -70,6 +71,7 @@ internal sealed class EditorView : IDisposable
         _changes = new TextChanges(area);
         _pairs = new AutoClosingPairs(area, document, Highlighter, _changes, () => editor.AutoClosing);
         _typing = new Typing(area, document, Highlighter, _changes, _pairs);
+        _caret = new CaretLayer(area);
         _brackets = new BracketHighlighter(area, document, Highlighter);
         _occurrences = new OccurrenceHighlighter(area, document, _changes);
         _whitespace = new WhitespaceLayer(area);
@@ -101,6 +103,7 @@ internal sealed class EditorView : IDisposable
             _typing,
             new Comments(area, document, _changes),
             new LineCommands(area, document, Highlighter, _changes),
+            _caret,
             _brackets,
             _occurrences,
             _whitespace,
@@ -217,6 +220,7 @@ internal sealed class EditorView : IDisposable
         _completion.SetColors(popups, icons);
         _snippets.Colors = colors;
         _signatureHelp.Colors = popups;
+        _caret.Colors = colors;
         _brackets.Colors = colors;
         _occurrences.Colors = colors;
         _whitespace.Colors = colors;

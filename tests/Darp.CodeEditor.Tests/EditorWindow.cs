@@ -266,6 +266,46 @@ internal sealed class EditorWindow : IDisposable
         return rows;
     }
 
+    /// <summary>
+    /// Renders a frame, and finds the smallest area with every pixel of <paramref name="color"/>, in device pixels; null
+    /// without one.
+    /// </summary>
+    public PixelRect? RenderAndFind(Color color)
+    {
+        using WriteableBitmap frame =
+            Window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
+        return Find(frame, color);
+    }
+
+    /// <summary>
+    /// Finds <paramref name="color"/> as <see cref="RenderAndFind"/> does, in the frame that would come next: after a
+    /// layout pass, but without the jobs that wait in the dispatcher, which run after that frame.
+    /// </summary>
+    public PixelRect? FindInNextFrame(Color color)
+    {
+        Window.UpdateLayout();
+        var size = PixelSize.FromSize(Window.ClientSize, 1);
+        using var rendered = new RenderTargetBitmap(size);
+        rendered.Render(Window);
+        using var frame = new WriteableBitmap(size, rendered.Dpi, rendered.Format, rendered.AlphaFormat);
+        using (ILockedFramebuffer buffer = frame.Lock())
+            rendered.CopyPixels(new PixelRect(size), buffer.Address, buffer.RowBytes * size.Height, buffer.RowBytes);
+        return Find(frame, color);
+    }
+
+    private static PixelRect? Find(WriteableBitmap frame, Color color)
+    {
+        PixelRect all = new(frame.PixelSize);
+        int[] rows = [.. Enumerable.Range(0, all.Height).Where(y => Any(new PixelRect(0, y, all.Width, 1)))];
+        if (rows is not [int top, ..])
+            return null;
+        int height = rows[^1] - top + 1;
+        int[] columns = [.. Enumerable.Range(0, all.Width).Where(x => Any(new PixelRect(x, top, 1, height)))];
+        return new PixelRect(columns[0], top, columns[^1] - columns[0] + 1, height);
+
+        bool Any(PixelRect area) => CountPixels(frame, color, area: area) > 0;
+    }
+
     private static int CountPixels(WriteableBitmap frame, Color color, int tolerance = 8, PixelRect? area = null)
     {
         using ILockedFramebuffer buffer = frame.Lock();

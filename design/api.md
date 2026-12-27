@@ -1223,12 +1223,15 @@ with Skia:
   on the lines above: the line then keeps its indentation;
 - the document's `Indentation` reaches every editor that shows it at once: Tab, Shift+Tab, new lines and the width of
   tabs;
-- the bracket next to the caret and its match are boxed in the theme's colors, ignoring brackets in strings and
-  comments by the lines' tokens, also when an edit changes them out of view. The search for a match reads at most
-  100,000 characters, in blocks without a string per line: about 0.5 ms with six brackets on every line, the most a
-  caret move or keystroke spends on it (BenchmarkDotNet). In 5,000 lines, from text that an undo just changed and with
-  the frame after it, typing a bracket that closes takes 28 ms where a digit takes 27 ms, Backspace between the pair
-  13 ms, and commenting all 5,000 lines 41 ms;
+- the caret is 2 pixels wide and starts a pixel before the character after it, but for the start of a line and the
+  view's edges, in whole device pixels, as VS Code's; it shows while the text has the keyboard, and where dragged text
+  would drop;
+- the bracket next to the caret and its match are boxed in the theme's colors, in one box when they are side by side,
+  and not while text is selected, ignoring brackets in strings and comments by the lines' tokens, also when an edit
+  changes them out of view. The search for a match reads at most 100,000 characters, in blocks without a string per
+  line: about 0.5 ms with six brackets on every line, the most a caret move or keystroke spends on it (BenchmarkDotNet).
+  In 5,000 lines, from text that an undo just changed and with the frame after it, typing a bracket that closes takes
+  28 ms where a digit takes 27 ms, Backspace between the pair 13 ms, and commenting all 5,000 lines 41 ms;
 - the text's scroll bars keep VS Code's size at rest and under app styles for scroll viewers, scroll bars, thumbs
   and repeat buttons, with the slider over the marks; errors, warnings and information mark the right lane where
   their lines are, 6 pixels high, and hints nothing; search matches mark the left lane until the search closes,

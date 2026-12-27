@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Media;
 using AvaloniaEdit.Document;
 using Darp.CodeEditor.Editing;
@@ -11,6 +12,9 @@ public sealed class BracketMatchingTests(UiFixture ui)
 {
     /// <summary><c>editorBracketMatch.background</c> of the tests' theme.</summary>
     private static readonly Color s_bracketMatch = Color.Parse("#FF00FF");
+
+    /// <summary><c>editorBracketMatch.border</c> of the tests' theme.</summary>
+    private static readonly Color s_border = Color.Parse("#408000");
 
     private readonly UiFixture _ui = ui;
 
@@ -48,6 +52,59 @@ public sealed class BracketMatchingTests(UiFixture ui)
             using EditorWindow window = await ShowColored("[1, 2|, 3]");
 
             window.RenderAndCountPixels(s_bracketMatch).ShouldBe(0);
+        });
+
+    [Fact]
+    public Task Brackets_side_by_side_share_one_box() =>
+        _ui.Run(async () =>
+        {
+            using EditorWindow window = await ShowColored("[1, |[]]");
+            // From the middle of one bracket to the middle of the other, below the box's top border.
+            Rect open = window.CharacterArea(4);
+            Rect close = window.CharacterArea(5);
+            var between = new Rect(new Point(open.Center.X, open.Top + 3), new Point(close.Center.X, open.Bottom - 3));
+
+            window.RenderAndCountPixels(s_border).ShouldBeGreaterThan(0);
+            window.RenderAndCountPixels(s_border, between).ShouldBe(0);
+        });
+
+    [Fact]
+    public Task Brackets_that_a_wrapped_line_puts_on_two_rows_have_a_box_each() =>
+        _ui.Run(async () =>
+        {
+            using EditorWindow window = await ShowColored("1\n|[]");
+            window.Editor.WordWrap = true;
+            CodeDocument document = window.Editor.Document.ShouldNotBeNull();
+            // A word longer than the row, until the row ends between the brackets.
+            int open = 2;
+            do
+            {
+                document.Replace(new TextRange(2, 0), "a");
+                open++;
+                window.Layout();
+            } while (window.CharacterArea(open).Top == window.CharacterArea(open + 1).Top && open < 500);
+            window.Editor.Selection = new TextSelection(open);
+
+            Rect box = window.CharacterArea(open);
+            var after = new Rect(new Point(box.Right + 2, box.Top), new Point(window.Window.Width, box.Bottom - 2));
+            window.RenderAndCountPixels(s_bracketMatch, box).ShouldBeGreaterThan(0);
+            window.RenderAndCountPixels(s_bracketMatch, window.CharacterArea(open + 1)).ShouldBeGreaterThan(0);
+            window.RenderAndCountPixels(s_border, after).ShouldBe(0);
+        });
+
+    /// <summary>The boxes would compete with the selection. It may end without the caret moving.</summary>
+    [Fact]
+    public Task A_selection_hides_the_boxes_until_it_ends() =>
+        _ui.Run(async () =>
+        {
+            using EditorWindow window = await ShowColored("[1, 2|]");
+            window.RenderAndCountPixels(s_bracketMatch).ShouldBeGreaterThan(0);
+
+            window.Editor.Selection = new TextSelection(4, 5);
+            window.RenderAndCountPixels(s_bracketMatch).ShouldBe(0);
+
+            window.Editor.Selection = new TextSelection(5);
+            window.RenderAndCountPixels(s_bracketMatch).ShouldBeGreaterThan(0);
         });
 
     /// <summary>The search for a match reads a bounded number of characters, so it can't stall the UI thread.</summary>

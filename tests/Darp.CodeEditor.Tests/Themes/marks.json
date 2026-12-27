@@ -5,10 +5,11 @@
 	"include": "avares://Darp.CodeEditor/Themes/light_plus.json",
 	"colors": {
 		"editor.selectionBackground": "#FFFF00",
+		"editorCursor.foreground": "#0080FF",
 		"editorLineNumber.foreground": "#00FFFF",
 		"editor.lineHighlightBackground": "#FF8000",
 		"editorBracketMatch.background": "#FF00FF",
-		"editorBracketMatch.border": "#FF00FF",
+		"editorBracketMatch.border": "#408000",
 		"editorWhitespace.foreground": "#FF0000",
 		"editor.findMatchBackground": "#00C000",
 		"editor.findMatchHighlightBackground": "#0000FF",
