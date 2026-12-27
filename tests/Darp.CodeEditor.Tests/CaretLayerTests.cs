@@ -68,6 +68,25 @@ public sealed class CaretLayerTests(UiFixture ui)
             caret.Width.ShouldBe(2);
         });
 
+    /// <summary>A caret that a posted job moves would be a frame late, and take a second frame for each key.</summary>
+    [Fact]
+    public Task The_frame_that_shows_a_typed_character_has_the_caret_after_it() =>
+        _ui.Run(async () =>
+        {
+            using EditorWindow window = Show("a|b");
+            PixelRect before = await CaretAsync(window);
+
+            // Not the headless window's input, which runs the jobs that wait.
+            EditorWindow
+                .PartOf(window.Editor)
+                .TextArea.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = "x" });
+            PixelRect next = window.FindInNextFrame(s_caret).ShouldNotBeNull();
+
+            window.Editor.Document.ShouldNotBeNull().Text.ShouldBe("axb");
+            next.X.ShouldBeGreaterThan(before.X);
+            next.ShouldBe(await CaretAsync(window));
+        });
+
     [Fact]
     public Task It_blinks() =>
         _ui.Run(async () =>

@@ -19,6 +19,10 @@ namespace Darp.CodeEditor.Editing;
 /// <remarks>
 /// It takes the place of AvaloniaEdit's caret layer, whose caret is one device pixel wide, on the first pixel of the
 /// character after it: right on the border of that character's box.
+/// <para>
+/// It finds the caret within the layout, so that the frame that shows a typed character also has the caret after it. A
+/// job posted for it would run after that frame: the caret would be late, and every move would take a second frame.
+/// </para>
 /// </remarks>
 internal sealed class CaretLayer : Control, IDisposable
 {
