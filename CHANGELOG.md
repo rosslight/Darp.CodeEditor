@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/rosslight/Darp.CodeEditor/compare/v0.10.1...v0.10.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* complete members after a dot above an awaited call ([#117](https://github.com/rosslight/Darp.CodeEditor/issues/117)) ([b14f168](https://github.com/rosslight/Darp.CodeEditor/commit/b14f168089c93bca140c459ac415f43a683ed667))
+
 ## [0.10.1](https://github.com/rosslight/Darp.CodeEditor/compare/v0.10.0...v0.10.1) (2026-12-27)
 
 
