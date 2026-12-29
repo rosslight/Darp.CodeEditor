@@ -454,9 +454,10 @@ internal sealed class ScriptCompletions
     /// line as the return type of a method, as "Console.W" before "Run();" reads as "Console.W Run();", and offers only
     /// types there. After a dot, the next line's first word becomes a part of that type too, as "Console.Out." before
     /// "await Run();" reads as "Console.Out.await Run();". A ";" at the end of the caret's line, which the user would type
-    /// next, makes the name the statement it is. A method with a body is one that the script declares, unless its return
-    /// type breaks after a dot, as nobody writes it. The ";" goes in after the word at the caret: every offset up to it,
-    /// and so every edit of the list, stays.
+    /// next, makes the name the statement it is. A method with parentheses and a body is one that the script declares,
+    /// unless its return type breaks after a dot, as nobody writes it. Without the parentheses, its name is the generic
+    /// return type of the method below, as "Console.W" before "List&lt;int&gt; Run() { }" reads. The ";" goes in after the
+    /// word at the caret: every offset up to it, and so every edit of the list, stays.
     /// </summary>
     private async Task<Document> CompletedDocumentAsync(int offset, CancellationToken cancellationToken)
     {
@@ -471,7 +472,9 @@ internal sealed class ScriptCompletions
         TextLineCollection lines = _script.Text.Lines;
         int line = lines.IndexOf(offset);
         SyntaxToken last = name.DescendantTokens().Last(token => lines.IndexOf(token.SpanStart) <= line);
-        bool declared = method.Body is not null || method.ExpressionBody is not null;
+        bool declared =
+            (method.Body is not null || method.ExpressionBody is not null)
+            && !method.ParameterList.OpenParenToken.IsMissing;
         if (lines.IndexOf(last.GetNextToken().SpanStart) == line || (declared && !last.IsKind(SyntaxKind.DotToken)))
             return document;
         int end = Math.Max(offset, last.Span.End);

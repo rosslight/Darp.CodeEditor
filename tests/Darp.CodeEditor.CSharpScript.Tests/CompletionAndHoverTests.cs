@@ -716,6 +716,12 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
         );
         (await declaration.CompleteAsync()).Items.ShouldContain(item => item.Label == "Length");
 
+        // Above a generic return type, Roslyn reads that type as the name of a method without parentheses.
+        using var generic = await _fixture.OpenAsync(
+            "Greeting.Le|\nSystem.Collections.Generic.List<int> Create() { return new(); }"
+        );
+        (await generic.CompleteAsync()).Items.ShouldContain(item => item.Label == "Length");
+
         // A method that the user declares across lines stays one, with its type parameters.
         using var method = await _fixture.OpenAsync(
             "System.Collections.Generic.List<TElem|>\nCreate<TElement>() => new();"
