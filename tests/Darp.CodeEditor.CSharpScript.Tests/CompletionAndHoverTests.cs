@@ -703,6 +703,19 @@ public sealed class CompletionAndHoverTests(ScriptServerFixture fixture)
         using var member = await _fixture.OpenAsync("Greeting.Le|\nAdd(1, 2);");
         (await member.CompleteAsync()).Items.ShouldContain(item => item.Label == "Length");
 
+        // After a dot, Roslyn reads the next line's first word as a part of the return type too.
+        using var awaited = await _fixture.OpenAsync(
+            "global::System.Console.BackgroundColor.|\nawait global::System.Threading.Tasks.Task.Delay(100);"
+        );
+        CompletionItem hasFlag = (await awaited.CompleteAsync()).Items.Single(item => item.Label == "HasFlag");
+        hasFlag.Edit.ShouldBe(new CompletionEdit(new TextRange(awaited.Caret, 0), "HasFlag($0)"));
+
+        // The same goes for a method with a body, whose return type then starts on the caret's line.
+        using var declaration = await _fixture.OpenAsync(
+            "Greeting.|\nSystem.Collections.Generic.List<int> Create() => new();"
+        );
+        (await declaration.CompleteAsync()).Items.ShouldContain(item => item.Label == "Length");
+
         // A method that the user declares across lines stays one, with its type parameters.
         using var method = await _fixture.OpenAsync(
             "System.Collections.Generic.List<TElem|>\nCreate<TElement>() => new();"
