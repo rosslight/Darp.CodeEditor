@@ -451,10 +451,13 @@ internal sealed class ScriptCompletions
     /// The document that Roslyn completes the script in at <paramref name="offset"/>, which it resolves the items in too.
     /// It is a workaround for https://github.com/dotnet/roslyn/issues/86862, and can be removed once the Roslyn that the
     /// server references fixes that issue: on a script's top level, Roslyn reads a dotted name before a call on the next
-    /// line as the return type of a method without a body, as "Console.W" before "Run();" reads as "Console.W Run();",
-    /// and offers only types there. The methods that a script declares have bodies, so a ";" after the name, which the
-    /// user would type next, makes it the statement it is. It goes in after the word at the caret: every offset up to
-    /// it, and so every edit of the list, stays.
+    /// line as the return type of a method, as "Console.W" before "Run();" reads as "Console.W Run();", and offers only
+    /// types there. After a dot, the next line's first word becomes a part of that type too, as "Console.Out." before
+    /// "await Run();" reads as "Console.Out.await Run();". A ";" at the end of the caret's line, which the user would type
+    /// next, makes the name the statement it is. A method with parentheses and a body is one that the script declares,
+    /// unless its return type breaks after a dot, as nobody writes it. Without the parentheses, its name is the generic
+    /// return type of the method below, as "Console.W" before "List&lt;int&gt; Run() { }" reads. The ";" goes in after the
+    /// word at the caret: every offset up to it, and so every edit of the list, stays.
     /// </summary>
     private async Task<Document> CompletedDocumentAsync(int offset, CancellationToken cancellationToken)
     {
@@ -462,20 +465,20 @@ internal sealed class ScriptCompletions
         if (
             await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false) is not { } root
             || root.FindToken(offset).Parent?.FirstAncestorOrSelf<MethodDeclarationSyntax>()
-                is not {
-                    Parent: CompilationUnitSyntax,
-                    ReturnType: QualifiedNameSyntax name,
-                    Body: null,
-                    ExpressionBody: null,
-                }
+                is not { Parent: CompilationUnitSyntax, ReturnType: QualifiedNameSyntax name } method
             || !name.Span.IntersectsWith(offset)
         )
             return document;
         TextLineCollection lines = _script.Text.Lines;
-        int nameEnd = name.Span.End;
-        if (lines.IndexOf(nameEnd) == lines.IndexOf(name.GetLastToken().GetNextToken().SpanStart))
+        int line = lines.IndexOf(offset);
+        SyntaxToken last = name.DescendantTokens().Last(token => lines.IndexOf(token.SpanStart) <= line);
+        bool declared =
+            (method.Body is not null || method.ExpressionBody is not null)
+            && !method.ParameterList.OpenParenToken.IsMissing;
+        if (lines.IndexOf(last.GetNextToken().SpanStart) == line || (declared && !last.IsKind(SyntaxKind.DotToken)))
             return document;
-        return document.WithText(_script.Text.WithChanges(new TextChange(new TextSpan(nameEnd, 0), ";")));
+        int end = Math.Max(offset, last.Span.End);
+        return document.WithText(_script.Text.WithChanges(new TextChange(new TextSpan(end, 0), ";")));
     }
 
     /// <summary>Roslyn's list, as the client gets it.</summary>
